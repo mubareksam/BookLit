@@ -438,6 +438,10 @@ export interface ActivityFeedEvent {
   /** Spark counts (Booklit's "like" for verified activity). */
   sparkCount?: number;
   sparkedByMe?: boolean;
+  /** Why this event ranks where it does (affinity wording from the feed ranker). */
+  why?: string | null;
+  /** 0..100 taste affinity between the actor and the viewer. */
+  matchScore?: number;
   createdAt: string;
 }
 

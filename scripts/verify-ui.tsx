@@ -347,6 +347,38 @@ async function main() {
     'toast confirmation'
   );
 
+  // 4d. Guest mode: a real shelf with no account, and nothing queued for upload.
+  await act(async () => {
+    await ctx!.signOutAccount();
+  });
+  await waitFor(
+    () => (window.document.body.textContent || '').includes('Read without an account'),
+    'the guest door on the front page'
+  );
+  const guestDoor = byText('Read without an account');
+  assert.ok(guestDoor, 'the landing screen must offer reading without an account');
+  await act(async () => {
+    guestDoor!.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  });
+  await waitFor(() => Boolean(ctx!.isGuest), 'guest mode to open');
+
+  await waitFor(() => ctx!.user?.id === 'local-guest', 'the guest profile row to load');
+  assert.deepEqual(ctx!.books, [], 'a guest starts with an empty shelf');
+
+  await act(async () => {
+    await ctx!.addBook({
+      title: 'A Guest Book',
+      author: 'Nobody',
+      genre: ['poetry'],
+      page_count: 96,
+      difficulty_band: 2,
+      medium_default: 'physical',
+      status: 'reading',
+    });
+  });
+  await waitFor(() => ctx!.books.length === 1, 'the guest book to land on the local shelf');
+  assert.equal(ctx!.pendingSyncCount, 0, 'guest writes must never enter the sync queue');
+
   // 5. No React errors or unhandled warnings during the whole flow
   const fatal = consoleErrors.filter((line) =>
     /Rendered more hooks|Rendered fewer hooks|Invalid hook call|is not a function|Cannot read/.test(line)
@@ -354,7 +386,7 @@ async function main() {
   assert.deepEqual(fatal, [], `unexpected runtime errors: ${fatal.join(' | ')}`);
 
   console.log(
-    '✓ UI smoke test passed (auth, password/recovery reset paths, one-time recovery code, create account, Feed/Readers tabs, Add Book, fuzzy search, saved to server).'
+    '✓ UI smoke test passed (auth, password/recovery reset paths, one-time recovery code, create account, Feed/Readers tabs, Add Book, fuzzy search, saved to server, guest shelf without an account).'
   );
   console.error = originalError;
   process.exit(0);

@@ -174,6 +174,15 @@ export async function ensureStoreHydrated(): Promise<void> {
         }
       }
 
+      // One hygiene pass per boot: trim sparks whose events have rotated out of
+      // the feed and tethers pointing at deleted accounts. Cheap here, and it
+      // keeps the single document from bloating over months of use.
+      const compacted = compactServerStore(chosen);
+      if (compacted.changed) {
+        chosen.updatedAt = new Date().toISOString();
+        queueRemoteSave(chosen);
+      }
+
       cache = chosen;
       durableHydrated = true;
       // Seed the local working copy from the durable copy when needed.
@@ -258,6 +267,61 @@ export function getStoreDiagnostics(): Record<string, unknown> {
     durableHydrated,
     dataFile: resolveStorageLocation().dataFile,
   });
+}
+
+/**
+ * Storage hygiene for a single-document store.
+ *
+ * The document is rewritten in full on every mutation, so anything that grows
+ * without a bound eventually costs every reader. Sparks are the one structure
+ * that outlived its event: an event rotates out of the 120-item feed while its
+ * spark list stays behind forever. This trims what can no longer be seen,
+ * drops tethers to accounts that no longer exist, and reports what changed so
+ * the caller can persist once instead of on every request.
+ */
+export function compactServerStore(store: ServerDataShape): { changed: boolean; droppedSparks: number; droppedTethers: number } {
+  const before = JSON.stringify(store).length;
+
+  const liveEvents = new Set((store.activityFeed ?? []).map((event) => event.id));
+  let droppedSparks = 0;
+  for (const eventId of Object.keys(store.sparksByEventId ?? {})) {
+    if (!liveEvents.has(eventId)) {
+      droppedSparks += (store.sparksByEventId[eventId] ?? []).length;
+      delete store.sparksByEventId[eventId];
+      continue;
+    }
+    const list = store.sparksByEventId[eventId];
+    if (list.length > 300) {
+      droppedSparks += list.length - 300;
+      store.sparksByEventId[eventId] = list.slice(0, 300);
+    }
+  }
+
+  const knownAccounts = new Set(Object.keys(store.accountsById ?? {}));
+  let droppedTethers = 0;
+  for (const [userId, list] of Object.entries(store.followsByUserId ?? {})) {
+    if (!knownAccounts.has(userId)) {
+      droppedTethers += list.length;
+      delete store.followsByUserId[userId];
+      continue;
+    }
+    const cleaned = Array.from(new Set(list.filter((id) => knownAccounts.has(id))));
+    if (cleaned.length !== list.length) {
+      droppedTethers += list.length - cleaned.length;
+      store.followsByUserId[userId] = cleaned;
+    }
+  }
+
+  const cutoff = Date.now() - 45 * 86_400_000;
+  const keptFeed = (store.activityFeed ?? []).filter(
+    (event) => new Date(event.createdAt).getTime() >= cutoff
+  );
+  if (keptFeed.length !== (store.activityFeed ?? []).length) {
+    store.activityFeed = keptFeed;
+  }
+
+  const changed = JSON.stringify(store).length !== before;
+  return { changed, droppedSparks, droppedTethers };
 }
 
 export function appendActivityEvent(

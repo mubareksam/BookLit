@@ -1,6 +1,6 @@
 {
   "name": "booklit",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
   "scripts": {
     "dev": "next dev --hostname 0.0.0.0 --port 3000",
@@ -8,7 +8,8 @@
     "start": "next start --hostname 0.0.0.0",
     "lint": "next lint",
     "test": "npx tsx scripts/verify-domain.ts && npx tsx scripts/verify-storage.ts && npx tsx scripts/verify-auth.ts && npx tsx scripts/verify-native-apps.ts",
-    "test:ui": "tsx --tsconfig tsconfig.scripts.json scripts/verify-ui.tsx"
+    "test:ui": "tsx --tsconfig tsconfig.scripts.json scripts/verify-ui.tsx",
+    "db:report": "tsx scripts/db-report.ts"
   },
   "engines": {
     "node": ">=20.0.0"

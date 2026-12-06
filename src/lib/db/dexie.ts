@@ -1,5 +1,6 @@
 import Dexie, { Table } from 'dexie';
 import { format } from 'date-fns';
+import { GUEST_USER_ID } from '../guest';
 import {
   Book,
   DailyAggregate,
@@ -153,6 +154,8 @@ export async function flushSyncQueue(
   userId: string
 ): Promise<{ syncedCount: number; remainingCount: number }> {
   if (!db) return { syncedCount: 0, remainingCount: 0 };
+  // A guest shelf has no server side; nothing to push until it is claimed.
+  if (userId === GUEST_USER_ID) return { syncedCount: 0, remainingCount: 0 };
   const pending = await db.syncQueue.where('user_id').equals(userId).toArray();
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {

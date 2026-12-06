@@ -12,7 +12,8 @@ type SearchResultBook = CatalogBookSeed & {
 };
 
 export function AddBookModal() {
-  const { addBookModalOpen, setAddBookModalOpen, addBook, addTbrItem, books } = useBooklit();
+  const { addBookModalOpen, setAddBookModalOpen, addBook, addTbrItem, books, isGuest, promptForAccount } =
+    useBooklit();
   const [tab, setTab] = useState<'search' | 'barcode' | 'manual'>('search');
 
   const [query, setQuery] = useState('');
@@ -322,7 +323,30 @@ export function AddBookModal() {
               {saveError}
             </div>
           )}
-          {tab === 'search' && (
+          {tab === 'search' && isGuest && (
+            <div className="rounded-2xl border border-[color:var(--line)] bg-[color:var(--paper)] p-4 space-y-2.5">
+              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ink-mute)]">
+                <Search className="w-3.5 h-3.5" /> Online search
+              </div>
+              <p className="text-[12.5px] text-[color:var(--ink-soft)] leading-relaxed">
+                Looking books up across the catalogue needs an account. You can still add anything
+                by hand — title, author and pages are enough.
+              </p>
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => promptForAccount('Online book search runs on the server.')}
+                  className="btn-ink !text-[12px]"
+                >
+                  Create an account
+                </button>
+                <button type="button" onClick={() => setTab('manual')} className="btn-ghost !text-[12px]">
+                  Add by hand
+                </button>
+              </div>
+            </div>
+          )}
+          {tab === 'search' && !isGuest && (
             <div className="space-y-3">
               <div className="relative">
                 <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-3" />

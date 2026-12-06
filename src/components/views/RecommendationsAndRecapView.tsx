@@ -1,14 +1,29 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { subDays } from 'date-fns';
-import { Check, Copy, Plus, Sparkles } from 'lucide-react';
+import { Check, Copy, Layers, Plus, Sparkles } from 'lucide-react';
 import { useBooklit } from '@/context/BooklitContext';
 import { generateBookRecommendations } from '@/lib/domain/recommendationEngine';
+import { DiscoveredBook, fetchDiscovery } from '@/lib/discoveryClient';
 
 export function RecommendationsAndRecapView() {
-  const { user, books, sessions, addBook, addTbrItem } = useBooklit();
+  const { user, books, sessions, addBook, addTbrItem, notify } = useBooklit();
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [shelfPicks, setShelfPicks] = useState<DiscoveredBook[]>([]);
+  const [savingPick, setSavingPick] = useState<string | null>(null);
+
+  // The server ranks the whole catalogue against this reader's taste vector;
+  // the local engine above only knows what is already on the shelf.
+  useEffect(() => {
+    let alive = true;
+    fetchDiscovery(6).then((result) => {
+      if (alive && result) setShelfPicks(result.books);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const recs = useMemo(() => {
     if (!user) return [];
@@ -41,9 +56,11 @@ export function RecommendationsAndRecapView() {
   return (
     <div className="space-y-6 pb-20 min-w-0">
       <div>
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Recs & Recaps</h1>
-        <p className="text-xs text-zinc-500">
-          Shareable reading cards and books matched to your verified pace.
+        <h1 className="font-display text-2xl sm:text-[28px] font-semibold tracking-tight leading-tight">
+          Discover
+        </h1>
+        <p className="text-xs text-[color:var(--ink-soft)]">
+          Shareable recap cards, and books matched to how you actually read.
         </p>
       </div>
 
@@ -161,6 +178,97 @@ export function RecommendationsAndRecapView() {
           ))}
         </div>
       </div>
+
+      {/* Shelf picks from the shared catalogue */}
+      {shelfPicks.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ink-mute)] inline-flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5" />
+              Beyond your shelf
+            </h2>
+            <span className="text-[11px] text-[color:var(--ink-mute)]">
+              matched across the catalogue
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {shelfPicks.map((pick) => (
+              <article
+                key={pick.seed.catalogId}
+                className="rounded-2xl card-paper p-4 flex flex-col justify-between gap-3 min-w-0 transition hover:-translate-y-0.5"
+              >
+                <div className="flex gap-3 min-w-0">
+                  <div
+                    className="w-2.5 shrink-0 rounded-full self-stretch"
+                    style={{ backgroundColor: pick.seed.cover_color || '#2F6B57' }}
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-baseline gap-2 min-w-0">
+                      <h3 className="text-sm font-semibold truncate font-display">
+                        {pick.seed.title}
+                      </h3>
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[color:var(--accent-soft)] text-[color:var(--accent-deep)] shrink-0">
+                        {pick.score}
+                      </span>
+                    </div>
+                    <p className="text-[11.5px] text-[color:var(--ink-mute)] truncate">
+                      {pick.seed.author} · {pick.seed.page_count}p
+                    </p>
+                    <p className="text-[11.5px] text-[color:var(--ink-soft)] mt-1.5 line-clamp-2">
+                      {pick.reasons.join(' · ')}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="text-[11px] font-mono text-[color:var(--ink-mute)]">
+                    ~{Math.max(1, Math.round(pick.estimatedMinutes / 60))}h at 238 wpm
+                  </span>
+                  <button
+                    type="button"
+                    disabled={savingPick === pick.seed.catalogId}
+                    onClick={async () => {
+                      setSavingPick(pick.seed.catalogId);
+                      try {
+                        const created = await addBook({
+                          title: pick.seed.title,
+                          author: pick.seed.author,
+                          isbn: pick.seed.isbn || null,
+                          genre: pick.seed.genre,
+                          subgenre: pick.seed.subgenre,
+                          page_count: pick.seed.page_count,
+                          word_count_estimate: pick.seed.word_count_estimate,
+                          difficulty_band: pick.seed.difficulty_band,
+                          medium_default: 'physical',
+                          description: pick.seed.description,
+                          source: pick.seed.source,
+                          status: 'tbr',
+                          sample_passages: pick.seed.sample_passages as never,
+                        });
+                        await addTbrItem({ bookId: created.id });
+                        setShelfPicks((prev) =>
+                          prev.filter((p) => p.seed.catalogId !== pick.seed.catalogId)
+                        );
+                        notify('Added to the pile', 'success');
+                      } catch {
+                        notify('Could not add that book', 'error');
+                      } finally {
+                        setSavingPick(null);
+                      }
+                    }}
+                    className="btn-ink !text-[11.5px] !py-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    {savingPick === pick.seed.catalogId ? 'Adding…' : 'On the pile'}
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

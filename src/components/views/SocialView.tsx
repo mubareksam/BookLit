@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { formatDistanceToNow } from 'date-fns';
 import {
   Activity,
   ChevronRight,
+  Compass,
   Radio,
   RefreshCw,
   Search,
@@ -16,6 +17,8 @@ import {
 } from 'lucide-react';
 import { useBooklit } from '@/context/BooklitContext';
 import { haptic } from '@/lib/haptics';
+import { DiscoveredReader, fetchDiscovery } from '@/lib/discoveryClient';
+import { GENRE_META } from '@/lib/types';
 
 type SocialTab = 'feed' | 'readers';
 
@@ -42,6 +45,20 @@ export function SocialView() {
   const [tab, setTab] = useState<SocialTab>('feed');
   const [readerSearch, setReaderSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [matches, setMatches] = useState<DiscoveredReader[]>([]);
+  const [tasteLine, setTasteLine] = useState<string>('');
+
+  useEffect(() => {
+    let alive = true;
+    fetchDiscovery(6).then((result) => {
+      if (!alive || !result) return;
+      setMatches(result.readers.filter((r) => !r.isFollowing).slice(0, 6));
+      setTasteLine(result.taste.summary);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const tetheredCount = useMemo(
     () => readers.filter((r) => r.isFollowing).length,
@@ -188,6 +205,69 @@ export function SocialView() {
             </button>
           </div>
 
+          {/* Matching, not just a directory: why these people, in their own words. */}
+          {matches.length > 0 && (
+            <section className="rounded-2xl card-paper p-3.5 space-y-2.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="font-display text-[13px] font-semibold tracking-tight">
+                  Readers like you
+                </h2>
+                <span className="text-[10.5px] text-[color:var(--ink-mute)] truncate max-w-[55%]">
+                  {tasteLine}
+                </span>
+              </div>
+
+              <div className="flex gap-2.5 overflow-x-auto pb-1 -mx-1 px-1 snap-x snap-mandatory">
+                {matches.map((reader) => (
+                  <article
+                    key={reader.userId}
+                    className="snap-start shrink-0 w-[214px] rounded-xl border border-[color:var(--line)] bg-[color:var(--paper)]/60 p-3 space-y-2"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="relative grid place-items-center w-9 h-9 rounded-full shrink-0"
+                        style={{
+                          background: `conic-gradient(var(--accent) ${reader.score}%, var(--line) 0)`,
+                        }}
+                        aria-label={`${reader.score}% match`}
+                      >
+                        <span className="w-[26px] h-[26px] rounded-full bg-[color:var(--surface)] grid place-items-center text-[11px] font-bold">
+                          {reader.displayName.slice(0, 1).toUpperCase()}
+                        </span>
+                      </span>
+                      <div className="min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => openReader(reader.username)}
+                          className="text-[12.5px] font-semibold truncate hover:text-[color:var(--accent)] block max-w-full text-left"
+                        >
+                          {reader.displayName}
+                        </button>
+                        <div className="text-[10.5px] text-[color:var(--ink-mute)] truncate">
+                          {reader.score}% match
+                          {reader.sharedGenres[0] && ` · ${GENRE_META[reader.sharedGenres[0]]?.label}`}
+                        </div>
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-[color:var(--ink-soft)] leading-snug line-clamp-2 min-h-[2.1em]">
+                      {reader.reasons[0] ?? 'Reads in your genres'}
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={() => tether({ ...reader, isFollowing: false })}
+                      className="w-full btn-ghost !text-[11px] !py-1.5 justify-center border border-[color:var(--line)]"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      This reader
+                    </button>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* Feed */}
           {activityFeed.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 p-8 text-center space-y-3">
@@ -257,6 +337,15 @@ export function SocialView() {
                     <p className="mt-2 text-sm leading-snug text-zinc-700 dark:text-zinc-300 break-words">
                       {ev.summary}
                     </p>
+                    {ev.why && (
+                      <p className="mt-1.5 inline-flex items-center gap-1 text-[10.5px] text-[color:var(--accent-deep)]">
+                        <Compass className="w-3 h-3" />
+                        {ev.why}
+                        {typeof ev.matchScore === 'number' && ev.matchScore > 0
+                          ? ` · ${ev.matchScore}% match`
+                          : ''}
+                      </p>
+                    )}
                   </article>
                 );
               })}

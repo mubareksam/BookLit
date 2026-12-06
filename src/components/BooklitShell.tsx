@@ -24,6 +24,8 @@ import {
 import { ActiveNavView, useBooklit } from '@/context/BooklitContext';
 import { BooklitLogo } from '@/components/BooklitLogo';
 import { AuthLandingScreen } from '@/components/AuthLandingScreen';
+import { GuestGate } from '@/components/GuestGate';
+import { isGuestUserId } from '@/lib/guest';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { InstallAppButton } from '@/components/InstallAppButton';
 import { DashboardView } from '@/components/views/DashboardView';
@@ -175,6 +177,10 @@ export function BooklitShell() {
     setAddBookModalOpen,
     interactionProfile,
     notify,
+    isGuest,
+    promptForAccount,
+    accountPromptReason,
+    dismissAccountPrompt,
   } = useBooklit();
 
   const [moreOpen, setMoreOpen] = useState(false);
@@ -203,10 +209,19 @@ export function BooklitShell() {
     );
   }
 
-  // Real account gate: guests cannot enter or compete without signing in.
+  // The front door is only for people with no shelf at all. A guest has a real
+  // local shelf, so they enter — and the account door comes to them, in place,
+  // whenever a social feature needs a name.
   if (!user) {
     return <AuthLandingScreen />;
   }
+
+  if (isGuest && accountPromptReason) {
+    return <AuthLandingScreen onDismiss={dismissAccountPrompt} />;
+  }
+
+  const GUEST_LOCKED: ActiveNavView[] = ['social', 'challenges', 'live_watch'];
+  const guestLocked = isGuestUserId(user.id) && GUEST_LOCKED.includes(activeView);
 
   const go = (view: ActiveNavView) => {
     setActiveView(view);
@@ -357,6 +372,19 @@ export function BooklitShell() {
                 </button>
               )}
 
+              {isGuest && (
+                <button
+                  type="button"
+                  onClick={() => promptForAccount('Save this shelf to an account so it follows you.')}
+                  className="chip-accent !cursor-pointer"
+                  title="This shelf is on this device only"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--accent)] animate-pulse" />
+                  <span className="hidden sm:inline">Local shelf</span>
+                  <span className="sm:hidden">Local</span>
+                </button>
+              )}
+
               <ThemeToggle compact />
               <InstallAppButton variant="icon" />
 
@@ -375,9 +403,14 @@ export function BooklitShell() {
 
         <main className="flex-1 w-full max-w-5xl mx-auto px-3.5 sm:px-6 py-5 pb-28 lg:pb-10 min-w-0 overflow-x-hidden">
           <InstallPwaAndNotificationBanners />
+          {/* Keyed on the destination so every view change gets the same
+              settle-in motion; nothing pops. */}
+          <div key={activeView} className="view-enter">
           {activeView === 'dashboard' && <DashboardView />}
-          {activeView === 'social' && <SocialView />}
-          {activeView === 'challenges' && <ChallengesView />}
+          {activeView === 'social' &&
+            (guestLocked ? <GuestGate scope="social" /> : <SocialView />)}
+          {activeView === 'challenges' &&
+            (guestLocked ? <GuestGate scope="challenges" /> : <ChallengesView />)}
           {activeView === 'library' && <LibraryView />}
           {activeView === 'tbr' && <TbrView />}
           {(activeView === 'sessions' || activeView === 'verification') && (
@@ -385,8 +418,10 @@ export function BooklitShell() {
           )}
           {activeView === 'stats' && <StatsView />}
           {activeView === 'recommendations' && <RecommendationsAndRecapView />}
-          {activeView === 'live_watch' && <LiveWatchView />}
+          {activeView === 'live_watch' &&
+            (guestLocked ? <GuestGate scope="live_watch" /> : <LiveWatchView />)}
           {activeView === 'settings' && <SettingsAndPrivacyView />}
+          </div>
         </main>
       </div>
 

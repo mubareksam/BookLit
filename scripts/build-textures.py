@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Build the paper textures the native apps tile behind their surfaces.
+"""Build the paper textures the apps and the website sit on.
 
-The website gets its grain from an SVG turbulence filter. Android and WinUI have
-no such filter, so the texture is baked here into small tiling PNGs:
+The first attempt drew per-pixel random noise, which reads as television static
+rather than paper. This version builds material the way paper is actually made:
 
-    paper_grain.png   96×96   black alpha noise — multiplied over the paper colour
-    paper_fibre.png  192×192  faint warm streaks and flecks, laid under the grain
+  1. long fibres are *stamped* along their length with a soft round brush, so a
+     strand has a spine and a feathered edge instead of a hard 1-pixel line;
+  2. fine tooth is smooth value noise (bilinear lattice), not white noise;
+  3. the whole buffer is blurred once, so nothing lands on a single pixel;
+  4. alpha is kept very low (peak ~16/255) and the clients multiply it over the
+     paper colour, which is what makes it read as texture rather than dirt.
 
 Outputs:
-    native/android/app/src/main/res/drawable-nodpi/
-    native/windows/Booklit.Windows/Assets/Textures/
-    public/textures/            (so the website can use the same fibre tile)
+    native/android/app/src/main/res/drawable-nodpi/{paper_grain,paper_fibre}.png
+    native/windows/Booklit.Windows/Assets/Textures/{...paper_surface}.png
+    public/textures/{...paper_surface}.png
 
     python3 scripts/build-textures.py
 """
@@ -27,6 +31,69 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 ANDROID_TILES = ROOT / "native" / "android" / "app" / "src" / "main" / "res" / "drawable-nodpi"
 WINDOWS_TILES = ROOT / "native" / "windows" / "Booklit.Windows" / "Assets" / "Textures"
 WEB_TILES = ROOT / "public" / "textures"
+
+
+# --- tiny raster core -------------------------------------------------------
+
+
+class Alpha:
+    """Single-channel float buffer with soft stamping and a separable blur."""
+
+    def __init__(self, width: int, height: int, wrap: bool = True) -> None:
+        self.w = width
+        self.h = height
+        self.wrap = wrap
+        self.data = [0.0] * (width * height)
+
+    def _index(self, x: int, y: int) -> int:
+        if self.wrap:
+            x %= self.w
+            y %= self.h
+        elif not (0 <= x < self.w and 0 <= y < self.h):
+            return -1
+        return y * self.w + x
+
+    def stamp(self, cx: float, cy: float, radius: float, value: float) -> None:
+        """A soft disc: full strength at the centre, feathered to nothing."""
+        r = max(0.6, radius)
+        x0, x1 = int(math.floor(cx - r - 1)), int(math.ceil(cx + r + 1))
+        y0, y1 = int(math.floor(cy - r - 1)), int(math.ceil(cy + r + 1))
+        for py in range(y0, y1 + 1):
+            for px in range(x0, x1 + 1):
+                d = math.hypot(px - cx, py - cy)
+                if d > r + 1:
+                    continue
+                falloff = max(0.0, 1.0 - (d / (r + 1)) ** 2)
+                idx = self._index(px, py)
+                if idx >= 0:
+                    self.data[idx] = min(1.0, self.data[idx] + value * falloff * falloff)
+
+    def grow(self, value: float) -> None:
+        for i in range(len(self.data)):
+            self.data[i] = min(1.0, self.data[i] + value)
+
+    def blur(self, radius: int = 1) -> None:
+        """Separable box blur, wrap-aware so the tile stays seamless."""
+        if radius < 1:
+            return
+        span = radius * 2 + 1
+        tmp = [0.0] * len(self.data)
+        for y in range(self.h):
+            row = y * self.w
+            for x in range(self.w):
+                total = 0.0
+                for dx in range(-radius, radius + 1):
+                    total += self.data[row + (x + dx) % self.w]
+                tmp[row + x] = total / span
+        for y in range(self.h):
+            for x in range(self.w):
+                total = 0.0
+                for dy in range(-radius, radius + 1):
+                    total += tmp[((y + dy) % self.h) * self.w + x]
+                self.data[y * self.w + x] = total / span
+
+    def peak(self) -> float:
+        return max(self.data) if self.data else 0.0
 
 
 def write_png(width: int, height: int, pixels: bytearray) -> bytes:
@@ -53,126 +120,131 @@ def write_png(width: int, height: int, pixels: bytearray) -> bytes:
     )
 
 
-def grain(size: int = 96, seed: int = 7) -> bytes:
-    """Value noise, two octaves, stored as black with an alpha channel.
+def to_png(alpha: Alpha, tint: tuple[int, int, int], max_alpha: float) -> bytes:
+    peak = max(0.0001, alpha.peak())
+    scale = max_alpha / peak
+    pixels = bytearray(alpha.w * alpha.h * 4)
+    for i, value in enumerate(alpha.data):
+        j = i * 4
+        pixels[j] = tint[0]
+        pixels[j + 1] = tint[1]
+        pixels[j + 2] = tint[2]
+        pixels[j + 3] = int(max(0.0, min(255.0, value * scale)))
+    return write_png(alpha.w, alpha.h, pixels)
 
-    Drawing this with a Multiply blend darkens the paper unevenly, exactly the way
-    a laid sheet catches light: fine tooth plus a slower cloudiness.
-    """
+
+# --- material ---------------------------------------------------------------
+
+WARM = (86, 72, 52)  # a warm grey-brown; multiplied over paper it reads as fibre
+
+
+def value_noise(size: int, lattice: int, seed: int) -> list[float]:
+    """Smoothly interpolated lattice noise — the tooth of the sheet."""
     rng = random.Random(seed)
-    lattice = 12
-    field = [[rng.random() for _ in range(lattice + 1)] for _ in range(lattice + 1)]
+    grid = [[rng.random() for _ in range(lattice + 1)] for _ in range(lattice + 1)]
 
     def smooth(t: float) -> float:
         return t * t * (3 - 2 * t)
 
-    def sample(x: float, y: float) -> float:
-        gx, gy = x * lattice, y * lattice
-        x0, y0 = int(math.floor(gx)), int(math.floor(gy))
-        tx, ty = smooth(gx - x0), smooth(gy - y0)
-        a = field[y0][x0]
-        b = field[y0][x0 + 1]
-        c = field[y0 + 1][x0]
-        d = field[y0 + 1][x0 + 1]
-        return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty
-
-    pixels = bytearray(size * size * 4)
+    out = [0.0] * (size * size)
+    step = lattice / size
     for y in range(size):
+        gy = y * step
+        y0 = int(gy)
+        ty = smooth(gy - y0)
         for x in range(size):
-            # Wrap the sample so the tile repeats without a visible seam.
-            u, v = x / size, y / size
-            coarse = sample(u, v)
-            fine = sample((u * 3.7) % 1.0, (v * 3.7) % 1.0)
-            tooth = rng.random()
-            value = 0.55 * coarse + 0.3 * fine + 0.15 * tooth
-            alpha = int(max(0.0, min(1.0, (value - 0.28) * 1.7)) * 110)
-            i = (y * size + x) * 4
-            pixels[i] = 24
-            pixels[i + 1] = 20
-            pixels[i + 2] = 16
-            pixels[i + 3] = alpha
-    return write_png(size, size, pixels)
+            gx = x * step
+            x0 = int(gx)
+            tx = smooth(gx - x0)
+            a = grid[y0][x0]
+            b = grid[y0][x0 + 1]
+            c = grid[y0 + 1][x0]
+            d = grid[y0 + 1][x0 + 1]
+            top = a * (1 - tx) + b * tx
+            bottom = c * (1 - tx) + d * tx
+            out[y * size + x] = top * (1 - ty) + bottom * ty
+    return out
 
 
-def fibre(size: int = 192, seed: int = 11) -> bytes:
-    """Long soft strands plus a few darker flecks — the 'laid' look of real stock.
+def grain(size: int = 192, seed: int = 5) -> bytes:
+    """Fine tooth: two low octaves plus a breath of white noise, blurred once."""
+    base = value_noise(size, 24, seed)
+    detail = value_noise(size, 96, seed + 1)
+    rng = random.Random(seed + 2)
 
-    Kept extremely faint (alpha ≤ 26) so it reads as material, not as a pattern.
-    """
+    buf = Alpha(size, size)
+    for i, (coarse, fine) in enumerate(zip(base, detail)):
+        buf.data[i] = 0.55 * coarse + 0.35 * fine + 0.10 * rng.random()
+    buf.blur(1)
+    return to_png(buf, WARM, max_alpha=18)
+
+
+def fibre(size: int = 256, seed: int = 11) -> bytes:
+    """Long strands walked with a brush, so each has a soft spine and a halo."""
     rng = random.Random(seed)
-    pixels = bytearray(size * size * 4)
+    buf = Alpha(size, size)
 
-    # Base: nothing.
-    strands = []
-    for _ in range(46):
-        x0 = rng.uniform(0, size)
-        y0 = rng.uniform(0, size)
-        length = rng.uniform(size * 0.25, size * 0.9)
-        angle = rng.uniform(-0.06, 0.06) + (0 if rng.random() > 0.15 else rng.uniform(-0.3, 0.3))
-        strands.append((x0, y0, length, angle, rng.randint(10, 26), rng.uniform(0.6, 1.6)))
+    for _ in range(44):
+        x = rng.uniform(0, size)
+        y = rng.uniform(0, size)
+        angle = rng.uniform(-0.10, 0.10)
+        length = rng.uniform(size * 0.25, size * 0.85)
+        strength = rng.uniform(0.05, 0.16)
+        radius = rng.uniform(0.8, 1.9)
 
-    flecks = [(rng.uniform(0, size), rng.uniform(0, size), rng.uniform(0.6, 1.5), rng.randint(16, 40)) for _ in range(220)]
+        steps = int(length)
+        for step in range(steps):
+            # Fibres drift: a small random walk keeps them from looking ruled.
+            angle += rng.uniform(-0.004, 0.004)
+            x += math.cos(angle)
+            y += math.sin(angle)
+            # Fade in and out at the ends.
+            edge = min(1.0, min(step, steps - step) / max(1.0, steps * 0.25))
+            buf.stamp(x, y, radius, strength * edge)
 
-    for y in range(size):
-        for x in range(size):
-            alpha = 0.0
-            for x0, y0, length, angle, strength, weight in strands:
-                # Distance from the point to the strand's line segment, with wrap.
-                dx, dy = math.cos(angle), math.sin(angle)
-                for wrap_y in (-size, 0, size):
-                    for wrap_x in (-size, 0, size):
-                        px, py = x - (x0 + wrap_x), y - (y0 + wrap_y)
-                        t = max(0.0, min(length, px * dx + py * dy))
-                        qx, qy = px - t * dx, py - t * dy
-                        dist = math.hypot(qx, qy)
-                        if dist < weight:
-                            alpha = max(alpha, strength * (1 - dist / weight))
-            for fx, fy, radius, strength in flecks:
-                dist = math.hypot(x - fx, y - fy)
-                if dist < radius:
-                    alpha = max(alpha, strength * (1 - dist / radius))
-            i = (y * size + x) * 4
-            pixels[i] = 58
-            pixels[i + 1] = 48
-            pixels[i + 2] = 36
-            pixels[i + 3] = int(max(0.0, min(26.0, alpha)))
-    return write_png(size, size, pixels)
+    # A handful of seeds — darker specks, the way an unbleached sheet has them.
+    for _ in range(90):
+        buf.stamp(
+            rng.uniform(0, size),
+            rng.uniform(0, size),
+            rng.uniform(0.5, 1.1),
+            rng.uniform(0.10, 0.30),
+        )
+
+    buf.blur(1)
+    return to_png(buf, WARM, max_alpha=13)
 
 
-def surface(size: int = 1024, seed: int = 23) -> bytes:
+def surface(size: int = 512, seed: int = 23) -> bytes:
     """One composited sheet for WinUI, whose ImageBrush cannot tile.
 
-    Fine tooth over long fibres, kept under alpha 22 so a stretched texture still
-    reads as stock rather than as a picture of sandpaper.
+    Built at 512² and stretched over the window. Because the tooth was blurred
+    before compositing, enlarging it still reads as paper instead of sand.
     """
     rng = random.Random(seed)
-    pixels = bytearray(size * size * 4)
+    base = value_noise(size, 40, seed)
+    detail = value_noise(size, 140, seed + 1)
+    buf = Alpha(size, size, wrap=False)
 
-    strands = []
-    for _ in range(240):
-        x0, y0 = rng.uniform(0, size), rng.uniform(0, size)
-        angle = rng.uniform(-0.05, 0.05)
-        length = rng.uniform(size * 0.3, size * 1.2)
-        strands.append((x0, y0, length, angle, rng.uniform(6, 22), rng.uniform(0.8, 2.4)))
+    for i, (coarse, fine) in enumerate(zip(base, detail)):
+        buf.data[i] = 0.5 * coarse + 0.3 * fine + 0.2 * rng.random()
 
-    for y in range(size):
-        for x in range(size):
-            alpha = 14 * rng.random()
-            for x0, y0, length, angle, strength, weight in strands:
-                dx, dy = math.cos(angle), math.sin(angle)
-                for wrap_y in (-size, 0, size):
-                    px, py = x - x0, y - (y0 + wrap_y)
-                    t = max(0.0, min(length, px * dx + py * dy))
-                    qx, qy = px - t * dx, py - t * dy
-                    dist = math.hypot(qx, qy)
-                    if dist < weight:
-                        alpha = max(alpha, strength * (1 - dist / weight))
-            i = (y * size + x) * 4
-            pixels[i] = 60
-            pixels[i + 1] = 50
-            pixels[i + 2] = 38
-            pixels[i + 3] = int(min(22.0, alpha))
-    return write_png(size, size, pixels)
+    for _ in range(160):
+        x = rng.uniform(0, size)
+        y = rng.uniform(0, size)
+        angle = rng.uniform(-0.10, 0.10)
+        length = rng.uniform(size * 0.2, size * 0.6)
+        strength = rng.uniform(0.04, 0.12)
+        radius = rng.uniform(0.9, 2.2)
+        for step in range(int(length)):
+            angle += rng.uniform(-0.004, 0.004)
+            x += math.cos(angle)
+            y += math.sin(angle)
+            edge = min(1.0, min(step, int(length) - step) / max(1.0, length * 0.3))
+            buf.stamp(x, y, radius, strength * edge)
+
+    buf.blur(1)
+    return to_png(buf, WARM, max_alpha=16)
 
 
 def main() -> None:
@@ -181,8 +253,7 @@ def main() -> None:
         "paper_fibre.png": fibre(),
         "paper_surface.png": surface(),
     }
-    # Android tiles the two small textures; WinUI cannot tile, so it gets one
-    # composited sheet stretched behind the window.
+
     for folder, names in (
         (ANDROID_TILES, ["paper_grain.png", "paper_fibre.png"]),
         (WINDOWS_TILES, ["paper_grain.png", "paper_fibre.png", "paper_surface.png"]),
@@ -192,6 +263,9 @@ def main() -> None:
         for name in names:
             (folder / name).write_bytes(assets[name])
         print(f"  {folder.relative_to(ROOT)}  ({', '.join(names)})")
+
+    for name, data in assets.items():
+        print(f"  {name:22s} {len(data) / 1024:6.1f} KB")
     print("✓ paper textures written")
 
 
