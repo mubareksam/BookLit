@@ -146,10 +146,15 @@ jobs:
           Write-Host "Using $iscc"
 
           $version = $env:BOOKLIT_VERSION.TrimStart('v')
+          # Windows file versions must be numeric; branch builds get a placeholder.
+          if ($version -notmatch '^\d+(\.\d+){1,3}$') { $version = '0.0.0.0' }
           $output = & $iscc "/DMyAppVersion=$version" 'installer\booklit.iss' 2>&1
           $output | ForEach-Object { Write-Host $_ }
           if ($LASTEXITCODE -ne 0) {
-            $output | Select-Object -Last 25 | ForEach-Object { Write-Host "::error::$_" }
+            $output |
+              Where-Object { $_ -match 'Error|error|Warning|line' } |
+              Select-Object -Last 25 |
+              ForEach-Object { Write-Host "::error::$_" }
             exit $LASTEXITCODE
           }
           Get-Item '../../out/installer/Booklit-Windows-Setup.exe' | Select-Object Name, Length
