@@ -50,10 +50,19 @@ dotnet publish native/windows/Booklit.Windows/Booklit.Windows.csproj \
   -c Release -r win-x64 -p:Platform=x64 -o out/windows
 ```
 
-CI (`.github/workflows/native-apps.yml`) produces `booklit-android-apk` and
-`booklit-windows` artifacts. Set the repository variable `BOOKLIT_APP_URL` to
-your deployment so builds point at it; both apps also let the reader change the
-server address on the sign-in screen.
+Requirements: JDK 17 + Android SDK 35 for the APK; the **.NET 8 SDK** for Windows
+(`native/windows/global.json` pins it — WindowsAppSDK 1.6's MRT/PRI tasks cannot
+load from SDK 9/11). `EnableMsixTooling=true` in the csproj supplies the
+`dotnet`-compatible packaging tasks while `WindowsPackageType=None` keeps the app
+unpackaged, so there is no MSIX to register: unzip and run the exe.
+
+CI (`.github/workflows/native-apps.yml`) builds both on pushes to `main`, `v*`
+tags and native/`src` pull requests, uploading `booklit-android-apk` (8.5 MB) and
+`booklit-windows` (65 MB, self-contained). Set the repository variable
+`BOOKLIT_APP_URL` to your deployment so builds point at it; both apps also let the
+reader change the server address on the sign-in screen. Failed builds upload the
+compiler log as `android-build-log` / `windows-build-log` and repeat the errors as
+annotations.
 
 ## Icons
 
