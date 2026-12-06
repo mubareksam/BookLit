@@ -57,6 +57,10 @@ inside the app when you want to save something.
 
 ## Running it for free
 
+**First time deploying?** [`docs/SETUP.md`](docs/SETUP.md) is the ten-minute,
+click-by-click database setup — do that one first, or accounts will vanish when the
+free host sleeps.
+
 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) is the whole recipe for ~200 readers at
 zero cost: Render's free web service, Supabase's free Postgres for the shared
 document, GitHub Actions and Releases for the builds, and Safari *Add to Home
