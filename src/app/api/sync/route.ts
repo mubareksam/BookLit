@@ -147,7 +147,18 @@ export async function DELETE(req: NextRequest) {
       if (room.host_user_id === authUser.id) delete store.liveWatchRooms[roomId];
     }
 
-    await persistStoreNow(store);
+    // Removal is deliberate, so it is the one write allowed to delete rows.
+    const persisted = await persistStoreNow(store, { allowAccountRemoval: true });
+    if (!persisted) {
+      return NextResponse.json(
+        {
+          error:
+            'The deletion could not be saved to the database, so your account was not deleted. Try again in a moment.',
+          code: 'STORAGE_UNWRITABLE',
+        },
+        { status: 503 }
+      );
+    }
 
     const res = NextResponse.json({ status: 'deleted', userId: authUser.id });
     clearSessionCookie(res);

@@ -77,58 +77,104 @@ npm run dev     # Starts Next.js server on 0.0.0.0:3000
 
 ## Durable accounts & data (survive app updates)
 
-Every account, tether (follow), spark (like), 1v1 duel, challenge and cloud
-reading snapshot is stored in **one server-side document**. Booklit resolves the
-most durable place to keep it:
+Every account, shelf, note, tether, spark, duel and challenge lives in the
+server's database as **rows, not one document**:
 
-| Order | Backend | Survives redeploys | How to enable |
+| Table | Holds | Written when |
+| --- | --- | --- |
+| `booklit_accounts` | one row per account: profile + credentials | that account changes |
+| `booklit_user_data` | one row per reader: books, sessions, notes, TBR, totals | that reader syncs |
+| `booklit_shared` | the social graph: feed, tethers, sparks, duels, challenges | someone is social |
+
+Each write is a transaction that touches only the rows that changed, and the
+lookup indexes (email → id, username → id, Google subject → id) are rebuilt from
+the account rows themselves, so signing in never depends on a side file that can
+drift or be wiped.
+
+Three rules protect the data, and each one answers a failure that happened:
+
+1. **Read before write.** If the database cannot be read, the process keeps
+   serving what it has and refuses to write to it. A host that wakes up blind can
+   no longer overwrite the database with an empty document.
+2. **The guard.** Accounts are never deleted unless the caller says so (account
+   deletion, or a signup rollback), and a shelf that suddenly has fewer records
+   than the stored one is rejected and replaced by the fuller revision.
+3. **Only what changed.** A reader syncing a book writes one row. Two readers
+   syncing at once cannot erase each other, and the row timestamp makes a stale
+   copy lose to a newer one.
+
+| Order | Backend | Survives restarts | How to enable |
 | --- | --- | --- | --- |
-| 1 | **Supabase / Postgres REST** | ✅ | `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` |
-| 2 | **Persistent disk** | ✅ | `BOOKLIT_DATA_DIR=/var/data/booklit` + a mounted disk |
-| 3 | **Local `.data/` folder** | ❌ (dev only) | default |
+| 1 | **Postgres** (Supabase, Neon, Render PG) | ✅ | `BOOKLIT_DATABASE_URL=postgres://…` — tables create themselves |
+| 2 | **Supabase REST** | ✅ | `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` (run the SQL once) |
+| 3 | **Persistent disk** | ✅ (paid) | `BOOKLIT_DATA_DIR=/var/data/booklit` + a mounted disk |
+| 4 | **Local `.data/`** | ❌ | the default, for development |
 
-When neither 1 nor 2 is configured, the app still works, but the server has only
-temporary storage — **Profile → Account & Data Storage** (and `GET /api/health`)
-will show a *Temporary* warning so you know accounts can be lost on a redeploy.
+On a free host, anything below option 1 is a promise the platform will break: the
+container is recycled when it sleeps, and the folder goes with it. `GET
+/api/health` says so out loud — `storage.dataLossRisk`, `storage.layout`,
+`storage.writesBlocked` and `storage.restoredAccounts` (how many deletions the
+guard refused).
 
-### Option A — Supabase (recommended, free tier works)
+### Option A — Postgres (recommended)
 
-Run this once in the Supabase SQL editor:
-
-```sql
-create table if not exists public.booklit_store (
-  id text primary key,
-  payload jsonb not null,
-  updated_at timestamptz not null default now()
-);
-
--- Server-only access: the service role key is used from API routes.
-alter table public.booklit_store enable row level security;
-```
-
-Then set these environment variables (Render → Environment, or `.env.local`):
+Copy the connection string from Supabase → **Project settings → Database →
+Connection string (URI)**, then set:
 
 ```
-SUPABASE_URL=https://YOUR-PROJECT.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
-BOOKLIT_SUPABASE_TABLE=booklit_store
+BOOKLIT_DATABASE_URL=postgresql://postgres.xxxx:PASSWORD@aws-0-eu-central-1.pooler.supabase.com:6543/postgres
 BOOKLIT_AUTH_SECRET=<long random string, keep it stable>
 ```
 
-### Option B — Persistent disk
+Nothing else: the server creates `booklit_accounts`, `booklit_user_data`,
+`booklit_shared` and `booklit_store_archive` on first boot, and imports (then
+archives) any legacy `booklit_store` document it finds. `BOOKLIT_DB_SSL=0` only
+for a local Postgres without TLS.
 
-Mount a disk (Render: *Disk → mount path `/var/data`*, paid instance types) and
-set `BOOKLIT_DATA_DIR=/var/data/booklit`. The JSON document is written
-atomically with a `.backup` revision, so a crashed write can never wipe history.
+### Option B — Supabase REST
+
+Run this once in the SQL editor, then set `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY`:
+
+```sql
+create table if not exists public.booklit_accounts (
+  id text primary key, username text not null default '', email text, google_sub text,
+  created_at text not null, profile jsonb not null,
+  password_salt text not null default '', password_hash text not null default '',
+  recovery_salt text, recovery_hash text, recovery_issued_at text, email_verified_at text,
+  updated_at text not null
+);
+create unique index if not exists booklit_accounts_username_idx on public.booklit_accounts (lower(username)) where username <> '';
+create unique index if not exists booklit_accounts_email_idx on public.booklit_accounts (lower(email)) where email is not null and email <> '';
+create table if not exists public.booklit_user_data (
+  user_id text primary key, payload jsonb not null, records integer not null default 0, updated_at text not null
+);
+create table if not exists public.booklit_shared (
+  id text primary key, payload jsonb not null, updated_at text not null
+);
+alter table public.booklit_accounts enable row level security;
+alter table public.booklit_user_data enable row level security;
+alter table public.booklit_shared enable row level security;
+```
+
+RLS with no policies means only the service-role key (server side) can read them.
+
+### Option C — Persistent disk
+
+Mount a disk (Render: *Disk → mount path `/var/data`*, paid instances) and set
+`BOOKLIT_DATA_DIR=/var/data/booklit`. The working copy is written atomically with
+a `.backup` revision, so a crashed write cannot lose history.
 
 ### Notes
 
 - Sign-in restores the reader's cloud snapshot into IndexedDB; local data is
   merge-only (never dropped) and IndexedDB is namespaced per account.
-- "Delete Account" now permanently removes the server record (account, snapshots,
-  tethers, sparks, duel and challenge entries) as well as local data.
-- Existing `.data/booklit-prod-v2.json` files from older versions keep working and
-  are automatically lifted to the current schema on first load.
+- "Delete Account" permanently removes the account row and its shelf, plus
+  tethers, sparks, duel and challenge entries — the one path allowed to delete.
+- Older `.data/booklit-prod-v2.json` files and legacy `booklit_store` documents
+  keep working; both are lifted into rows on first boot.
+- Never point two instances at the store without the row-level writes above: with
+  them, the free tier's single instance is plenty for 200 readers.
 
 ## Sign-in methods
 

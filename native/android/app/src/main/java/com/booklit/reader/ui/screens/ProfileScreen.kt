@@ -240,7 +240,7 @@ fun ProfileScreen(
                 InkDivider()
                 SpacerH(Space.sm)
                 Text(
-                    text = "Booklit 1.3 · paper, ink, spruce · native Android, no embedded browser",
+                    text = "Booklit 1.4 · paper, ink, spruce · native Android, no embedded browser",
                     style = BooklitType.small,
                     color = colors.inkMute
                 )

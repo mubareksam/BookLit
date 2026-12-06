@@ -46,11 +46,17 @@ export function SettingsAndPrivacyView() {
   const installState = usePwaInstallState();
   const [storageHealth, setStorageHealth] = useState<{
     backend?: string;
+    layout?: string;
+    database?: string | null;
     durable?: boolean;
-    remoteConfigured?: boolean;
-    lastSavedAt?: string | null;
+    dataLossRisk?: boolean;
+    writesBlocked?: boolean;
+    blockedReason?: string | null;
+    lastDurableWriteAt?: string | null;
+    pendingChanges?: number;
+    restoredAccounts?: number;
     lastSaveError?: string | null;
-    lastRemoteError?: string | null;
+    note?: string | null;
   } | null>(null);
 
   useEffect(() => {
@@ -377,37 +383,48 @@ export function SettingsAndPrivacyView() {
       {/* Data durability */}
       <div className="rounded-2xl card-paper p-4 sm:p-5 space-y-2 min-w-0">
         <div className="flex items-center gap-2 text-xs font-semibold">
-          <Database className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>Account & Data Storage</span>
+          <Database className="w-4 h-4 text-spruce shrink-0" />
+          <span>Account &amp; Data Storage</span>
           {storageHealth?.durable ? (
-            <span className="ml-auto inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-              <CloudUpload className="w-3 h-3" /> Durable
+            <span className="ml-auto inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-spruce-soft text-spruce-deep">
+              <CloudUpload className="w-3 h-3" /> On the database
             </span>
           ) : (
-            <span className="ml-auto inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300">
-              <AlertTriangle className="w-3 h-3" /> Temporary
+            <span className="ml-auto inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-signal-warn/15 text-signal-warn">
+              <AlertTriangle className="w-3 h-3" /> Will be lost
             </span>
           )}
         </div>
 
-        <p className="text-[11px] text-zinc-500 leading-relaxed">
-          {storageHealth?.durable
-            ? `Sign-in, tethers, sparks, duels and reading history are written to ${
-                storageHealth.backend === 'supabase' ? 'your Supabase database' : 'a persistent server disk'
-              } and survive app updates and restarts.`
-            : storageHealth
-            ? 'This deployment is using instance-local storage: data survives restarts but can be erased when the app is redeployed or the instance is replaced. Add SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY (or attach a persistent disk) so accounts, tethers and history are never lost.'
-            : 'Checking where your data is stored…'}
+        <p className="text-[11px] text-ink-mute leading-relaxed">
+          {storageHealth?.writesBlocked
+            ? 'The database cannot be reached from this server, so new reads are being served from the last copy and nothing is being written over it. Your account is safe; changes will save once the connection returns.'
+            : storageHealth?.durable
+            ? `Every account is its own row in ${
+                storageHealth.layout === 'postgres'
+                  ? 'Postgres'
+                  : storageHealth.layout === 'supabase-rest'
+                  ? 'your Supabase database'
+                  : 'a persistent server disk'
+              }, and every shelf is its own row too. A sync writes only the rows that changed, so one reader can never overwrite another.`
+            : 'This deployment has no database: accounts live in this instance and will be erased when it restarts. Set BOOKLIT_DATABASE_URL (or SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY) and accounts stop disappearing.'}
         </p>
 
-        {storageHealth?.lastSavedAt && (
-          <p className="text-[10px] text-zinc-400 font-mono break-words">
-            Last durable write: {new Date(storageHealth.lastSavedAt).toLocaleString()}
+        {storageHealth?.lastDurableWriteAt && (
+          <p className="text-[10px] text-ink-mute font-mono break-words">
+            Last database write: {new Date(storageHealth.lastDurableWriteAt).toLocaleString()}
+            {storageHealth.pendingChanges ? ` · ${storageHealth.pendingChanges} row(s) queued` : ''}
           </p>
         )}
-        {(storageHealth?.lastSaveError || storageHealth?.lastRemoteError) && (
-          <p className="text-[10px] text-rose-600 dark:text-rose-400 break-words">
-            {storageHealth.lastRemoteError || storageHealth.lastSaveError}
+        {storageHealth?.restoredAccounts ? (
+          <p className="text-[10px] text-spruce-deep break-words">
+            {storageHealth.restoredAccounts} account deletion(s) refused by the data guard — that is
+            the guard doing its job.
+          </p>
+        ) : null}
+        {(storageHealth?.lastSaveError || storageHealth?.blockedReason) && (
+          <p className="text-[10px] text-signal-danger break-words">
+            {storageHealth.blockedReason || storageHealth.lastSaveError}
           </p>
         )}
       </div>

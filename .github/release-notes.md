@@ -1,79 +1,69 @@
-# Booklit v1.3.0 — the same honest number on every screen
+# Booklit v1.4.0 — the database that does not forget
 
-## What changed
+## What was wrong
 
-**A session is now verified the same way everywhere.**
+Accounts were disappearing after a session of inactivity. Nothing was wrong with
+the accounts: the free host sleeps, recycles its container, and takes the local
+file with it. Everything lived in **one JSON document in one database row**, so
+on top of that, every write rewrote the whole thing — two writes racing, or one
+cold process starting from an empty copy, replaced *everybody's* data with what
+it happened to know about.
 
-The phone and the desktop used to mark a session read the moment you tapped a
-button. That is the one thing Booklit exists to prevent, so it is gone.
+## What it is now
 
-Every client now submits *evidence* to one endpoint, `POST /api/sessions/score`:
+**One row per reader, written transactionally.**
 
-- the page you opened on and the page you stopped on,
-- the first line and the last line you typed from those pages,
-- a monotonic stopwatch — the phone counts seconds while you read, the desktop
-  keeps a `Stopwatch`, and neither can be edited afterwards.
+| Table | Row | Written when |
+| --- | --- | --- |
+| `booklit_accounts` | one per account — profile, credentials, Google subject | that account changes |
+| `booklit_user_data` | one per reader — books, sessions, notes, TBR, totals | that reader syncs |
+| `booklit_shared` | one — feed, tethers, sparks, duels, challenges | someone is social |
+| `booklit_store_archive` | the old document, kept | once, during migration |
 
-The server runs the same verification engine the website has always used, and
-returns the tier, the flags, the strike (if any) and the Honest Rate *before and
-after*. A typed line is recorded as evidence, never as a scan: the session can be
-clean, credited and still unverified, and it can never settle a duel. The app says
-that plainly on the receipt instead of implying otherwise.
+Writes are diffs inside a transaction: adding a session writes one reader's row,
+not the database. The row timestamp makes a stale copy lose to a newer one, so a
+second instance can no longer clobber a fresher shelf. The lookup indexes
+(email → id, username → id, Google subject → id) are rebuilt from the account
+rows themselves, so signing in never depends on a side file that can drift.
 
-**One Honest Rate, computed one way.**
+**Three rules, each answering a failure that actually happened**
 
-`computeReaderHonesty` is now the only honesty formula in the product: the newest
-40 sessions, weighted with a 30-day half-life, minus 90 points per active strike
-(capped at 360). The website, the reader profile and both native clients read that
-single number, so nobody can see 780 on the phone and 940 on the web for the same
-account. Strike deductions are shown as a line, not hidden inside a percentage.
+1. **Read before write.** If the database cannot be reached, the server keeps
+   serving its last known copy and *refuses to write to it*. A container that
+   wakes up blind can no longer empty the database.
+2. **The guard.** A write that would delete an account, or shrink a shelf, is
+   refused and the fuller revision is kept — unless the caller is the account
+   deletion path itself. `restoredAccounts` in `/api/health` counts the times it
+   saved a reader.
+3. **Retry, never drop.** A failed write stays queued and retries; nothing is
+   thrown away because a request timed out.
 
-**Android catches up, in its own hand.**
+**It says so out loud.** `GET /api/health` now reports `layout`, `durable`,
+`dataLossRisk`, `writesBlocked`, `pendingChanges` and `restoredAccounts`, and the
+boot log names the database it found. Profile → *Account & Data Storage* shows the
+same thing to the reader, in the app's own ink instead of a green badge.
 
-- **Notes**: two kinds, as on the web — a sticky you keep in sight and a page note
-  anchored to a book and page, tinted and tilted like paper. Device-first, merged
-  on refresh, synced as `entity: 'note'`.
-- **Reader Profile**: rank, Honest Rate with its strike penalty spelled out,
-  streaks, duels, tethers, sparks, what they are reading now and the badges —
-  opened by tapping a name in the feed, with a tether button at the bottom.
-- **A feed you can act on**: spark a session (an endorsement that lands on the
-  author's profile), open a reader, refresh by hand. The row prints why it is
-  there and how closely their taste matches yours.
-- **The pile**, **analytics** and **the arena** as native screens behind the
-  overflow card, so the tab bar stays five wide.
-- **Dark stock**, stored as a preference (`system` / `paper` / `dark`), applied
-  before the first frame, with the status bar flipping with it.
+**Set-up is one variable.** Copy the connection string from Supabase and set
+`BOOKLIT_DATABASE_URL`. On first boot Booklit creates its own tables, imports any
+legacy `booklit_store` document into rows, and archives the original — nothing is
+deleted to "complete" a migration.
 
-**Windows gets the same session flow, notes and dark stock.**
+## Proven, not assumed
 
-The desktop now opens a session with a start page and its first line, keeps a
-stopwatch in the title bar while you read, and asks the server to score the
-session when you close the book. The receipt shows the tier, the Honest Rate
-before and after, the observed pace against the expected one, and every flag in
-the server's words. Notes, the pile and a three-way appearance switch were added
-alongside it.
+`npm test` now includes `scripts/verify-db.ts`, which runs against a real
+Postgres engine (pg-mem), not a mock — 22 checks:
 
-**The greeting is finally the same everywhere.** Android derived the hour from
-*midnight*, so every reader was told "Morning" whatever the clock said. It now
-reads `LocalTime.now().hour`, the same rule the website and Windows already used:
-before 12 morning, before 18 afternoon, otherwise evening — in the device's own
-timezone.
-
-**Website fixes from the same round of testing.**
-
-- Desktop widths: the shell no longer turns the viewport into a scroll container
-  (`overflow-x: clip`, `max-width: 100%`), so sticky headers stick and nothing
-  spills past the page at PC sizes.
-- Scrolling: the sign-in page and every long view scroll to the end at any height,
-  including short laptop windows (`100dvh`).
-- The "More" sheet: fixed header, scrollable body, background scroll locked — no
-  broken component floating over the page.
-- Spark now means something: it endorses a *session*, counts on the author's
-  profile, and the button reads "Sparked" once you have done it.
-
-**One default server, no typing.** Every build ships pointed at
-`https://booklit-ozp0.onrender.com`. The address is still editable in Profile →
-Server for anyone running their own, but first launch no longer asks.
+- 200 accounts and 200 shelves are written, the working directory is **deleted**
+  to simulate a recycled container, and all 200 accounts and shelves come back,
+  with sign-in working for the last reader;
+- one reader syncing leaves every other reader's row byte-identical;
+- an empty process' write cannot delete an account, and an emptied shelf is
+  replaced by the fuller one;
+- a stale copy loses to a newer shelf (conditional row write);
+- an unreachable database refuses writes and marks the process blind — a signup
+  fails loudly instead of pretending;
+- a legacy document is imported once, archived, and never deleted;
+- a deliberate account deletion removes exactly one account row and its shelf.
 
 ## Install
 
@@ -85,13 +75,17 @@ Server for anyone running their own, but first launch no longer asks.
 | iPhone / iPad | the website | Safari → Share → Add to Home Screen |
 | Web | your deployed URL | Full experience |
 
-## Still true, still stated
+The clients are unchanged in behaviour (v1.3's honest sessions, notes, piles,
+reader profiles and dark stock). They point at the same server, whose storage is
+now a database.
 
-- APK is debug-signed and Windows builds are unsigned; both show platform warnings.
-- Only a live page scan makes a session *verified*. Phones and desktops collect
-  typed page evidence, which is creditable but never claimed as a scan.
-- Google sign-in needs `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`; password-reset
-  email needs `RESEND_API_KEY` and `BOOKLIT_MAIL_FROM`. Recovery codes are the
-  out-of-the-box reset.
-- Windows does not yet have the arena or the analytics screen the phone and the
-  website have; duels and live camera checks remain web-only.
+## One thing to do on the server
+
+Set `BOOKLIT_DATABASE_URL` in Render (Supabase → Project settings → Database →
+Connection string), then redeploy. Until then `/api/health` reports
+`dataLossRisk: true`, which is the honest answer: the free tier will eventually
+erase whatever is not in a database.
+
+Still true, still stated: APK is debug-signed, Windows builds are unsigned, only
+a live page scan makes a session *verified*, and the Windows client does not yet
+have the arena or analytics screens.

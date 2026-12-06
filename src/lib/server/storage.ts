@@ -1,5 +1,7 @@
 import fs from 'fs';
 import path from 'path';
+import { databaseUrl, durableProvider } from './db';
+import { hasRestConfig } from './restStore';
 
 /**
  * Booklit durable storage.
@@ -19,7 +21,6 @@ import path from 'path';
 
 export const STORE_FILE_NAME = 'booklit-prod-v2.json';
 export const STORE_BACKUP_NAME = 'booklit-prod-v2.backup.json';
-const REMOTE_ROW_ID = 'primary';
 
 export interface StorageLocation {
   dir: string;
@@ -31,22 +32,15 @@ export interface StorageLocation {
 
 let cachedLocation: StorageLocation | null = null;
 let lastWriteError: string | null = null;
-let lastRemoteError: string | null = null;
 
-function supabaseConfig(): { url: string; key: string; table: string } | null {
-  const rawUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_SERVICE_KEY ||
-    process.env.SUPABASE_KEY ||
-    '';
-  const url = rawUrl.replace(/\/+$/, '');
-  if (!url || !key) return null;
-  return { url, key, table: process.env.BOOKLIT_SUPABASE_TABLE || 'booklit_store' };
-}
-
+/**
+ * A durable database is configured when there is a Postgres connection string
+ * (preferred: real transactions, real rows) or a Supabase REST URL + service
+ * key. Disk alone is a working copy, never a home: free hosts recycle their
+ * containers and the folder goes with them.
+ */
 export function isRemoteConfigured(): boolean {
-  return supabaseConfig() !== null;
+  return Boolean(databaseUrl()) || hasRestConfig() || durableProvider() !== null;
 }
 
 function canWriteToDir(dir: string): boolean {
@@ -143,109 +137,23 @@ export function writeLocalJson(data: unknown): boolean {
   }
 }
 
-export async function readRemoteJson(): Promise<unknown | null> {
-  const cfg = supabaseConfig();
-  if (!cfg) return null;
-  try {
-    const url = `${cfg.url}/rest/v1/${cfg.table}?id=eq.${REMOTE_ROW_ID}&select=payload`;
-    const res = await fetch(url, {
-      headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
-      cache: 'no-store',
-    });
-    if (!res.ok) {
-      lastRemoteError = `Remote read failed (${res.status}).`;
-      return null;
-    }
-    const rows = (await res.json()) as Array<{ payload?: unknown }>;
-    lastRemoteError = null;
-    return rows?.[0]?.payload ?? null;
-  } catch (err) {
-    lastRemoteError = `Remote read failed: ${(err as Error).message}`;
-    return null;
-  }
-}
-
-let pendingRemotePayload: unknown = null;
-let remoteTimer: ReturnType<typeof setTimeout> | null = null;
-let remoteInFlight: Promise<boolean> | null = null;
-
-async function pushRemote(payload: unknown): Promise<boolean> {
-  const cfg = supabaseConfig();
-  if (!cfg) return false;
-  try {
-    const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}`, {
-      method: 'POST',
-      headers: {
-        apikey: cfg.key,
-        Authorization: `Bearer ${cfg.key}`,
-        'Content-Type': 'application/json',
-        Prefer: 'resolution=merge-duplicates,return=minimal',
-      },
-      body: JSON.stringify([
-        { id: REMOTE_ROW_ID, payload, updated_at: new Date().toISOString() },
-      ]),
-      cache: 'no-store',
-    });
-    if (!res.ok) {
-      lastRemoteError = `Remote write failed (${res.status}).`;
-      return false;
-    }
-    lastRemoteError = null;
-    return true;
-  } catch (err) {
-    lastRemoteError = `Remote write failed: ${(err as Error).message}`;
-    return false;
-  }
-}
-
-/** Queue a coalesced durable write to the remote database (if configured). */
-export function queueRemoteSave(payload: unknown): void {
-  if (!isRemoteConfigured()) return;
-  pendingRemotePayload = payload;
-  if (remoteTimer) return;
-  remoteTimer = setTimeout(() => {
-    remoteTimer = null;
-    const toSave = pendingRemotePayload;
-    pendingRemotePayload = null;
-    if (toSave === null) return;
-    remoteInFlight = pushRemote(toSave).finally(() => {
-      remoteInFlight = null;
-    });
-  }, 400);
-}
-
-/** Await any queued remote write (used on critical mutations like signup). */
-export async function flushRemoteSave(): Promise<boolean> {
-  if (remoteTimer) {
-    clearTimeout(remoteTimer);
-    remoteTimer = null;
-  }
-  if (remoteInFlight) await remoteInFlight;
-  if (pendingRemotePayload !== null) {
-    const toSave = pendingRemotePayload;
-    pendingRemotePayload = null;
-    const ok = await pushRemote(toSave);
-    return ok;
-  }
-  return !lastRemoteError;
-}
-
 export interface StorageDiagnostics {
-  backend: 'supabase' | 'persistent-disk' | 'local-disk' | 'volatile';
+  backend: 'postgres' | 'supabase' | 'legacy-document' | 'persistent-disk' | 'local-disk' | 'volatile';
   durable: boolean;
   writable: boolean;
   source: string;
   dataDir: string;
   remoteConfigured: boolean;
   lastWriteError: string | null;
-  lastRemoteError: string | null;
 }
 
 export function storageDiagnostics(extra?: Record<string, unknown>): StorageDiagnostics & Record<string, unknown> {
   const location = resolveStorageLocation();
   const remoteConfigured = isRemoteConfigured();
   const diskBacked = location.writable && location.source !== 'local:.data';
-  const backend: StorageDiagnostics['backend'] = remoteConfigured
+  const backend: StorageDiagnostics['backend'] = databaseUrl()
+    ? 'postgres'
+    : hasRestConfig()
     ? 'supabase'
     : diskBacked
     ? 'persistent-disk'
@@ -261,7 +169,6 @@ export function storageDiagnostics(extra?: Record<string, unknown>): StorageDiag
     dataDir: location.dir,
     remoteConfigured,
     lastWriteError,
-    lastRemoteError,
     ...(extra ?? {}),
   };
 }

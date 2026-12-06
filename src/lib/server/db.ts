@@ -1,0 +1,422 @@
+import { Pool, type PoolClient, type QueryResultRow } from 'pg';
+import type { ServerDataShape } from './store';
+import {
+  bucketRecordCount,
+  emptyPartitions,
+  joinStore,
+  splitStore,
+  type AccountPartition,
+  type BucketPartition,
+  type PartitionDiff,
+  type SharedPartition,
+  type StorePartitions,
+} from './partitions';
+
+/**
+ * The durable database.
+ *
+ * A free host recycles its container whenever it sleeps; a folder on that
+ * container is not a database. Booklit therefore talks to Postgres when a
+ * connection string is present, and creates its own schema on first boot — no
+ * SQL to paste, no table to remember:
+ *
+ *   booklit_accounts   one row per account
+ *   booklit_user_data  one row per reader's shelf
+ *   booklit_shared     one row for the social graph (feed, tethers, duels)
+ *
+ * Writes are transactional and only touch the rows that changed, so a reader
+ * syncing a book cannot overwrite another reader's year of sessions.
+ */
+
+export const ACCOUNTS_TABLE = 'booklit_accounts';
+export const USER_DATA_TABLE = 'booklit_user_data';
+export const SHARED_TABLE = 'booklit_shared';
+export const LEGACY_TABLE = 'booklit_store';
+export const ARCHIVE_TABLE = 'booklit_store_archive';
+export const SHARED_ROW_ID = 'primary';
+
+export type DurableLayout = 'postgres' | 'supabase-rest' | 'legacy-document';
+
+export interface DurableProvider {
+  layout: DurableLayout;
+  /** Human-readable, for /api/health and the boot log. */
+  describe: string;
+  read(): Promise<StorePartitions>;
+  apply(diff: PartitionDiff): Promise<void>;
+  close(): Promise<void>;
+}
+
+export interface SqlResult<T extends QueryResultRow = QueryResultRow> {
+  rows: T[];
+  rowCount?: number | null;
+}
+
+/** The slice of node-postgres this module needs — small enough to fake in tests. */
+export interface SqlClient {
+  query<T extends QueryResultRow = QueryResultRow>(text: string, values?: unknown[]): Promise<SqlResult<T>>;
+}
+
+export interface SqlPool extends SqlClient {
+  connect(): Promise<PoolClient>;
+  end(): Promise<void>;
+}
+
+export function databaseUrl(): string | null {
+  const url =
+    process.env.BOOKLIT_DATABASE_URL ||
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.SUPABASE_DB_URL ||
+    '';
+  return url.trim() ? url.trim() : null;
+}
+
+const SCHEMA_STATEMENTS = [
+  `create table if not exists ${ACCOUNTS_TABLE} (
+     id text primary key,
+     username text not null default '',
+     email text,
+     google_sub text,
+     created_at text not null,
+     profile jsonb not null,
+     password_salt text not null default '',
+     password_hash text not null default '',
+     recovery_salt text,
+     recovery_hash text,
+     recovery_issued_at text,
+     email_verified_at text,
+     updated_at text not null
+   )`,
+  `create unique index if not exists ${ACCOUNTS_TABLE}_username_idx
+     on ${ACCOUNTS_TABLE} (lower(username)) where username <> ''`,
+  `create unique index if not exists ${ACCOUNTS_TABLE}_email_idx
+     on ${ACCOUNTS_TABLE} (lower(email)) where email is not null and email <> ''`,
+  `create unique index if not exists ${ACCOUNTS_TABLE}_google_idx
+     on ${ACCOUNTS_TABLE} (google_sub) where google_sub is not null and google_sub <> ''`,
+  `create table if not exists ${USER_DATA_TABLE} (
+     user_id text primary key,
+     payload jsonb not null,
+     records integer not null default 0,
+     updated_at text not null
+   )`,
+  `create table if not exists ${SHARED_TABLE} (
+     id text primary key,
+     payload jsonb not null,
+     updated_at text not null
+   )`,
+  `create table if not exists ${ARCHIVE_TABLE} (
+     id text primary key,
+     payload jsonb not null,
+     archived_at text not null
+   )`,
+];
+
+function sslFor(connectionString: string): { rejectUnauthorized: boolean } | undefined {
+  if (process.env.BOOKLIT_DB_SSL === '0' || process.env.BOOKLIT_DB_SSL === 'false') return undefined;
+  if (/localhost|127\.0\.0\.1|::1/.test(connectionString)) return undefined;
+  // Supabase, Render and most managed Postgres terminate TLS with a CA chain
+  // node-postgres does not ship; the connection is still encrypted.
+  return { rejectUnauthorized: false };
+}
+
+interface AccountRow {
+  id: string;
+  username: string;
+  email: string | null;
+  google_sub: string | null;
+  created_at: string;
+  profile: unknown;
+  password_salt: string;
+  password_hash: string;
+  recovery_salt: string | null;
+  recovery_hash: string | null;
+  recovery_issued_at: string | null;
+  email_verified_at: string | null;
+  updated_at: string;
+}
+
+interface BucketRow {
+  user_id: string;
+  payload: unknown;
+  records: number;
+  updated_at: string;
+}
+
+interface SharedRow {
+  id: string;
+  payload: unknown;
+  updated_at: string;
+}
+
+function accountFromRow(row: AccountRow): AccountPartition {
+  return {
+    id: row.id,
+    username: row.username ?? '',
+    email: row.email ?? null,
+    google_sub: row.google_sub ?? null,
+    created_at: row.created_at,
+    profile: row.profile as AccountPartition['profile'],
+    passwordSalt: row.password_salt ?? '',
+    passwordHash: row.password_hash ?? '',
+    recoverySalt: row.recovery_salt ?? null,
+    recoveryHash: row.recovery_hash ?? null,
+    recoveryIssuedAt: row.recovery_issued_at ?? null,
+    emailVerifiedAt: row.email_verified_at ?? null,
+    updated_at: row.updated_at,
+  };
+}
+
+function bucketFromRow(row: BucketRow): BucketPartition {
+  const payload = row.payload as BucketPartition['payload'];
+  return {
+    user_id: row.user_id,
+    payload,
+    records: typeof row.records === 'number' ? row.records : bucketRecordCount(payload),
+    updated_at: row.updated_at,
+  };
+}
+
+export class PostgresProvider implements DurableProvider {
+  readonly layout: DurableLayout = 'postgres';
+  readonly describe: string;
+
+  private readonly client: SqlClient;
+  private readonly pool: SqlPool | null;
+  private schemaReady: Promise<void> | null = null;
+
+  constructor(private readonly client_: SqlClient, pool: SqlPool | null, describe: string) {
+    this.client = client_;
+    this.pool = pool;
+    this.describe = describe;
+  }
+
+  static fromConnectionString(connectionString: string): PostgresProvider {
+    const pool = new Pool({
+      connectionString,
+      ssl: sslFor(connectionString),
+      max: Number(process.env.BOOKLIT_DB_POOL ?? 4),
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 10_000,
+      application_name: 'booklit',
+    }) as unknown as SqlPool;
+    const host = (() => {
+      try {
+        return new URL(connectionString).host;
+      } catch {
+        return 'configured-postgres';
+      }
+    })();
+    return new PostgresProvider(pool, pool, `postgres:${host}`);
+  }
+
+  private async ensureSchema(): Promise<void> {
+    if (!this.schemaReady) {
+      this.schemaReady = (async () => {
+        for (const statement of SCHEMA_STATEMENTS) {
+          await this.client.query(statement);
+        }
+      })().catch((err) => {
+        this.schemaReady = null;
+        throw err;
+      });
+    }
+    return this.schemaReady;
+  }
+
+  async read(): Promise<StorePartitions> {
+    await this.ensureSchema();
+
+    const accounts: Record<string, AccountPartition> = {};
+    const buckets: Record<string, BucketPartition> = {};
+
+    const accountRows = await this.client.query<AccountRow>(
+      `select id, username, email, google_sub, created_at, profile, password_salt, password_hash,
+              recovery_salt, recovery_hash, recovery_issued_at, email_verified_at, updated_at
+         from ${ACCOUNTS_TABLE}`
+    );
+    for (const row of accountRows.rows) accounts[row.id] = accountFromRow(row);
+
+    const bucketRows = await this.client.query<BucketRow>(
+      `select user_id, payload, records, updated_at from ${USER_DATA_TABLE}`
+    );
+    for (const row of bucketRows.rows) buckets[row.user_id] = bucketFromRow(row);
+
+    const sharedRows = await this.client.query<SharedRow>(
+      `select id, payload, updated_at from ${SHARED_TABLE} where id = $1`,
+      [SHARED_ROW_ID]
+    );
+    const sharedRow = sharedRows.rows[0];
+    const shared: SharedPartition = sharedRow
+      ? ({ ...(sharedRow.payload as SharedPartition), updatedAt: sharedRow.updated_at } as SharedPartition)
+      : emptyPartitions().shared;
+
+    const parts: StorePartitions = { accounts, buckets, shared };
+
+    // A database created before v1.4 kept one document row. Import it once,
+    // into rows, and archive the original — never delete a reader's history to
+    // "finish" a migration.
+    if (Object.keys(accounts).length === 0) {
+      const imported = await this.importLegacyDocument();
+      if (imported) return imported;
+    }
+
+    return parts;
+  }
+
+  private async importLegacyDocument(): Promise<StorePartitions | null> {
+    try {
+      const legacy = await this.client.query<{ payload: unknown }>(
+        `select payload from ${LEGACY_TABLE} where id = $1`,
+        [SHARED_ROW_ID]
+      );
+      const payload = legacy.rows[0]?.payload as Partial<ServerDataShape> | undefined;
+      if (!payload || typeof payload !== 'object') return null;
+      const store = payload as ServerDataShape;
+      if (!store.accountsById || Object.keys(store.accountsById).length === 0) return null;
+
+      const parts = splitStore(store);
+      await this.apply({
+        accountUpserts: Object.values(parts.accounts),
+        accountDeletes: [],
+        bucketUpserts: Object.values(parts.buckets),
+        bucketDeletes: [],
+        shared: parts.shared,
+      });
+      await this.client.query(
+        `insert into ${ARCHIVE_TABLE} (id, payload, archived_at) values ($1, $2::jsonb, $3)
+           on conflict (id) do update set payload = excluded.payload, archived_at = excluded.archived_at`,
+        [SHARED_ROW_ID, JSON.stringify(payload), new Date().toISOString()]
+      );
+      return parts;
+    } catch {
+      // No legacy table, or no permission to read it: nothing to import.
+      return null;
+    }
+  }
+
+  async apply(diff: PartitionDiff): Promise<void> {
+    await this.ensureSchema();
+    const statements: Array<() => Promise<unknown>> = [];
+
+    for (const account of diff.accountUpserts) {
+      statements.push(() =>
+        this.client.query(
+          `insert into ${ACCOUNTS_TABLE}
+             (id, username, email, google_sub, created_at, profile, password_salt, password_hash,
+              recovery_salt, recovery_hash, recovery_issued_at, email_verified_at, updated_at)
+           values ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13)
+           on conflict (id) do update set
+             username = excluded.username,
+             email = excluded.email,
+             google_sub = excluded.google_sub,
+             created_at = excluded.created_at,
+             profile = excluded.profile,
+             password_salt = excluded.password_salt,
+             password_hash = excluded.password_hash,
+             recovery_salt = excluded.recovery_salt,
+             recovery_hash = excluded.recovery_hash,
+             recovery_issued_at = excluded.recovery_issued_at,
+             email_verified_at = excluded.email_verified_at,
+             updated_at = excluded.updated_at`,
+          [
+            account.id,
+            account.username,
+            account.email,
+            account.google_sub,
+            account.created_at,
+            JSON.stringify(account.profile ?? {}),
+            account.passwordSalt,
+            account.passwordHash,
+            account.recoverySalt,
+            account.recoveryHash,
+            account.recoveryIssuedAt,
+            account.emailVerifiedAt,
+            account.updated_at,
+          ]
+        )
+      );
+    }
+
+    for (const bucket of diff.bucketUpserts) {
+      statements.push(() =>
+        this.client.query(
+          // Conditional on the row timestamp: a second instance holding a stale
+          // copy of this reader's shelf cannot overwrite a newer one.
+          `insert into ${USER_DATA_TABLE} (user_id, payload, records, updated_at)
+           values ($1,$2::jsonb,$3,$4)
+           on conflict (user_id) do update set
+             payload = excluded.payload,
+             records = excluded.records,
+             updated_at = excluded.updated_at
+           where ${USER_DATA_TABLE}.updated_at <= excluded.updated_at`,
+          [bucket.user_id, JSON.stringify(bucket.payload), bucket.records, bucket.updated_at]
+        )
+      );
+    }
+
+    if (diff.shared) {
+      statements.push(() =>
+        this.client.query(
+          `insert into ${SHARED_TABLE} (id, payload, updated_at) values ($1,$2::jsonb,$3)
+             on conflict (id) do update set payload = excluded.payload, updated_at = excluded.updated_at
+           where ${SHARED_TABLE}.updated_at <= excluded.updated_at`,
+          [SHARED_ROW_ID, JSON.stringify(diff.shared), diff.shared!.updatedAt]
+        )
+      );
+    }
+
+    for (const id of diff.accountDeletes) {
+      statements.push(() => this.client.query(`delete from ${ACCOUNTS_TABLE} where id = $1`, [id]));
+    }
+    for (const id of diff.bucketDeletes) {
+      statements.push(() => this.client.query(`delete from ${USER_DATA_TABLE} where user_id = $1`, [id]));
+    }
+
+    if (statements.length === 0) return;
+
+    if (this.pool) {
+      const connection = await this.pool.connect();
+      try {
+        await connection.query('begin');
+        for (const run of statements) await run();
+        await connection.query('commit');
+      } catch (err) {
+        try {
+          await connection.query('rollback');
+        } catch {
+          // The connection is already gone; the transaction died with it.
+        }
+        throw err;
+      } finally {
+        connection.release();
+      }
+      return;
+    }
+
+    for (const run of statements) await run();
+  }
+
+  async close(): Promise<void> {
+    if (this.pool) await this.pool.end();
+  }
+}
+
+/** Read the whole database as one document (used by migrations and db:report). */
+export async function readDocumentFromProvider(provider: DurableProvider): Promise<ServerDataShape> {
+  return joinStore(await provider.read());
+}
+
+let cached: DurableProvider | null | undefined;
+
+/** The configured provider, or null when this deployment has no database. */
+export function durableProvider(): DurableProvider | null {
+  if (cached !== undefined) return cached;
+  const url = databaseUrl();
+  cached = url ? PostgresProvider.fromConnectionString(url) : null;
+  return cached;
+}
+
+/** Tests and scripts point this at a fake database. */
+export function setDurableProviderForTests(provider: DurableProvider | null | undefined): void {
+  cached = provider;
+}
