@@ -42,6 +42,7 @@ export async function POST(req: NextRequest) {
         verificationEvents: {},
         tbr: {},
         dailyAggregates: {},
+        notes: {},
         updatedAt: new Date().toISOString(),
       };
     }
@@ -77,6 +78,10 @@ export async function POST(req: NextRequest) {
         else bucket.tbr[id] = record;
       } else if (item.entity === 'daily_aggregate') {
         bucket.dailyAggregates[id] = record;
+      } else if (item.entity === 'note') {
+        bucket.notes = bucket.notes ?? {};
+        if (item.operation === 'delete') delete bucket.notes[id];
+        else bucket.notes[id] = record;
       }
     }
 

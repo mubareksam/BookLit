@@ -24,6 +24,9 @@ public partial class App : Application
         Api.BaseUrl = baseUrl;
         Api.UseSession(token, userId);
 
+        // Stock before window: the app never flashes light paper on a dark desk.
+        ThemeSwitcher.Apply(ThemeSwitcher.Load());
+
         _window = new MainWindow();
         _window.Activate();
     }

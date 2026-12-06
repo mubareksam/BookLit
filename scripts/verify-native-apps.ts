@@ -361,6 +361,114 @@ assert.ok(
   'the feed must be ordered by affinity, not insertion order'
 );
 
+// ---- Honest sessions on every client --------------------------------------
+
+// v1.3: a native "log session" button that writes its own trust score is the
+// exact dishonesty this product exists to prevent. Both native clients must go
+// through the same scoring endpoint, and neither may invent a number.
+const repository = read(
+  'native/android/app/src/main/java/com/booklit/reader/data/BooklitRepository.kt'
+);
+assert.ok(
+  repository.includes('api.scoreSession'),
+  'the Android repository must ask the server to score a session'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/data/ApiClient.kt').includes(
+    '/api/sessions/score'
+  ),
+  'the Android API client must call the shared scoring endpoint'
+);
+assert.ok(
+  !/trustScore\s*=\s*740/.test(repository + kotlin),
+  'no native client may hardcode a trust score'
+);
+for (const needle of ['monotonicSeconds', 'startLine', 'endLine']) {
+  assert.ok(repository.includes(needle), `Android evidence must include ${needle}`);
+}
+assert.ok(
+  !/verified\s*=\s*false,\s*\n\s*live_camera_verified/.test(kotlin),
+  'the Android client must not fabricate an unverified session row of its own'
+);
+
+assert.ok(
+  windowsApi.includes('/api/sessions/score'),
+  'the Windows client must submit sessions to the same scoring endpoint'
+);
+assert.ok(
+  !windowsApi.includes('LogSessionAsync'),
+  'the Windows client must not keep its self-scored log path'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/Pages/SessionDialog.cs').includes('ScoreSessionAsync'),
+  'the Windows session flow must ask the server to score it'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/Services/SessionRunner.cs').includes('Stopwatch'),
+  'the Windows session must be timed, not typed in'
+);
+
+// ---- Greeting parity -------------------------------------------------------
+
+// The app used to greet every Android reader with "Morning" because it derived
+// the hour from the start of the day. The hour must come from now.
+const today = read('native/android/app/src/main/java/com/booklit/reader/ui/screens/TodayScreen.kt');
+assert.ok(
+  /LocalTime\.now\(\)\.hour/.test(today),
+  'the Android greeting must use the current hour, not midnight'
+);
+assert.ok(
+  !today.includes('atStartOfDay().hour'),
+  'the Android greeting must not derive the hour from midnight'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/Pages/TodayPage.xaml.cs').includes('Salutation(now.Hour)'),
+  'the Windows greeting must use the current hour'
+);
+
+// ---- Notes, dark mode and the shared desk ---------------------------------
+
+const notes = read('native/android/app/src/main/java/com/booklit/reader/ui/screens/NotesScreen.kt');
+for (const needle of ['"sticky"', '"note"']) {
+  assert.ok(notes.includes(needle), `Android notes must support the ${needle} kind`);
+}
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/data/BooklitRepository.kt').includes(
+    "entity:\"note\"".replace(/"/g, '"')
+  ) || repository.includes('"note"'),
+  'Android notes must sync as note entities'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/data/SessionStore.kt').includes('KEY_NOTES'),
+  'Android notes must survive a restart'
+);
+
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/theme/Theme.kt').includes('fun BooklitTheme(dark: Boolean'),
+  'Android must support a dark stock'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/MainActivity.kt').includes('state.appearance'),
+  'the Android appearance preference must drive the theme'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/Services/ThemeSwitcher.cs').includes('SolidColorBrush'),
+  'the Windows client must be able to change stock at runtime'
+);
+
+// ---- One default server ----------------------------------------------------
+
+for (const file of [
+  'native/android/app/build.gradle.kts',
+  'native/windows/Booklit.Windows/Services/ApiClient.cs',
+  '.github/workflows/native-apps.yml',
+]) {
+  assert.ok(
+    read(file).includes('booklit-ozp0.onrender.com'),
+    `${file} must default to the live BookLit server`
+  );
+}
+
 console.log(
-  '✓ Native client invariants verified (Compose + WinUI 3, bearer auth, shared API routes, iOS PWA metadata, CI artifacts).'
+  '✓ Native client invariants verified (Compose + WinUI 3, bearer auth, shared scoring, notes, dark stock, iOS PWA metadata, CI artifacts).'
 );

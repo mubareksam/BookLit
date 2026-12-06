@@ -474,12 +474,42 @@ export interface PublicReaderProfile {
   /** A "Tether" is mutual: both readers follow each other. */
   isTethered?: boolean;
   sparkCount?: number;
+  /** The same weights every surface prints, so the number cannot drift. */
+  honesty?: {
+    score: number;
+    base: number;
+    strikePenalty: number;
+    sampleSize: number;
+  };
+  strikeCount?: number;
   currentlyReading: {
     title: string;
     author: string;
     progressPct: number;
   } | null;
   badges: AchievementBadge[];
+}
+
+/** Two kinds, one shelf: a sticky is a thought you keep in sight, a note is a page. */
+export type NoteKind = 'sticky' | 'note';
+
+export const NOTE_COLORS = ['spruce', 'ochre', 'rose', 'slate'] as const;
+export type NoteColor = (typeof NOTE_COLORS)[number];
+
+export interface ReadingNote {
+  id: string;
+  user_id: string;
+  kind: NoteKind;
+  title: string;
+  body: string;
+  color: NoteColor;
+  /** Optional anchor: a book and page the note came from. */
+  book_id: string | null;
+  page: number | null;
+  /** Stickies sit at the top of the desk. */
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface SessionDraft {
@@ -527,7 +557,14 @@ export interface SessionDraft {
 export interface SyncQueueItem {
   id: string;
   user_id: string;
-  entity: 'book' | 'session' | 'verification_event' | 'tbr' | 'profile' | 'daily_aggregate';
+  entity:
+    | 'book'
+    | 'session'
+    | 'verification_event'
+    | 'tbr'
+    | 'profile'
+    | 'daily_aggregate'
+    | 'note';
   operation: 'upsert' | 'delete';
   payload: unknown;
   created_at: string;

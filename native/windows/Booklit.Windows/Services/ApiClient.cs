@@ -25,7 +25,7 @@ public sealed class SessionStore
     public string DefaultBaseUrl =>
         Environment.GetEnvironmentVariable("BOOKLIT_APP_URL")?.TrimEnd('/') is { Length: > 0 } url
             ? url
-            : "https://booklit.app";
+            : "https://booklit-ozp0.onrender.com";
 
     public (string? Token, string? UserId, string BaseUrl) Load()
     {
@@ -73,7 +73,7 @@ public sealed class ApiClient
         Timeout = TimeSpan.FromSeconds(25),
     };
 
-    public string BaseUrl { get; set; } = "https://booklit.app";
+    public string BaseUrl { get; set; } = "https://booklit-ozp0.onrender.com";
     public string? Token { get; private set; }
     public string? UserId { get; private set; }
 
@@ -211,68 +211,149 @@ public sealed class ApiClient
         return await GetSnapshotAsync();
     }
 
-    public async Task<Snapshot> LogSessionAsync(Book book, int startPage, int endPage, double minutes)
+    /// <summary>
+    /// Score a session on the server, then store what it returned.
+    ///
+    /// The desktop client used to build its own session row with
+    /// `verified: false, trust_score: 740` — a placeholder dressed as a score.
+    /// Now it sends evidence (pages, the stopwatch it kept, the two lines the
+    /// reader typed) to `/api/sessions/score`, and the same engine the website
+    /// runs decides the tier and the Honest Rate. A typed line is not a camera
+    /// scan: the session can be clean, credited and still unverified.
+    /// </summary>
+    public async Task<(Snapshot Snapshot, SessionVerdict Verdict)> ScoreSessionAsync(
+        Book book,
+        int startPage,
+        int endPage,
+        string startLine,
+        string endLine,
+        DateTimeOffset startedAt,
+        long monotonicSeconds)
     {
-        var endedAt = DateTime.UtcNow;
-        var now = endedAt.ToString("o");
-        var sessionId = $"sess-{Guid.NewGuid()}";
-
-        var session = new JsonObject
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to log a session.");
+        if (endPage <= startPage)
         {
-            ["id"] = sessionId,
-            ["user_id"] = UserId,
-            ["book_id"] = book.Id,
+            throw new ApiException(400, "An end page past the start page is what proves you moved.");
+        }
+
+        var json = await PostAsync("/api/sessions/score", new JsonObject
+        {
+            ["bookId"] = book.Id,
             ["medium"] = "physical",
-            ["started_at"] = endedAt.AddMinutes(-minutes).ToString("o"),
-            ["ended_at"] = now,
-            ["start_page"] = startPage,
-            ["end_page"] = endPage,
-            // No live scan on the desktop client ⇒ never claim verification.
-            ["verified"] = false,
-            ["live_camera_verified"] = false,
-            ["challenge_eligible"] = false,
-            ["challenge_id"] = null,
-            ["verification_tier"] = "none",
-            ["trust_score"] = 740,
-            ["trust_scale"] = 1000,
-            ["predicted_minutes"] = minutes,
-            ["actual_minutes"] = minutes,
-            ["wpm_observed"] = 0,
-            ["wpm_expected_range_low"] = 0,
-            ["wpm_expected_range_high"] = 0,
-            ["flags_json"] = new JsonArray(),
-            ["strike_issued"] = false,
-            ["cure_session_id"] = null,
-            ["synced"] = true,
-            ["notes"] = "Logged in the Booklit Windows app (self-reported).",
-        };
+            ["startPage"] = startPage,
+            ["endPage"] = endPage,
+            ["startedAt"] = startedAt.ToString("o"),
+            ["endedAt"] = DateTimeOffset.UtcNow.ToString("o"),
+            ["monotonicSeconds"] = monotonicSeconds,
+            ["startLine"] = startLine,
+            ["endLine"] = endLine,
+            ["notes"] = "",
+        });
 
-        var bookmark = new JsonObject
+        var session = json["session"] as JsonObject
+            ?? throw new ApiException(500, "The server did not return a session.");
+        var scoredBook = json["book"] as JsonObject
+            ?? throw new ApiException(500, "The server did not return the book.");
+
+        var now = DateTimeOffset.UtcNow.ToString("o");
+        var items = new JsonArray(
+            SyncItem(Text(session, "id"), "session", (JsonObject)session.DeepClone(), now),
+            SyncItem(Text(scoredBook, "id"), "book", (JsonObject)scoredBook.DeepClone(), now));
+
+        if (json["verificationEvents"] is JsonArray events)
         {
-            ["id"] = book.Id,
-            ["user_id"] = UserId,
-            ["title"] = book.Title,
-            ["author"] = book.Author,
-            ["page_count"] = book.PageCount,
-            ["current_page"] = endPage,
-            ["status"] = book.PageCount > 0 && endPage >= book.PageCount ? "finished" : book.Status,
-            ["difficulty_band"] = book.Difficulty,
-            ["medium_default"] = "physical",
-            ["updated_at"] = now,
-        };
+            foreach (var node in events)
+            {
+                if (node is JsonObject evt)
+                {
+                    items.Add(SyncItem(Text(evt, "id"), "verification_event", (JsonObject)evt.DeepClone(), now));
+                }
+            }
+        }
 
-        await PushAsync(new JsonArray(
-            SyncItem(sessionId, "session", session, now),
-            SyncItem(book.Id, "book", bookmark, now)));
-        return await GetSnapshotAsync();
+        await PushAsync(items);
+
+        var verdictJson = json["verdict"] as JsonObject ?? new JsonObject();
+        var flags = new List<string>();
+        if (verdictJson["flags"] is JsonArray flagArray)
+        {
+            foreach (var flag in flagArray)
+            {
+                if (flag is not JsonObject entry) continue;
+                var label = Text(entry, "label");
+                flags.Add(string.IsNullOrWhiteSpace(label) ? Text(entry, "code") : label);
+            }
+        }
+
+        var verdict = new SessionVerdict(
+            Verified: Flag(verdictJson, "verified"),
+            Tier: Text(verdictJson, "tier") is { Length: > 0 } tier ? tier : "none",
+            TrustScore: Number(verdictJson, "trustScore"),
+            Message: Text(verdictJson, "message"),
+            HonestyBefore: Number(verdictJson, "honestyBefore"),
+            HonestyAfter: Number(verdictJson, "honestyAfter"),
+            HonestyDelta: Number(verdictJson, "honestyDelta"),
+            MinutesLogged: Decimal(verdictJson, "minutesLogged"),
+            WordsPerMinute: Number(verdictJson, "wordsPerMinute"),
+            ExpectedMinutes: Decimal(verdictJson, "expectedMinutes"),
+            ChallengeEligible: Flag(verdictJson, "challengeEligible"),
+            StrikeIssued: Flag(verdictJson, "strikeIssued"),
+            HasLineEvidence: Flag(verdictJson, "hasLineEvidence"),
+            Flags: flags);
+
+        return (await GetSnapshotAsync(), verdict);
     }
 
-    private JsonObject SyncItem(string id, string entity, JsonObject payload, string now) => new()
+    /// <summary>A sticky or a page note, pushed through the same sync queue as the web desk.</summary>
+    public async Task SaveNoteAsync(Note note)
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to keep notes.");
+        var now = DateTimeOffset.UtcNow.ToString("o");
+        var payload = new JsonObject
+        {
+            ["id"] = note.Id,
+            ["user_id"] = UserId,
+            ["kind"] = note.Kind,
+            ["title"] = note.Title,
+            ["body"] = note.Body,
+            ["color"] = note.Color,
+            ["book_id"] = note.BookId is { Length: > 0 } bookId ? JsonValue.Create(bookId) : null,
+            ["page"] = note.Page is { } page ? JsonValue.Create(page) : null,
+            ["pinned"] = note.Pinned,
+            ["created_at"] = note.CreatedAt,
+            ["updated_at"] = now,
+        };
+        await PushAsync(new JsonArray(SyncItem(note.Id, "note", payload, now)));
+    }
+
+    public async Task DeleteNoteAsync(string noteId)
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to delete a note.");
+        var now = DateTimeOffset.UtcNow.ToString("o");
+        var payload = new JsonObject { ["id"] = noteId };
+        await PushAsync(new JsonArray(SyncItem(noteId, "note", payload, now, delete: true)));
+    }
+
+    private static string Text(JsonObject json, string key) =>
+        json[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : "";
+
+    private static int Number(JsonObject json, string key) =>
+        json[key] is JsonValue value && value.TryGetValue<double>(out var number)
+            ? (int)Math.Round(number)
+            : 0;
+
+    private static double Decimal(JsonObject json, string key) =>
+        json[key] is JsonValue value && value.TryGetValue<double>(out var number) ? number : 0;
+
+    private static bool Flag(JsonObject json, string key) =>
+        json[key] is JsonValue value && value.TryGetValue<bool>(out var flag) && flag;
+
+    private JsonObject SyncItem(string id, string entity, JsonObject payload, string now, bool delete = false) => new()
     {
         ["id"] = id,
         ["user_id"] = UserId,
         ["entity"] = entity,
-        ["operation"] = "upsert",
+        ["operation"] = delete ? "delete" : "upsert",
         ["payload"] = payload,
         ["created_at"] = now,
         ["attempts"] = 0,

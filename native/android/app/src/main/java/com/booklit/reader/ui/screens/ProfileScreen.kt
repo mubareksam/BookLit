@@ -60,7 +60,9 @@ fun ProfileScreen(
     onRefresh: () -> Unit,
     onOpenAuth: () -> Unit = {},
     onTestServer: () -> Unit = {},
-    onServerUrlChange: (String) -> Unit = {}
+    onServerUrlChange: (String) -> Unit = {},
+    onAppearance: (String) -> Unit = {},
+    onOpenMore: () -> Unit = {}
 ) {
     val colors = paperInk
     val reader = state.reader
@@ -166,6 +168,40 @@ fun ProfileScreen(
         }
 
         Reveal(index = 4) {
+            PaperCard(padding = Space.md) {
+                SectionLabel("Appearance")
+                SpacerH(4.dp)
+                Text(
+                    text = "Paper by day, dark stock by night. Follow the phone or pin one.",
+                    style = BooklitType.small,
+                    color = colors.inkMute
+                )
+                SpacerH(Space.sm)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("system" to "System", "light" to "Paper", "dark" to "Dark").forEach { (key, label) ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(Radius.chip))
+                                .background(
+                                    if (state.appearance == key) colors.accentSoft else colors.surfaceAlt
+                                )
+                                .clickable { onAppearance(key) }
+                                .padding(horizontal = Space.sm, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                style = BooklitType.small,
+                                color = if (state.appearance == key) colors.accentDeep else colors.inkSoft
+                            )
+                        }
+                    }
+                }
+                SpacerH(Space.sm)
+                TextAction("Notes, arena and analytics", onOpenMore, glyph = InkGlyph.Chevron)
+            }
+        }
+
+        Reveal(index = 4) {
             ServerCard(
                 state = state,
                 onTest = onTestServer,
@@ -204,7 +240,7 @@ fun ProfileScreen(
                 InkDivider()
                 SpacerH(Space.sm)
                 Text(
-                    text = "Booklit 1.1 · paper, ink, spruce · native Android, no embedded browser",
+                    text = "Booklit 1.3 · paper, ink, spruce · native Android, no embedded browser",
                     style = BooklitType.small,
                     color = colors.inkMute
                 )

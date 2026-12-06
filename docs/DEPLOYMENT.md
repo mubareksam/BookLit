@@ -123,8 +123,12 @@ document.
   needs a release keystore, which is a separate decision.
 - The Windows builds are unsigned, so SmartScreen shows a first-run warning.
 - Duels and live camera verification are web-only (browser camera APIs). The
-  native apps record sessions and show trust, but mark camera checks
-  `verified: false` rather than pretending.
+  native apps submit evidence — pages, typed page lines, a monotonic stopwatch —
+  to `POST /api/sessions/score` and show the tier the server returns. A typed line
+  is creditable but never `verified`, so no native session can claim a camera scan
+  or settle a duel.
+- The Windows client does not yet have the arena or the analytics screen; its
+  notes, the pile, timed sessions and dark stock are in place.
 - Google sign-in and email delivery are optional and off unless you add the
   keys above. Recovery codes work with no third-party service.
 - Free hosting is free because it sleeps and shares CPU. It is the right answer

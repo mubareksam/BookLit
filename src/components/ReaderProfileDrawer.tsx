@@ -181,7 +181,10 @@ export function ReaderProfileDrawer() {
                   tethering
                 </span>
                 {typeof profile.sparkCount === 'number' && (
-                  <span className="inline-flex items-center gap-1">
+                  <span
+                    className="inline-flex items-center gap-1"
+                    title="A spark is an endorsement left on a verified session. It is counted on this profile and raises the reader's rank."
+                  >
                     ✦ <strong className="text-zinc-900 dark:text-zinc-100">{profile.sparkCount}</strong>{' '}
                     sparks
                   </span>
@@ -246,6 +249,14 @@ export function ReaderProfileDrawer() {
                   {profile.avgTrustScore}
                   <span className="text-[9px] font-normal text-zinc-400">/1000</span>
                 </div>
+                {profile.honesty && profile.honesty.strikePenalty > 0 && (
+                  <div className="text-[9px] text-amber-600 dark:text-amber-400 mt-0.5">
+                    −{profile.honesty.strikePenalty} strikes
+                  </div>
+                )}
+                {profile.honesty && profile.honesty.sampleSize === 0 && (
+                  <div className="text-[9px] text-zinc-400 mt-0.5">no sessions yet</div>
+                )}
               </div>
               <div className="rounded-xl bg-zinc-50 dark:bg-zinc-800/70 p-2.5">
                 <div className="text-[10px] text-zinc-500 flex items-center justify-center gap-0.5">

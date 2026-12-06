@@ -17,12 +17,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,52 +35,82 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.booklit.reader.BooklitViewModel
 import com.booklit.reader.Connection
 import com.booklit.reader.UiState
 import com.booklit.reader.data.Book
 import com.booklit.reader.data.SearchHit
+import com.booklit.reader.ui.components.Chip
 import com.booklit.reader.ui.components.InkDivider
 import com.booklit.reader.ui.components.InkGlyph
 import com.booklit.reader.ui.components.InkIcon
 import com.booklit.reader.ui.components.InkIconButton
-import com.booklit.reader.ui.components.LetterpressButton
 import com.booklit.reader.ui.components.OpenBookMark
 import com.booklit.reader.ui.components.SectionLabel
 import com.booklit.reader.ui.components.SpacerH
 import com.booklit.reader.ui.components.SpacerW
 import com.booklit.reader.ui.components.TextAction
 import com.booklit.reader.ui.screens.AddBookDialog
+import com.booklit.reader.ui.screens.AnalyticsScreen
+import com.booklit.reader.ui.screens.ArenaScreen
 import com.booklit.reader.ui.screens.AuthScreen
 import com.booklit.reader.ui.screens.FeedScreen
 import com.booklit.reader.ui.screens.LibraryScreen
+import com.booklit.reader.ui.screens.NotesScreen
 import com.booklit.reader.ui.screens.ProfileScreen
+import com.booklit.reader.ui.screens.ReaderProfileSheet
 import com.booklit.reader.ui.screens.RecoveryCodeDialog
-import com.booklit.reader.ui.screens.SessionDialog
+import com.booklit.reader.ui.screens.SessionFlowSheet
+import com.booklit.reader.ui.screens.TbrScreen
 import com.booklit.reader.ui.screens.TodayScreen
+import com.booklit.reader.ui.screens.VerdictSheet
 import com.booklit.reader.ui.theme.BooklitType
 import com.booklit.reader.ui.theme.Radius
 import com.booklit.reader.ui.theme.Space
 import com.booklit.reader.ui.theme.paperInk
 
 /**
- * Four destinations, thumb-anchored. The bar is an index strip: a sliding card
- * marks the page you are on, and the glyphs come from the one engraved set.
+ * Seven destinations, five on the bar.
+ *
+ * Today, the pile, the library, the feed and your own page are one tap away; the
+ * margin, the arena and analytics live behind the overflow card, the way they do
+ * on the website. Every screen is a real screen — not a browser view.
  */
 private enum class Destination(val label: String, val glyph: InkGlyph) {
     Today("Today", InkGlyph.Today),
-    Library("Library", InkGlyph.Library),
+    Pile("Pile", InkGlyph.Library),
+    Library("Library", InkGlyph.Book),
     Feed("Feed", InkGlyph.Feed),
-    Profile("Profile", InkGlyph.Profile)
+    Profile("You", InkGlyph.Profile),
+    Notes("Notes", InkGlyph.Plus),
+    Arena("Arena", InkGlyph.Flame),
+    Analytics("Analytics", InkGlyph.Clock)
 }
+
+/** The five that sit on the index strip. */
+private val TABS = listOf(
+    Destination.Today,
+    Destination.Pile,
+    Destination.Library,
+    Destination.Feed,
+    Destination.Profile
+)
+
+private val OVERFLOW = listOf(
+    Destination.Notes,
+    Destination.Arena,
+    Destination.Analytics
+)
 
 @Composable
 fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
     val colors = paperInk
     var addBookOpen by remember { mutableStateOf(false) }
-    var sessionBook by remember { mutableStateOf<Book?>(null) }
 
     if (state.recoveryCode != null) {
         RecoveryCodeDialog(code = state.recoveryCode, onDismiss = viewModel::dismissRecoveryCode)
@@ -118,9 +149,9 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
                 transitionSpec = {
                     val forward = targetState.ordinal > initialState.ordinal
                     val distance = if (forward) 60 else -60
-                    (slideInHorizontally(tween(220)) { full -> distance } + fadeIn(tween(180)))
+                    (slideInHorizontally(tween(220)) { distance } + fadeIn(tween(180)))
                         .togetherWith(
-                            slideOutHorizontally(tween(180)) { full -> -distance / 3 } + fadeOut(tween(140))
+                            slideOutHorizontally(tween(180)) { -distance / 3 } + fadeOut(tween(140))
                         )
                 },
                 label = "destination"
@@ -128,32 +159,67 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
                 when (current) {
                     Destination.Today -> TodayScreen(
                         state = state,
-                        onStartSession = { book -> needsAccount { sessionBook = book } },
+                        onStartSession = { book -> needsAccount { viewModel.beginSession(book) } },
                         onAddBook = { needsAccount { addBookOpen = true } },
-                        onOpenLibrary = { viewModel.setTab(1) }
+                        onOpenLibrary = { viewModel.setTab(Destination.Library.ordinal) },
+                        onOpenMore = { viewModel.setMoreOpen(true) }
+                    )
+
+                    Destination.Pile -> TbrScreen(
+                        items = state.snapshot.tbr,
+                        books = state.snapshot.books,
+                        onStart = { book -> needsAccount { viewModel.beginSession(book) } },
+                        onAddBook = { needsAccount { addBookOpen = true } }
                     )
 
                     Destination.Library -> LibraryScreen(
                         books = state.snapshot.books,
                         onAddBook = { needsAccount { addBookOpen = true } },
-                        onOpenBook = { book -> needsAccount { sessionBook = book } }
+                        onOpenBook = { book -> needsAccount { viewModel.beginSession(book) } }
                     )
 
                     Destination.Feed -> FeedScreen(
                         feed = state.feed,
-                        onRefresh = { viewModel.refresh() },
                         signedIn = !state.guest,
+                        refreshing = state.busy,
+                        onRefresh = viewModel::refresh,
+                        onSpark = viewModel::spark,
+                        onOpenReader = viewModel::openProfile,
                         onSignIn = viewModel::openAuth
+                    )
+
+                    Destination.Notes -> NotesScreen(
+                        notes = state.notes,
+                        books = state.snapshot.books,
+                        signedIn = !state.guest,
+                        onSave = viewModel::saveNote,
+                        onDelete = viewModel::deleteNote,
+                        onSignIn = viewModel::openAuth
+                    )
+
+                    Destination.Arena -> ArenaScreen(
+                        challenges = state.challenges,
+                        signedIn = !state.guest,
+                        onJoin = viewModel::joinChallenge,
+                        onSignIn = viewModel::openAuth,
+                        onRefresh = viewModel::refresh
+                    )
+
+                    Destination.Analytics -> AnalyticsScreen(
+                        books = state.snapshot.books,
+                        sessions = state.snapshot.sessions
                     )
 
                     Destination.Profile -> ProfileScreen(
                         state = state,
                         onCreateRecoveryCode = viewModel::mintRecoveryCode,
                         onSignOut = viewModel::signOut,
-                        onRefresh = { viewModel.refresh() },
+                        onRefresh = viewModel::refresh,
                         onOpenAuth = viewModel::openAuth,
                         onTestServer = viewModel::probeServer,
-                        onServerUrlChange = viewModel::saveServerUrl
+                        onServerUrlChange = viewModel::saveServerUrl,
+                        onAppearance = viewModel::setAppearance,
+                        onOpenMore = { viewModel.setMoreOpen(true) }
                     )
                 }
             }
@@ -187,16 +253,192 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
         )
     }
 
-    sessionBook?.let { book ->
-        SessionDialog(
-            title = book.title,
-            startPage = book.currentPage,
-            pageCount = book.pageCount,
-            onLog = { start, end, minutes ->
-                viewModel.logSession(book, start, end, minutes) { sessionBook = null }
+    // The session is a sheet over the shelf, so the clock keeps its place.
+    state.session?.let { live ->
+        SheetScaffold(onDismiss = viewModel::cancelSession) {
+            SessionFlowSheet(
+                session = live,
+                onStartPage = { value ->
+                    value.filter { it.isDigit() }.toIntOrNull()?.let { page ->
+                        viewModel.updateSession { it.copy(startPage = page) }
+                    }
+                },
+                onStartLine = { text -> viewModel.updateSession { it.copy(startLine = text) } },
+                onEndPage = { text ->
+                    viewModel.updateSession { it.copy(endPage = text.filter { ch -> ch.isDigit() }) }
+                },
+                onEndLine = { text -> viewModel.updateSession { it.copy(endLine = text) } },
+                onStartClock = viewModel::startClock,
+                onPause = viewModel::pauseClock,
+                onResume = viewModel::startClock,
+                onFinishReading = viewModel::finishReading,
+                onSubmit = viewModel::submitSession,
+                onCancel = viewModel::cancelSession
+            )
+        }
+    }
+
+    state.verdict?.let { verdict ->
+        SheetScaffold(onDismiss = viewModel::dismissVerdict) {
+            VerdictSheet(verdict = verdict, onDismiss = viewModel::dismissVerdict)
+        }
+    }
+
+    state.profile?.let { profile ->
+        SheetScaffold(onDismiss = viewModel::closeProfile) {
+            ReaderProfileSheet(
+                profile = profile,
+                loading = state.profileLoading,
+                onClose = viewModel::closeProfile,
+                onToggleTether = viewModel::toggleTether
+            )
+        }
+    }
+
+    if (state.moreOpen) {
+        MoreSheet(
+            state = state,
+            onDismiss = { viewModel.setMoreOpen(false) },
+            onGo = { destination ->
+                viewModel.setMoreOpen(false)
+                viewModel.setTab(destination.ordinal)
             },
-            onDismiss = { sessionBook = null }
+            onAppearance = viewModel::setAppearance,
+            onSignIn = {
+                viewModel.setMoreOpen(false)
+                viewModel.openAuth()
+            }
         )
+    }
+}
+
+/** A bottom sheet with the desk showing behind it. */
+@Composable
+private fun SheetScaffold(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    val colors = paperInk
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.45f)),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 720.dp)
+                    .background(colors.paper, RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+/** The overflow card: everything that is real but does not belong on the bar. */
+@Composable
+private fun MoreSheet(
+    state: UiState,
+    onDismiss: () -> Unit,
+    onGo: (Destination) -> Unit,
+    onAppearance: (String) -> Unit,
+    onSignIn: () -> Unit
+) {
+    val colors = paperInk
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 680.dp)
+                    .clip(RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
+                    .background(colors.paper)
+                    .verticalScroll(rememberScrollState())
+                    .padding(Space.gutter)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SectionLabel("More pages")
+                    Box(Modifier.weight(1f))
+                    InkIconButton(glyph = InkGlyph.Close, label = "Close", onClick = onDismiss)
+                }
+                SpacerH(Space.xs)
+
+                OVERFLOW.forEach { destination ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(Radius.control))
+                            .background(
+                                if (state.tab == destination.ordinal) colors.accentSoft else Color.Transparent
+                            )
+                            .clickable { onGo(destination) }
+                            .padding(horizontal = Space.sm, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        InkIcon(
+                            glyph = destination.glyph,
+                            size = 18.dp,
+                            tint = if (state.tab == destination.ordinal) colors.accentDeep else colors.inkSoft
+                        )
+                        SpacerW(Space.sm)
+                        Text(
+                            text = destination.label,
+                            style = BooklitType.body,
+                            color = colors.ink,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        InkIcon(InkGlyph.Chevron, size = 14.dp, tint = colors.inkMute)
+                    }
+                }
+
+                SpacerH(Space.sm)
+                InkDivider()
+                SpacerH(Space.sm)
+                SectionLabel("Appearance")
+                SpacerH(6.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("system" to "System", "light" to "Paper", "dark" to "Dark").forEach { (key, label) ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(Radius.chip))
+                                .background(if (state.appearance == key) colors.accentSoft else colors.surfaceAlt)
+                                .clickable { onAppearance(key) }
+                                .padding(horizontal = Space.sm, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                style = BooklitType.small,
+                                color = if (state.appearance == key) colors.accentDeep else colors.inkSoft
+                            )
+                        }
+                    }
+                }
+
+                SpacerH(Space.sm)
+                if (state.guest) {
+                    TextAction("Sign in / create account", onSignIn, glyph = InkGlyph.Lock)
+                } else {
+                    Text(
+                        text = "Syncing to ${state.serverUrl.removePrefix("https://")}",
+                        style = BooklitType.small,
+                        color = colors.inkMute
+                    )
+                }
+                SpacerH(Space.lg)
+            }
+        }
     }
 }
 
@@ -241,12 +483,12 @@ private fun OfflineRibbon(host: String, onFix: () -> Unit) {
         InkIcon(InkGlyph.Server, size = 16.dp, tint = colors.danger)
         SpacerW(Space.xs)
         Text(
-            text = "No answer from $host. Set your server to sign in.",
+            text = "No answer from $host. Check your connection.",
             style = BooklitType.small,
             color = colors.danger,
             modifier = Modifier.weight(1f)
         )
-        TextAction("Fix", onFix, tone = colors.danger)
+        TextAction("Retry", onFix, tone = colors.danger)
     }
 }
 
@@ -284,9 +526,9 @@ private fun IndexTabBar(current: Destination, onSelect: (Destination) -> Unit) {
                 .fillMaxWidth()
                 .background(colors.paper)
                 .navigationBarsPadding()
-                .padding(horizontal = Space.xs, vertical = 6.dp)
+                .padding(horizontal = 2.dp, vertical = 6.dp)
         ) {
-            Destination.entries.forEach { destination ->
+            TABS.forEach { destination ->
                 val selected = destination == current
                 val weight by animateFloatAsState(if (selected) 1f else 0f, tween(180), label = "tab")
                 Column(
@@ -304,16 +546,17 @@ private fun IndexTabBar(current: Destination, onSelect: (Destination) -> Unit) {
                 ) {
                     InkIcon(
                         glyph = destination.glyph,
-                        size = 21.dp,
+                        size = 20.dp,
                         tint = if (selected) colors.accentDeep else colors.inkMute,
                         label = destination.label
                     )
                     SpacerH(3.dp)
                     Text(
                         text = destination.label,
-                        style = BooklitType.label.copy(fontSize = 9.5.sp, letterSpacing = 0.6.sp),
+                        style = BooklitType.label.copy(fontSize = 9.sp, letterSpacing = 0.4.sp),
                         color = if (selected) colors.accentDeep else colors.inkMute,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
                     )
                 }
             }

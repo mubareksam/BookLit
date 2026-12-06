@@ -1,4 +1,5 @@
 using Microsoft.UI;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -11,6 +12,8 @@ public sealed partial class MainWindow : Window
 {
     public static MainWindow? Shell { get; private set; }
 
+    private readonly DispatcherTimer _clockTick = new() { Interval = TimeSpan.FromSeconds(1) };
+
     public MainWindow()
     {
         InitializeComponent();
@@ -19,13 +22,22 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarArea);
 
-        // Paper-coloured title bar buttons, whatever the system theme is.
-        if (AppWindowTitleBar.IsCustomizationSupported())
+        // Paper or dark stock, decided before the first frame is drawn.
+        ThemeSwitcher.Apply(ThemeSwitcher.Load());
+        ApplyWindowChrome();
+
+        // The session bar keeps its own clock: one tick a second, only while a
+        // session is running.
+        _clockTick.Tick += (_, _) => UpdateSessionBar();
+        SessionRunner.Changed += () =>
         {
-            AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
-            AppWindow.TitleBar.ButtonForegroundColor = global::Windows.UI.Color.FromArgb(255, 0x1B, 0x17, 0x12);
-            AppWindow.TitleBar.ButtonHoverBackgroundColor = global::Windows.UI.Color.FromArgb(255, 0xE7, 0xDE, 0xCE);
-        }
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                UpdateSessionBar();
+                if (SessionRunner.Active) _clockTick.Start();
+                else _clockTick.Stop();
+            });
+        };
 
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
         var width = 1180;
@@ -57,7 +69,74 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Title-bar chrome follows the stock, so dark paper gets light buttons.</summary>
+    public void ApplyWindowChrome()
+    {
+        if (!AppWindowTitleBar.IsCustomizationSupported()) return;
+        var dark = ThemeSwitcher.IsDark;
+        AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
+        AppWindow.TitleBar.ButtonForegroundColor = dark
+            ? global::Windows.UI.Color.FromArgb(255, 0xF2, 0xEB, 0xDC)
+            : global::Windows.UI.Color.FromArgb(255, 0x1B, 0x17, 0x12);
+        AppWindow.TitleBar.ButtonHoverBackgroundColor = dark
+            ? global::Windows.UI.Color.FromArgb(255, 0x2C, 0x26, 0x1C)
+            : global::Windows.UI.Color.FromArgb(255, 0xE7, 0xDE, 0xCE);
+        AppWindow.TitleBar.ButtonHoverForegroundColor = dark
+            ? global::Windows.UI.Color.FromArgb(255, 0xF2, 0xEB, 0xDC)
+            : global::Windows.UI.Color.FromArgb(255, 0x1B, 0x17, 0x12);
+    }
+
     private void FixServer_Click(object sender, RoutedEventArgs e) => ShowAuth();
+
+    /// <summary>Shows or hides the running-session bar and keeps its label honest.</summary>
+    public void ShowSessionBar() => UpdateSessionBar();
+
+    private void UpdateSessionBar()
+    {
+        if (SessionRunner.Current is not { } live)
+        {
+            SessionBar.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var wasHidden = SessionBar.Visibility != Visibility.Visible;
+        SessionBar.Visibility = Visibility.Visible;
+        SessionBook.Text = $"{live.Book.Title} · from page {live.StartPage}";
+        SessionClock.Text = $"{live.ClockLabel} · {live.Minutes:0.0} min on the clock";
+        if (wasHidden) _clockTick.Start();
+    }
+
+    private async void FinishSession_Click(object sender, RoutedEventArgs e)
+    {
+        await SessionDialog.FinishAsync(ContentFrame.XamlRoot, onSaved: async () =>
+        {
+            // Re-open the page that is showing so its numbers move with the session.
+            if (ContentFrame.CurrentSourcePageType is { } page)
+            {
+                ContentFrame.Navigate(page);
+            }
+            await Task.CompletedTask;
+        });
+        UpdateSessionBar();
+    }
+
+    private void DiscardSession_Click(object sender, RoutedEventArgs e)
+    {
+        SessionRunner.Cancel();
+        UpdateSessionBar();
+        StatusLabel.Text = "session thrown away";
+    }
+
+    private void Appearance_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string mode }) return;
+        ThemeSwitcher.Set(mode);
+        StatusLabel.Text = mode switch
+        {
+            ThemeSwitcher.Dark => "dark stock",
+            ThemeSwitcher.Light => "paper",
+            _ => "following the system",
+        };
+    }
 
     private static ApiClient Api() => App.Api;
 
@@ -123,6 +202,8 @@ public sealed partial class MainWindow : Window
     private void LibraryNav_Click(object sender, RoutedEventArgs e) => GuardedNavigate(typeof(LibraryPage));
     private void FeedNav_Click(object sender, RoutedEventArgs e) => GuardedNavigate(typeof(FeedPage));
     private void ProfileNav_Click(object sender, RoutedEventArgs e) => GuardedNavigate(typeof(ProfilePage));
+    private void PileNav_Click(object sender, RoutedEventArgs e) => GuardedNavigate(typeof(PilePage));
+    private void NotesNav_Click(object sender, RoutedEventArgs e) => GuardedNavigate(typeof(NotesPage));
 
     private void GuardedNavigate(Type page) => Navigate(page);
 

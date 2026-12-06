@@ -167,7 +167,8 @@ public sealed partial class TodayPage : Page
         }
         if (_snapshot.ActiveBook is { } book)
         {
-            _ = SessionDialog.ShowAsync(XamlRoot, book, onSaved: LoadAsync);
+            // The clock starts on the start page; the rail bar finishes it.
+            _ = SessionDialog.StartAsync(XamlRoot, book);
         }
     }
 

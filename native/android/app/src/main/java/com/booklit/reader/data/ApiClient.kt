@@ -105,15 +105,99 @@ class ApiClient {
             val out = mutableListOf<FeedEntry>()
             for (i in 0 until items.length()) {
                 val item = items.optJSONObject(i) ?: continue
-                out.add(
-                    FeedEntry(
-                        username = item.optString("actorUsername").ifBlank { "reader" },
-                        summary = item.optString("summary"),
-                        whenLabel = item.optString("createdAt").take(10)
-                    )
-                )
+                out.add(FeedEntry.from(item))
             }
             out
+        }
+
+    /** Spark = endorse a verified session. It lands on the author's profile. */
+    suspend fun toggleSpark(baseUrl: String, token: String, eventId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("action", "toggle_spark").put("eventId", eventId)
+            postJson("$baseUrl/api/social", body, token).optBoolean("sparked", false)
+        }
+
+    suspend fun toggleTether(baseUrl: String, token: String, targetUserId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject()
+                .put("action", "toggle_tether")
+                .put("targetUserId", targetUserId)
+            postJson("$baseUrl/api/social", body, token).optBoolean("following", false)
+        }
+
+    suspend fun profile(baseUrl: String, token: String, username: String): PublicProfile? =
+        withContext(Dispatchers.IO) {
+            val json = getJson("$baseUrl/api/social?username=${encode(username)}", token)
+            PublicProfile.from(json.optJSONObject("profile"))
+        }
+
+    suspend fun challenges(baseUrl: String, token: String, userId: String?): List<ChallengeRow> =
+        withContext(Dispatchers.IO) {
+            val json = getJson("$baseUrl/api/challenges", token)
+            val items = json.optJSONArray("challenges") ?: JSONArray()
+            val out = mutableListOf<ChallengeRow>()
+            for (i in 0 until items.length()) {
+                items.optJSONObject(i)?.let { out.add(ChallengeRow.from(it, userId)) }
+            }
+            out
+        }
+
+    suspend fun joinChallenge(baseUrl: String, token: String, challengeId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("action", "join").put("challengeId", challengeId)
+            postJson("$baseUrl/api/challenges", body, token).optBoolean("joined", false)
+        }
+
+    /**
+     * Ask the server to score a session.
+     *
+     * The verification engine lives in TypeScript on the server, so a native
+     * client cannot invent a trust number any more: it submits the evidence and
+     * the same rules that grade the website grade the phone.
+     */
+    suspend fun scoreSession(baseUrl: String, token: String, body: JSONObject): ScoredSession =
+        withContext(Dispatchers.IO) {
+            val json = postJson("$baseUrl/api/sessions/score", body, token)
+            val session = json.optJSONObject("session")
+                ?: throw ApiException(500, null, "The server did not return a session.")
+            val book = json.optJSONObject("book")
+                ?: throw ApiException(500, null, "The server did not return the book.")
+            val events = mutableListOf<JSONObject>()
+            json.optJSONArray("verificationEvents")?.let { array ->
+                for (i in 0 until array.length()) {
+                    array.optJSONObject(i)?.let { events.add(it) }
+                }
+            }
+            val verdictJson = json.optJSONObject("verdict") ?: JSONObject()
+            val flags = mutableListOf<String>()
+            verdictJson.optJSONArray("flags")?.let { array ->
+                for (i in 0 until array.length()) {
+                    val flag = array.optJSONObject(i) ?: continue
+                    flags.add(flag.optString("label").ifBlank { flag.optString("code") })
+                }
+            }
+            ScoredSession(
+                sessionJson = session,
+                bookJson = book,
+                eventJsons = events,
+                verdict = SessionVerdict(
+                    verified = verdictJson.optBoolean("verified", false),
+                    tier = verdictJson.optString("tier", "none"),
+                    trustScore = verdictJson.optInt("trustScore", 0),
+                    message = verdictJson.optString("message"),
+                    honestyBefore = verdictJson.optInt("honestyBefore", 0),
+                    honestyAfter = verdictJson.optInt("honestyAfter", 0),
+                    honestyDelta = verdictJson.optInt("honestyDelta", 0),
+                    minutes = verdictJson.optDouble("minutesLogged", 0.0),
+                    pages = session.optInt("end_page", 0) - session.optInt("start_page", 0),
+                    wpm = verdictJson.optInt("wordsPerMinute", 0),
+                    expectedMinutes = verdictJson.optInt("expectedMinutes", 0),
+                    strikeIssued = verdictJson.optBoolean("strikeIssued", false),
+                    challengeEligible = verdictJson.optBoolean("challengeEligible", false),
+                    flags = flags,
+                    hasLineEvidence = verdictJson.optBoolean("hasLineEvidence", false)
+                )
+            )
         }
 
     suspend fun mintRecoveryCode(baseUrl: String, token: String): String =

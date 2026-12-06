@@ -34,7 +34,7 @@ jobs:
         run: |
           set -o pipefail
           gradle assembleDebug --no-daemon --stacktrace --console=plain \
-            -PbooklitBaseUrl="${{ vars.BOOKLIT_APP_URL || 'https://booklit.app' }}" 2>&1 | tee gradle-build.log
+            -PbooklitBaseUrl="${{ vars.BOOKLIT_APP_URL || 'https://booklit-ozp0.onrender.com' }}" 2>&1 | tee gradle-build.log
 
       # The runner's log download is not always reachable from every environment,
       # so the build output is also turned into annotations and kept as an artifact.
