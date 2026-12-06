@@ -52,6 +52,9 @@ class BooklitRepository(context: Context) {
     suspend fun challenges(): List<ChallengeRow> =
         runCatching { api.challenges(baseUrl, requireToken(), store.userId) }.getOrDefault(emptyList())
 
+    suspend fun joinChallenge(challengeId: String): Boolean =
+        api.joinChallenge(baseUrl, requireToken(), challengeId)
+
     // ---- notes ------------------------------------------------------------
 
     fun localNotes(): List<Note> = runCatching {

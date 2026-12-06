@@ -36,10 +36,6 @@ public static class SessionDialog
             Text = Math.Max(1, book.CurrentPage + 1).ToString(),
             Style = (Style)Application.Current.Resources["InkTextBox"],
             Header = "Page you are opening on",
-            InputScope = new Microsoft.UI.Xaml.Input.InputScope
-            {
-                Names = { new Microsoft.UI.Xaml.Input.InputScopeName { Name = Microsoft.UI.Xaml.Input.InputScopeNameValue.Number } },
-            },
         };
         var firstLine = new TextBox
         {

@@ -196,7 +196,7 @@ public sealed partial class NotesPage : Page
         };
     }
 
-    private static SolidColorBrush Wash(uint rgb) => new(Windows.UI.Color.FromArgb(
+    private static SolidColorBrush Wash(int rgb) => new(global::Windows.UI.Color.FromArgb(
         255, (byte)((rgb >> 16) & 0xFF), (byte)((rgb >> 8) & 0xFF), (byte)(rgb & 0xFF)));
 
     private async void NewSticky_Click(object sender, RoutedEventArgs e) => await CreateAsync("sticky");
