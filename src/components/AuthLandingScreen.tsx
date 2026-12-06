@@ -3,13 +3,14 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
+  BookOpen,
   Camera,
   CheckCircle2,
   ChevronLeft,
-  Lock,
+  KeyRound,
   Mail,
   ShieldCheck,
-  Trophy,
+  Sparkles,
 } from 'lucide-react';
 import { useBooklit } from '@/context/BooklitContext';
 import { findLocalUserByIdentifier } from '@/lib/db/dexie';
@@ -58,17 +59,28 @@ function GoogleIcon({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
-export function AuthLandingScreen() {
-  const { signInAccount, registerAccount, recoverAccount, requestPasswordReset, resetPassword } =
-    useBooklit();
+type AuthMode = 'signin' | 'signup' | 'forgot' | 'reset';
+type ForgotTab = 'email' | 'code';
 
-  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot' | 'reset'>('signin');
+export function AuthLandingScreen() {
+  const {
+    signInAccount,
+    registerAccount,
+    recoverAccount,
+    requestPasswordReset,
+    resetPassword,
+    recoverWithCode,
+  } = useBooklit();
+
+  const [mode, setMode] = useState<AuthMode>('signin');
+  const [forgotTab, setForgotTab] = useState<ForgotTab>('email');
   const [providers, setProviders] = useState<{
     google: boolean;
     emailDelivery: boolean;
     redirectUri: string | null;
   }>({ google: true, emailDelivery: true, redirectUri: null });
   const [providersLoaded, setProvidersLoaded] = useState(false);
+
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -82,16 +94,23 @@ export function AuthLandingScreen() {
   const [recovering, setRecovering] = useState(false);
   const [recoverMsg, setRecoverMsg] = useState<string | null>(null);
 
-  // Sign in fields
+  // Sign in
   const [identifier, setIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
 
-  // Sign up fields
+  // Sign up
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  // Forgot / reset password
+  const [goalType, setGoalType] = useState<ReadingGoalType>('minutes_day');
+  const [goalTarget, setGoalTarget] = useState<number>(30);
+  const [selectedGenres, setSelectedGenres] = useState<BookGenre[]>([
+    'general_nonfiction',
+    'literary_fiction',
+  ]);
+
+  // Forgot / reset
   const [resetEmail, setResetEmail] = useState('');
   const [resetNotice, setResetNotice] = useState<string | null>(null);
   const [resetDevLink, setResetDevLink] = useState<string | null>(null);
@@ -100,12 +119,11 @@ export function AuthLandingScreen() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const [goalType, setGoalType] = useState<ReadingGoalType>('minutes_day');
-  const [goalTarget, setGoalTarget] = useState<number>(30);
-  const [selectedGenres, setSelectedGenres] = useState<BookGenre[]>([
-    'general_nonfiction',
-    'literary_fiction',
-  ]);
+  // Recovery code reset
+  const [codeEmail, setCodeEmail] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const [recoveryPassword, setRecoveryPassword] = useState('');
+  const [recoveryConfirm, setRecoveryConfirm] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -122,7 +140,6 @@ export function AuthLandingScreen() {
       })
       .catch(() => {});
 
-    // Google sends readers back to "/?auth_error=…"; reset links land on "/?reset=…".
     const params = new URLSearchParams(window.location.search);
     const authError = params.get('auth_error');
     if (authError) {
@@ -174,8 +191,6 @@ export function AuthLandingScreen() {
       setErrorCode(res.code ?? null);
       setNeedsAccount(res.code === 'ACCOUNT_NOT_FOUND');
 
-      // This browser may still hold the reader's library from an earlier
-      // session on a server that lost its data — offer a one-tap recovery.
       if (res.code === 'ACCOUNT_NOT_FOUND') {
         const local = await findLocalUserByIdentifier(identifier).catch(() => null);
         setRecoverable(
@@ -231,8 +246,6 @@ export function AuthLandingScreen() {
   const handleGoogle = async () => {
     setErrorMsg(null);
 
-    // If the capability probe has not landed yet (slow first paint), ask again
-    // instead of navigating into a flow that may not be configured.
     let googleConfigured = providers.google;
     let redirectUri = providers.redirectUri;
     if (!providersLoaded) {
@@ -244,7 +257,7 @@ export function AuthLandingScreen() {
         setProviders((prev) => ({ ...prev, google: googleConfigured, redirectUri }));
         setProvidersLoaded(true);
       } catch {
-        googleConfigured = true; // let the server give the verdict
+        googleConfigured = true;
       }
     }
 
@@ -280,8 +293,9 @@ export function AuthLandingScreen() {
       setResetNotice(
         res.delivery === 'failed'
           ? 'The reset link could not be delivered by the server’s email provider. Try again in a moment.'
-          : 'The server has no email provider configured yet (RESEND_API_KEY), so the link could not be delivered.'
+          : 'This server has no email provider configured yet — use your recovery code below instead.'
       );
+      if (res.delivery === 'unconfigured') setForgotTab('code');
     }
     if (res.devLink) setResetDevLink(res.devLink);
   };
@@ -303,6 +317,27 @@ export function AuthLandingScreen() {
     window.history.replaceState({}, '', window.location.pathname);
   };
 
+  const handleRecoverWithCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    if (recoveryPassword !== recoveryConfirm) {
+      setErrorMsg('Those passwords do not match.');
+      return;
+    }
+    setBusy(true);
+    const res = await recoverWithCode({
+      email: codeEmail,
+      code: recoveryCode,
+      password: recoveryPassword,
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || 'Could not recover this account.');
+      return;
+    }
+    window.history.replaceState({}, '', window.location.pathname);
+  };
+
   const backToSignIn = () => {
     setMode('signin');
     setErrorMsg(null);
@@ -310,15 +345,18 @@ export function AuthLandingScreen() {
     setResetDevLink(null);
     setNewPassword('');
     setConfirmPassword('');
+    setRecoveryPassword('');
+    setRecoveryConfirm('');
     if (window.location.search.includes('reset=')) {
       window.history.replaceState({}, '', window.location.pathname);
     }
   };
 
+  const showTabs = mode === 'signin' || mode === 'signup';
+
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-zinc-50 dark:bg-[#090B0E] text-zinc-900 dark:text-zinc-100 flex flex-col justify-between">
-      {/* Clean Top Bar */}
-      <header className="w-full max-w-6xl mx-auto px-5 py-5 flex items-center justify-between">
+    <div className="min-h-screen w-full overflow-x-hidden flex flex-col relative">
+      <header className="w-full max-w-6xl mx-auto px-5 pt-[calc(env(safe-area-inset-top)+1.1rem)] pb-4 flex items-center justify-between gap-3">
         <BooklitLogo size="md" />
         <div className="flex items-center gap-2">
           <ThemeToggle compact />
@@ -327,81 +365,87 @@ export function AuthLandingScreen() {
             type="button"
             onClick={() => {
               setErrorMsg(null);
-              setMode(mode === 'signup' || mode === 'signin' ? (mode === 'signin' ? 'signup' : 'signin') : 'signin');
+              setMode(mode === 'signup' ? 'signin' : 'signup');
             }}
-            className="px-3.5 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-900 transition"
+            className="btn-ghost"
           >
-            {mode === 'signin' ? 'Create Account' : 'Sign In'}
+            {mode === 'signup' ? 'Sign in' : 'Create account'}
           </button>
         </div>
       </header>
 
-      {/* Main Split Grid */}
-      <main className="w-full max-w-6xl mx-auto px-5 py-6 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-        {/* Left: Crisp Value Proposition */}
-        <div className="lg:col-span-6 space-y-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-xs font-medium">
+      <main className="w-full max-w-6xl mx-auto px-5 py-6 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center flex-1">
+        {/* Editorial column: the reading desk */}
+        <section className="lg:col-span-6 space-y-7">
+          <div className="inline-flex items-center gap-2 chip-accent !px-3 !py-1">
             <ShieldCheck className="w-3.5 h-3.5" />
-            Verified Reading & Live Challenges
+            Verified reading, live challenges
           </div>
 
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-[1.12]">
-            Read for real.{' '}
-            <span className="text-emerald-600 dark:text-emerald-400">
-              Compete with proof.
-            </span>
-          </h1>
+          <div className="space-y-3">
+            <h1 className="text-4xl sm:text-5xl lg:text-[3.4rem] font-semibold leading-[1.05] text-balance">
+              Read for real.
+              <br />
+              <span className="marker">Prove it.</span>
+            </h1>
+            <p className="hand text-xl text-emerald-700 dark:text-emerald-400 -rotate-[0.6deg]">
+              no screenshots, no shortcuts — just pages turned
+            </p>
+          </div>
 
-          <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 max-w-lg leading-relaxed">
-            Track physical books and e-readers with live camera page scans, brief voice checks,
-            accurate finish-time forecasts, and anti-cheat reading challenges.
+          <p className="text-sm sm:text-[15px] text-zinc-600 dark:text-zinc-400 max-w-lg leading-relaxed">
+            Booklit is a desk, not a feed. Scan the page you are on, keep an honest streak, tether
+            with readers who actually finish books, and race them in live challenges.
           </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-            <div className="rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white dark:bg-zinc-900/60 p-4 space-y-1.5">
-              <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <div className="text-xs font-semibold">Live Scan Only</div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Direct camera capture—no gallery uploads.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white dark:bg-zinc-900/60 p-4 space-y-1.5">
-              <Trophy className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <div className="text-xs font-semibold">Real Challenges</div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Verified leaderboards for registered readers.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white dark:bg-zinc-900/60 p-4 space-y-1.5">
-              <Lock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <div className="text-xs font-semibold">Private by Design</div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Offline-first storage & full CSV/JSON export.
-              </p>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+            {[
+              {
+                icon: Camera,
+                title: 'Live page scan',
+                body: 'Camera only — no gallery uploads.',
+              },
+              {
+                icon: Sparkles,
+                title: 'Sparks & tethers',
+                body: 'Endorse real progress from real readers.',
+              },
+              {
+                icon: BookOpen,
+                title: 'Honest score',
+                body: 'A 1000-point rating you cannot buy.',
+              },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <div key={item.title} className="card-paper p-4 space-y-1.5">
+                  <Icon className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                  <div className="text-xs font-semibold">{item.title}</div>
+                  <p className="text-[11px] text-zinc-500 leading-snug">{item.body}</p>
+                </div>
+              );
+            })}
           </div>
-        </div>
+        </section>
 
-        {/* Right: Auth Card */}
-        <div className="lg:col-span-6 w-full max-w-md mx-auto">
-          <div className="rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 p-6 sm:p-7 shadow-xl space-y-5">
+        {/* Auth card */}
+        <section className="lg:col-span-6 w-full max-w-md mx-auto">
+          <div className="card-paper-lift p-5 sm:p-6 space-y-4">
             {(mode === 'forgot' || mode === 'reset') && (
               <div className="space-y-1.5">
                 <button
                   type="button"
                   onClick={backToSignIn}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 transition"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" /> Back to sign in
                 </button>
-                <h2 className="text-lg font-semibold tracking-tight">
-                  {mode === 'forgot' ? 'Forgot your password?' : 'Choose a new password'}
+                <h2 className="text-xl font-semibold">
+                  {mode === 'forgot' ? 'Get back into your desk' : 'Choose a new password'}
                 </h2>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                <p className="text-[11px] text-zinc-500">
                   {mode === 'forgot'
-                    ? 'Enter the email you registered with and we will send a one-time reset link.'
+                    ? 'Two ways in: an emailed link, or the recovery code you saved.'
                     : resetTarget
                     ? `For @${resetTarget.username} · ${resetTarget.email}`
                     : 'Checking this link…'}
@@ -409,62 +453,50 @@ export function AuthLandingScreen() {
               </div>
             )}
 
-            {(mode === 'signin' || mode === 'signup') && (
-            <div className="grid grid-cols-2 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 p-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setErrorMsg(null);
-                  setMode('signin');
-                }}
-                className={`py-2 rounded-lg text-xs font-semibold transition ${
-                  mode === 'signin'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-sm'
-                    : 'text-zinc-500 dark:text-zinc-400'
-                }`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setErrorMsg(null);
-                  setMode('signup');
-                }}
-                className={`py-2 rounded-lg text-xs font-semibold transition ${
-                  mode === 'signup'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-sm'
-                    : 'text-zinc-500 dark:text-zinc-400'
-                }`}
-              >
-                Create Account
-              </button>
-            </div>
+            {showTabs && (
+              <div className="grid grid-cols-2 rounded-xl bg-zinc-100 dark:bg-zinc-800/70 p-1 border border-zinc-200/70 dark:border-zinc-800">
+                {[
+                  { id: 'signin' as AuthMode, label: 'Sign in' },
+                  { id: 'signup' as AuthMode, label: 'Create account' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setMode(tab.id);
+                    }}
+                    className={`py-2 rounded-lg text-xs font-semibold transition ${
+                      mode === tab.id
+                        ? 'bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-sm'
+                        : 'text-zinc-500'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             )}
 
-            {(mode === 'signin' || mode === 'signup') && (
-              <div className="space-y-4">
-                <button
-                  type="button"
-                  onClick={handleGoogle}
-                  className="w-full py-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-800 dark:text-zinc-100 inline-flex items-center justify-center gap-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/80 transition"
-                >
+            {showTabs && (
+              <div className="space-y-3.5">
+                <button type="button" onClick={handleGoogle} className="btn-ghost w-full !py-2.5">
                   <GoogleIcon className="w-4 h-4" />
                   {mode === 'signup' ? 'Sign up with Google' : 'Continue with Google'}
                 </button>
                 <div className="flex items-center gap-3">
-                  <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" />
-                  <span className="text-[10px] uppercase tracking-wider text-zinc-400">
+                  <span className="divider-ink flex-1" />
+                  <span className="text-[10px] uppercase tracking-[0.14em] text-zinc-400">
                     or use email
                   </span>
-                  <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" />
+                  <span className="divider-ink flex-1" />
                 </div>
               </div>
             )}
 
             {errorMsg && (
-              <div className="rounded-xl bg-rose-500/10 border border-rose-500/25 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-400 space-y-2">
-                <p>{errorMsg}</p>
+              <div className="rounded-xl bg-rose-500/[0.08] border border-rose-500/25 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-400 space-y-2">
+                <p className="leading-snug">{errorMsg}</p>
                 {needsAccount && (
                   <button
                     type="button"
@@ -480,24 +512,6 @@ export function AuthLandingScreen() {
                     Create that account →
                   </button>
                 )}
-                {recoverable && (
-                  <div className="space-y-1.5 pt-1">
-                    <p className="text-[11px] font-normal">
-                      This device still has your library saved for{' '}
-                      <span className="font-mono">@{recoverable.username}</span>. Re-create the
-                      account with the password above to keep all of it.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={handleRecover}
-                      disabled={recovering || loginPassword.length < 8}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold disabled:opacity-40"
-                    >
-                      {recovering ? 'Restoring…' : `Restore @${recoverable.username} & keep my data`}
-                    </button>
-                    {recoverMsg && <p className="text-[11px] font-normal">{recoverMsg}</p>}
-                  </div>
-                )}
                 {errorCode === 'USE_GOOGLE' && (
                   <button
                     type="button"
@@ -507,74 +521,194 @@ export function AuthLandingScreen() {
                     <GoogleIcon className="w-3 h-3" /> Continue with Google
                   </button>
                 )}
+                {recoverable && (
+                  <div className="space-y-1.5 pt-1">
+                    <p className="text-[11px] font-normal">
+                      This device still has your library for{' '}
+                      <span className="font-mono">@{recoverable.username}</span>. Re-create the
+                      account with the password above to keep all of it.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleRecover}
+                      disabled={recovering || loginPassword.length < 8}
+                      className="btn-ink px-2.5 py-1 rounded-lg bg-emerald-600 text-[11px] font-semibold disabled:opacity-40"
+                    >
+                      {recovering ? 'Restoring…' : `Restore @${recoverable.username}`}
+                    </button>
+                    {recoverMsg && <p className="text-[11px] font-normal">{recoverMsg}</p>}
+                  </div>
+                )}
                 {errorCode === 'WRONG_PASSWORD' && (
                   <p className="text-[11px] font-normal">
-                    Tip: passwords are case-sensitive. If you signed up on another device, use the
-                    same email or @username you registered with.
+                    Passwords are case-sensitive and spaces count. You can also reset with your
+                    recovery code — no email needed.
                   </p>
                 )}
               </div>
             )}
 
             {mode === 'forgot' ? (
-              <form onSubmit={handleSendReset} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-                    Email
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    autoComplete="email"
-                    value={resetEmail}
-                    onChange={(e) => setResetEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/70 px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
-                  />
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 rounded-xl bg-zinc-100 dark:bg-zinc-800/70 p-1 border border-zinc-200/70 dark:border-zinc-800">
+                  {[
+                    { id: 'email' as ForgotTab, label: 'Email link', icon: Mail },
+                    { id: 'code' as ForgotTab, label: 'Recovery code', icon: KeyRound },
+                  ].map((tab) => {
+                    const Icon = tab.icon;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => {
+                          setForgotTab(tab.id);
+                          setErrorMsg(null);
+                        }}
+                        className={`py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition ${
+                          forgotTab === tab.id
+                            ? 'bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-sm'
+                            : 'text-zinc-500'
+                        }`}
+                      >
+                        <Icon className="w-3 h-3" />
+                        {tab.label}
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {resetNotice && (
-                  <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2.5 text-[11px] text-emerald-700 dark:text-emerald-400 space-y-2">
-                    <p className="flex items-start gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                      <span>{resetNotice}</span>
-                    </p>
-                    {resetDevLink && (
-                      <a
-                        href={resetDevLink}
-                        className="inline-block px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold"
-                      >
-                        Open reset link (dev)
-                      </a>
+                {forgotTab === 'email' ? (
+                  <form onSubmit={handleSendReset} className="space-y-3.5">
+                    <div>
+                      <label className="label-ink" htmlFor="reset-email">
+                        Email on the account
+                      </label>
+                      <input
+                        id="reset-email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={resetEmail}
+                        onChange={(e) => setResetEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        className="field"
+                      />
+                    </div>
+
+                    {resetNotice && (
+                      <div className="rounded-xl bg-emerald-500/[0.08] border border-emerald-500/25 px-3.5 py-2.5 text-[11px] text-emerald-700 dark:text-emerald-400 space-y-2">
+                        <p className="flex items-start gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                          <span>{resetNotice}</span>
+                        </p>
+                        {resetDevLink && (
+                          <a
+                            href={resetDevLink}
+                            className="btn-ink inline-block px-2.5 py-1 rounded-lg bg-emerald-600 text-[11px] font-semibold"
+                          >
+                            Open reset link (dev)
+                          </a>
+                        )}
+                      </div>
                     )}
-                  </div>
-                )}
 
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition disabled:opacity-50"
-                >
-                  <Mail className="w-4 h-4" />
-                  {busy ? 'Sending link…' : 'Email me a reset link'}
-                </button>
+                    <button type="submit" disabled={busy} className="btn-ink w-full">
+                      <Mail className="w-4 h-4" />
+                      {busy ? 'Sending…' : 'Email me a reset link'}
+                    </button>
 
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
-                  Signed up with Google? Use “Continue with Google” — no password needed.
-                </p>
-                {!providers.emailDelivery && (
-                  <p className="text-[10px] text-amber-600 dark:text-amber-400 text-center">
-                    Server email delivery is not configured yet, so the link cannot be sent by email.
-                  </p>
+                    {!providers.emailDelivery && (
+                      <p className="text-[10px] text-amber-600 dark:text-amber-400 text-center leading-snug">
+                        Email delivery is not configured on this server yet — the recovery code tab
+                        always works.
+                      </p>
+                    )}
+                  </form>
+                ) : (
+                  <form onSubmit={handleRecoverWithCode} className="space-y-3.5">
+                    <div>
+                      <label className="label-ink" htmlFor="recover-email">
+                        Email
+                      </label>
+                      <input
+                        id="recover-email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={codeEmail}
+                        onChange={(e) => setCodeEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        className="field"
+                      />
+                    </div>
+                    <div>
+                      <label className="label-ink" htmlFor="recover-code">
+                        Recovery code
+                      </label>
+                      <input
+                        id="recover-code"
+                        type="text"
+                        required
+                        autoComplete="one-time-code"
+                        value={recoveryCode}
+                        onChange={(e) => setRecoveryCode(e.target.value.toUpperCase())}
+                        placeholder="BLIT-XXXXX-XXXXX-XXXXX"
+                        className="field font-mono tracking-[0.12em] uppercase"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="label-ink" htmlFor="recover-pass">
+                          New password
+                        </label>
+                        <input
+                          id="recover-pass"
+                          type="password"
+                          required
+                          minLength={8}
+                          autoComplete="new-password"
+                          value={recoveryPassword}
+                          onChange={(e) => setRecoveryPassword(e.target.value)}
+                          placeholder="min 8 characters"
+                          className="field"
+                        />
+                      </div>
+                      <div>
+                        <label className="label-ink" htmlFor="recover-pass-2">
+                          Confirm
+                        </label>
+                        <input
+                          id="recover-pass-2"
+                          type="password"
+                          required
+                          minLength={8}
+                          autoComplete="new-password"
+                          value={recoveryConfirm}
+                          onChange={(e) => setRecoveryConfirm(e.target.value)}
+                          placeholder="repeat it"
+                          className="field"
+                        />
+                      </div>
+                    </div>
+                    <button type="submit" disabled={busy} className="btn-ink w-full">
+                      <KeyRound className="w-4 h-4" />
+                      {busy ? 'Checking…' : 'Reset with recovery code'}
+                    </button>
+                    <p className="text-[10px] text-zinc-500 text-center leading-snug">
+                      Lost the code? Sign in from this device — your library is still here and can be
+                      restored.
+                    </p>
+                  </form>
                 )}
-              </form>
+              </div>
             ) : mode === 'reset' ? (
               <form onSubmit={handleResetPassword} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                  <label className="label-ink" htmlFor="new-pass">
                     New password (min 8 characters)
                   </label>
                   <input
+                    id="new-pass"
                     type="password"
                     required
                     minLength={8}
@@ -582,29 +716,26 @@ export function AuthLandingScreen() {
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="At least 8 characters"
-                    className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/70 px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
+                    className="field"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                  <label className="label-ink" htmlFor="new-pass-2">
                     Confirm password
                   </label>
                   <input
+                    id="new-pass-2"
                     type="password"
                     required
                     minLength={8}
                     autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Repeat your new password"
-                    className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/70 px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
+                    placeholder="Repeat it"
+                    className="field"
                   />
                 </div>
-                <button
-                  type="submit"
-                  disabled={busy || !resetTarget}
-                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition disabled:opacity-50"
-                >
+                <button type="submit" disabled={busy || !resetTarget} className="btn-ink w-full">
                   {busy ? 'Saving…' : 'Save password & sign in'}
                   <ArrowRight className="w-4 h-4" />
                 </button>
@@ -612,32 +743,33 @@ export function AuthLandingScreen() {
             ) : mode === 'signin' ? (
               <form onSubmit={handleSignIn} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-                    Email or Username
+                  <label className="label-ink" htmlFor="signin-id">
+                    Email or @username
                   </label>
                   <input
+                    id="signin-id"
                     type="text"
                     required
                     autoComplete="username"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="you@example.com or @username"
-                    className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/70 px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
+                    placeholder="you@example.com"
+                    className="field"
                   />
                 </div>
-
                 <div>
-                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                  <label className="label-ink" htmlFor="signin-pass">
                     Password
                   </label>
                   <input
+                    id="signin-pass"
                     type="password"
                     required
                     autoComplete="current-password"
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/70 px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
+                    className="field"
                   />
                 </div>
 
@@ -648,19 +780,16 @@ export function AuthLandingScreen() {
                       setMode('forgot');
                       setErrorMsg(null);
                       setResetEmail(identifier.includes('@') ? identifier.trim() : '');
+                      setCodeEmail(identifier.includes('@') ? identifier.trim() : '');
                     }}
-                    className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                    className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
                   >
                     Forgot password?
                   </button>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition disabled:opacity-50"
-                >
-                  {busy ? 'Signing in…' : 'Sign In'}
+                <button type="submit" disabled={busy} className="btn-ink w-full">
+                  {busy ? 'Signing in…' : 'Sign in'}
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
@@ -668,55 +797,62 @@ export function AuthLandingScreen() {
               <form onSubmit={handleSignUp} className="space-y-3.5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-                      Full Name
+                    <label className="label-ink" htmlFor="signup-name">
+                      Full name
                     </label>
                     <input
+                      id="signup-name"
                       type="text"
                       required
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder="e.g. Samuel T."
-                      className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/70 px-3 py-2 text-sm focus:outline-none focus:border-emerald-600"
+                      className="field"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">
+                    <label className="label-ink" htmlFor="signup-user">
                       Username
                     </label>
                     <input
+                      id="signup-user"
                       type="text"
                       required
                       value={username}
                       onChange={(e) =>
                         setUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase())
                       }
-                      placeholder="e.g. sam_reads"
-                      className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/70 px-3 py-2 text-sm font-mono focus:outline-none focus:border-emerald-600"
+                      placeholder="sam_reads"
+                      className="field font-mono"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-                    Email
+                  <label className="label-ink" htmlFor="signup-email">
+                    Email — your account anchor
                   </label>
                   <input
+                    id="signup-email"
                     type="email"
                     required
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/70 px-3 py-2 text-sm focus:outline-none focus:border-emerald-600"
+                    className="field"
                   />
+                  <p className="mt-1 text-[10px] text-zinc-500 leading-snug">
+                    Needed for password resets and account recovery. Never shown publicly.
+                  </p>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">
+                  <label className="label-ink" htmlFor="signup-pass">
                     Password (min 8 characters)
                   </label>
                   <input
+                    id="signup-pass"
                     type="password"
                     required
                     minLength={8}
@@ -724,49 +860,49 @@ export function AuthLandingScreen() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="At least 8 characters"
-                    className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/70 px-3 py-2 text-sm focus:outline-none focus:border-emerald-600"
+                    className="field"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">
-                      Daily Goal Type
+                    <label className="label-ink" htmlFor="signup-goal">
+                      Goal type
                     </label>
                     <select
+                      id="signup-goal"
                       value={goalType}
                       onChange={(e) => {
                         const gt = e.target.value as ReadingGoalType;
                         setGoalType(gt);
                         setGoalTarget(gt === 'books_year' ? 24 : gt === 'pages_day' ? 20 : 30);
                       }}
-                      className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/70 px-3 py-2 text-xs"
+                      className="field !py-2 text-xs"
                     >
-                      <option value="minutes_day">Minutes / Day</option>
-                      <option value="pages_day">Pages / Day</option>
-                      <option value="books_year">Books / Year</option>
+                      <option value="minutes_day">Minutes / day</option>
+                      <option value="pages_day">Pages / day</option>
+                      <option value="books_year">Books / year</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">
+                    <label className="label-ink" htmlFor="signup-target">
                       Target
                     </label>
                     <input
+                      id="signup-target"
                       type="number"
                       min={1}
                       max={1000}
                       value={goalTarget}
                       onChange={(e) => setGoalTarget(Number(e.target.value) || 20)}
-                      className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/70 px-3 py-2 text-sm font-mono"
+                      className="field font-mono"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
-                    Favorite Genres
-                  </label>
-                  <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                  <span className="label-ink">Favourite genres</span>
+                  <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
                     {BOOK_GENRES.slice(0, 8).map((g) => {
                       const active = selectedGenres.includes(g);
                       return (
@@ -787,23 +923,24 @@ export function AuthLandingScreen() {
                   </div>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition disabled:opacity-50"
-                >
-                  {busy ? 'Creating Account…' : 'Create Account & Start'}
+                <button type="submit" disabled={busy} className="btn-ink w-full">
+                  {busy ? 'Creating your desk…' : 'Create account'}
                   <ArrowRight className="w-4 h-4" />
                 </button>
+
+                <p className="text-[10px] text-zinc-500 text-center leading-snug">
+                  You will get a one-time recovery code — save it. It resets your password even
+                  without email.
+                </p>
               </form>
             )}
           </div>
-        </div>
+        </section>
       </main>
 
       <footer className="w-full max-w-6xl mx-auto px-5 py-4 text-[11px] text-zinc-400 flex flex-wrap items-center justify-between gap-2">
-        <span>Booklit · Verified Reading Platform</span>
-        <span>Account required for challenges & live rooms</span>
+        <span>Booklit · a desk for honest readers</span>
+        <span className="hand text-sm">read slowly, prove it daily</span>
       </footer>
     </div>
   );

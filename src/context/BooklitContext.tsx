@@ -42,6 +42,7 @@ import {
 } from '@/lib/db/dexie';
 import { estimateUserGenreSpeed } from '@/lib/domain/speedModel';
 import { findCurableStrikeSession, scoreReadingSession } from '@/lib/domain/verificationEngine';
+import { haptic } from '@/lib/haptics';
 import {
   applyThemePreference,
   readStoredTheme,
@@ -63,6 +64,12 @@ export type ActiveNavView =
   | 'settings';
 
 export type InteractionProfile = 'desktop' | 'pwa';
+
+export interface BooklitToast {
+  id: string;
+  message: string;
+  tone?: 'success' | 'error' | 'info';
+}
 
 interface CompleteSessionPayload {
   draft: SessionDraft;
@@ -101,6 +108,15 @@ interface BooklitContextValue {
   setActiveView: (v: ActiveNavView) => void;
   interactionProfile: InteractionProfile;
   isStandalonePwa: boolean;
+  /** True inside the Electron desktop shell or the Android/iOS app. */
+  isNativeShell: boolean;
+  /** Non-blocking feedback shown above the tab bar. */
+  toasts: BooklitToast[];
+  /** A freshly minted recovery code waiting to be acknowledged (shown once). */
+  recoveryCodeNotice: { code: string; username: string } | null;
+  dismissRecoveryCodeNotice: () => void;
+  notify: (message: string, tone?: BooklitToast['tone']) => void;
+  dismissToast: (id: string) => void;
   globalSearchQuery: string;
   setGlobalSearchQuery: (q: string) => void;
   searchInputRef: React.RefObject<HTMLInputElement | null>;
@@ -136,11 +152,19 @@ interface BooklitContextValue {
     goalType: ReadingGoalType;
     goalTarget: number;
     preferredGenres: BookGenre[];
-  }) => Promise<{ ok: boolean; error?: string }>;
+  }) => Promise<{ ok: boolean; error?: string; recoveryCode?: string }>;
   signInAccount: (params: {
     identifier: string;
     password: string;
+  }) => Promise<{ ok: boolean; error?: string; code?: string; recoveryCode?: string }>;
+  /** Reset with a saved recovery code (works without any email provider). */
+  recoverWithCode: (params: {
+    email: string;
+    code: string;
+    password: string;
   }) => Promise<{ ok: boolean; error?: string; code?: string }>;
+  /** Mint a fresh recovery code for the signed-in reader. */
+  createRecoveryCode: () => Promise<{ ok: boolean; code?: string; error?: string }>;
   signOutAccount: () => Promise<void>;
   /** Ask the server to email a one-time password-reset link. */
   requestPasswordReset: (email: string) => Promise<{
@@ -274,6 +298,46 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
   const [isOnline, setIsOnline] = useState(true);
   const [isCoarseOrMobile, setIsCoarseOrMobile] = useState(false);
   const [isStandalonePwa, setIsStandalonePwa] = useState(false);
+  const [isNativeShell, setIsNativeShell] = useState(false);
+
+  const [toasts, setToasts] = useState<BooklitToast[]>([]);
+  const [recoveryCodeNotice, setRecoveryCodeNotice] = useState<{
+    code: string;
+    username: string;
+  } | null>(null);
+
+  const dismissRecoveryCodeNotice = useCallback(() => setRecoveryCodeNotice(null), []);
+  const toastTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  const dismissToast = useCallback((id: string) => {
+    const timer = toastTimers.current.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      toastTimers.current.delete(id);
+    }
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const notify = useCallback(
+    (message: string, tone: BooklitToast['tone'] = 'info') => {
+      const id = `toast_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
+      const timer = setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+        toastTimers.current.delete(id);
+      }, tone === 'error' ? 6000 : 3200);
+      toastTimers.current.set(id, timer);
+    },
+    []
+  );
+
+  useEffect(() => {
+    const timers = toastTimers.current;
+    return () => {
+      timers.forEach((timer) => clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
 
   const [challenges, setChallenges] = useState<ReadingChallenge[]>([]);
   const [duels, setDuels] = useState<ReadingDuel[]>([]);
@@ -340,11 +404,16 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
 
       const coarseMq = window.matchMedia('(pointer: coarse)');
       const standaloneMq = window.matchMedia('(display-mode: standalone)');
+      // The Android and Windows apps are native screens, not web views, so the
+      // only "looks like an app" case in a browser is an installed PWA.
+      const native = false;
+      setIsNativeShell(native);
+
       const updateEnv = () => {
         const standalone =
           standaloneMq.matches ||
           Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone) ||
-          window.location.search.includes('pwa=1');
+          native;
         setIsStandalonePwa(standalone);
         setIsCoarseOrMobile(standalone || coarseMq.matches || window.innerWidth < 768);
       };
@@ -630,7 +699,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
       goalType: ReadingGoalType;
       goalTarget: number;
       preferredGenres: BookGenre[];
-    }): Promise<{ ok: boolean; error?: string }> => {
+    }): Promise<{ ok: boolean; error?: string; recoveryCode?: string }> => {
       try {
         const tz =
           typeof Intl !== 'undefined'
@@ -648,7 +717,10 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         window.localStorage.setItem('booklit_last_auth_uid', data.user.id);
         setActiveUserId(data.user.id);
         setActiveView('dashboard');
-        return { ok: true };
+        if (data.recoveryCode) {
+          setRecoveryCodeNotice({ code: data.recoveryCode, username: data.user.username });
+        }
+        return { ok: true, recoveryCode: data.recoveryCode };
       } catch {
         return { ok: false, error: 'Network error while creating account.' };
       }
@@ -660,7 +732,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
     async (params: {
       identifier: string;
       password: string;
-    }): Promise<{ ok: boolean; error?: string; code?: string }> => {
+    }): Promise<{ ok: boolean; error?: string; code?: string; recoveryCode?: string }> => {
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
@@ -680,7 +752,10 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         window.localStorage.setItem('booklit_last_auth_uid', data.user.id);
         setActiveUserId(data.user.id);
         setActiveView('dashboard');
-        return { ok: true };
+        if (data.recoveryCode) {
+          setRecoveryCodeNotice({ code: data.recoveryCode, username: data.user.username });
+        }
+        return { ok: true, recoveryCode: data.recoveryCode };
       } catch {
         return { ok: false, error: 'Network error while signing in.' };
       }
@@ -785,6 +860,57 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
     },
     []
   );
+
+  const recoverWithCode = useCallback(
+    async (params: { email: string; code: string; password: string }): Promise<{
+      ok: boolean;
+      error?: string;
+      code?: string;
+    }> => {
+      try {
+        const res = await fetch('/api/auth/password/recover-code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(params),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return { ok: false, error: data.error || 'Could not recover this account.', code: data.code };
+        }
+
+        await hydrateUserSnapshotIntoDexie(data.user, data.snapshot);
+        window.localStorage.setItem('booklit_last_auth_uid', data.user.id);
+        setActiveUserId(data.user.id);
+        setActiveView('dashboard');
+        notify('Password reset — you are signed back in.', 'success');
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error while recovering the account.' };
+      }
+    },
+    [notify]
+  );
+
+  const createRecoveryCode = useCallback(async (): Promise<{
+    ok: boolean;
+    code?: string;
+    error?: string;
+  }> => {
+    try {
+      const res = await fetch('/api/auth/recovery-code', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) return { ok: false, error: data.error || 'Could not create a recovery code.' };
+      if (data.recoveryCode) {
+        setRecoveryCodeNotice({
+          code: data.recoveryCode,
+          username: user?.username ?? '',
+        });
+      }
+      return { ok: true, code: data.recoveryCode };
+    } catch {
+      return { ok: false, error: 'Network error while creating a recovery code.' };
+    }
+  }, [user?.username]);
 
   const signOutAccount = useCallback(async () => {
     await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
@@ -895,9 +1021,11 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
       await db.books.put(newBook);
       await enqueueSyncItem(activeUserId, 'book', 'upsert', newBook);
       if (isOnline) await flushSyncQueue(activeUserId);
+      notify(`“${newBook.title}” added to your library`, 'success');
+      haptic('success');
       return newBook;
     },
-    [activeUserId, isOnline]
+    [activeUserId, isOnline, notify]
   );
 
   const updateBook = useCallback(
@@ -1448,15 +1576,24 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
   const toggleFollowReader = useCallback(
     async (targetUserId: string): Promise<void> => {
       try {
-        await fetch('/api/social', {
+        const res = await fetch('/api/social', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'toggle_follow', targetUserId }),
         });
+        if (!res.ok) {
+          notify(
+            res.status === 401 ? 'Sign in again to change tethers.' : 'Could not update that tether.',
+            'error'
+          );
+          return;
+        }
         await refreshSocialAndDuels();
-      } catch {}
+      } catch {
+        notify('You look offline — that tether change will retry.', 'error');
+      }
     },
-    [refreshSocialAndDuels]
+    [refreshSocialAndDuels, notify]
   );
 
   const toggleSparkEvent = useCallback(
@@ -1480,6 +1617,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({ action: 'toggle_spark', eventId }),
         });
         if (!res.ok) {
+          notify('That spark was not saved. Check your connection.', 'error');
           await refreshSocialAndDuels();
           return;
         }
@@ -1495,7 +1633,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         // Offline: the optimistic state stays until the next refresh.
       }
     },
-    [refreshSocialAndDuels]
+    [refreshSocialAndDuels, notify]
   );
 
   const addTbrItem = useCallback(
@@ -1689,6 +1827,12 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
     setActiveView,
     interactionProfile,
     isStandalonePwa,
+    isNativeShell,
+    toasts,
+    notify,
+    dismissToast,
+    recoveryCodeNotice,
+    dismissRecoveryCodeNotice,
     globalSearchQuery,
     setGlobalSearchQuery,
     searchInputRef,
@@ -1712,6 +1856,8 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
 
     registerAccount,
     signInAccount,
+    recoverWithCode,
+    createRecoveryCode,
     signOutAccount,
     requestPasswordReset,
     resetPassword,

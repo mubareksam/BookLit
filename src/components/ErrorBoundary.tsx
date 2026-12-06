@@ -33,7 +33,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
     return (
       <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-[#090B0E] text-zinc-900 dark:text-zinc-100 p-6">
-        <div className="w-full max-w-sm rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-4 text-center">
+        <div className="w-full max-w-sm rounded-3xl card-paper p-6 space-y-4 text-center">
           <div className="mx-auto w-10 h-10 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
             <AlertTriangle className="w-5 h-5" />
           </div>
@@ -49,7 +49,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
               this.setState({ error: null });
               window.location.reload();
             }}
-            className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-2"
+            className="btn-ink w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold inline-flex items-center justify-center gap-2"
           >
             <RotateCcw className="w-3.5 h-3.5" /> Reload Booklit
           </button>

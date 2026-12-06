@@ -5,9 +5,11 @@
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait-primary",
-  "background_color": "#090A0D",
-  "theme_color": "#0F766E",
+  "lang": "en",
+  "dir": "ltr",
+  "orientation": "any",
+  "background_color": "#FBF7EF",
+  "theme_color": "#2F6B57",
   "categories": [
     "books",
     "education",
@@ -28,7 +30,7 @@
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512.png",
+      "src": "/icons/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

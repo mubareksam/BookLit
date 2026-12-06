@@ -264,7 +264,7 @@ export function AddBookModal() {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl card-paper shadow-2xl max-h-[88vh] flex flex-col overflow-hidden">
         <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <BookPlus className="w-4 h-4 text-emerald-600" />
@@ -413,7 +413,7 @@ export function AddBookModal() {
                             type="button"
                             disabled={saving}
                             onClick={() => handleAddSeed(item, 'reading')}
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold disabled:opacity-50"
+                            className="btn-ink px-2.5 py-1.5 rounded-lg bg-emerald-600 text-[11px] font-semibold disabled:opacity-50"
                           >
                             Read
                           </button>
@@ -440,7 +440,7 @@ export function AddBookModal() {
                         type="button"
                         disabled={saving}
                         onClick={() => handleAddSeed(item, 'reading')}
-                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold shrink-0 disabled:opacity-50"
+                        className="btn-ink px-2.5 py-1.5 rounded-lg bg-emerald-600 text-[11px] font-semibold shrink-0 disabled:opacity-50"
                       >
                         Add
                       </button>
@@ -498,7 +498,7 @@ export function AddBookModal() {
                 <button
                   type="button"
                   onClick={() => lookupIsbn(isbnInput)}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold shrink-0"
+                  className="btn-ink px-4 py-2 rounded-xl bg-emerald-600 text-xs font-semibold shrink-0"
                 >
                   Lookup
                 </button>
@@ -590,7 +590,7 @@ export function AddBookModal() {
 
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                className="btn-ink w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold flex items-center justify-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
                 Save Book

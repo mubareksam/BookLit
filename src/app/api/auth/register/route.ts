@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { attachSessionCookie } from '@/lib/server/auth';
-import { createAccount, resolveAccountIdByEmail } from '@/lib/server/accounts';
+import { createAccount, issueRecoveryCode, resolveAccountIdByEmail } from '@/lib/server/accounts';
 import {
   clearAuthAttemptLimit,
   ensureStoreHydrated,
@@ -69,6 +69,9 @@ export async function POST(req: NextRequest) {
       preferredGenres,
     });
 
+    // A saved recovery code is the one reset path that needs no email provider.
+    const recoveryCode = issueRecoveryCode(store, userId);
+
     // Persist immediately (local disk + remote database when configured) so the
     // account definitely exists before the reader is signed in.
     const persisted = await persistStoreNow(store);
@@ -91,6 +94,7 @@ export async function POST(req: NextRequest) {
       user,
       snapshot: store.usersData[userId],
       storage: getStoreDiagnostics(),
+      recoveryCode,
     });
     attachSessionCookie(res, userId);
     return res;

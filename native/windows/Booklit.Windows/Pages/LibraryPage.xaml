@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Booklit.Windows.LibraryPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer Background="{StaticResource PaperBrush}">
+        <StackPanel Padding="32,26,32,36" Spacing="14" MaxWidth="880" HorizontalAlignment="Left">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Library" Style="{StaticResource DisplayText}" />
+                <Button Grid.Column="1" Content="Add a book" Style="{StaticResource GhostButton}" Width="130"
+                        VerticalAlignment="Bottom" Click="AddBook_Click" />
+            </Grid>
+
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Content="Reading" Style="{StaticResource GhostButton}" Width="100" Click="Reading_Click" />
+                <Button Content="Finished" Style="{StaticResource GhostButton}" Width="100" Click="Finished_Click" />
+                <Button Content="All" Style="{StaticResource GhostButton}" Width="80" Click="All_Click" />
+            </StackPanel>
+
+            <StackPanel x:Name="ShelfPanel" Spacing="10" />
+            <TextBlock x:Name="EmptyLabel" Style="{StaticResource BodyText}" Visibility="Collapsed"
+                       Text="Your shelf is empty. Search the catalog — fuzzy search finds a book from half its title." />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

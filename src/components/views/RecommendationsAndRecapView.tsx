@@ -54,7 +54,7 @@ export function RecommendationsAndRecapView() {
           return (
             <div
               key={rc.id}
-              className="rounded-2xl bg-gradient-to-br from-zinc-900 via-emerald-950 to-zinc-900 text-white p-5 space-y-3 border border-emerald-500/20"
+              className="rounded-2xl bg-[color:var(--accent-deep)] text-[color:var(--paper)] p-5 space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">
@@ -104,7 +104,7 @@ export function RecommendationsAndRecapView() {
           {recs.slice(0, 6).map((rec) => (
             <div
               key={rec.seed.catalogId}
-              className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 flex flex-col justify-between gap-3 min-w-0"
+              className="rounded-2xl card-paper p-4 flex flex-col justify-between gap-3 min-w-0"
             >
               <div className="flex gap-3 min-w-0">
                 <div

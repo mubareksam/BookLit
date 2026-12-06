@@ -83,8 +83,21 @@ export function clearSessionCookie(res: NextResponse): void {
   });
 }
 
+/**
+ * Reads the session from either the web cookie or an `Authorization: Bearer`
+ * header. Native clients (Android/Windows) keep the token in the OS keystore and
+ * send it as a bearer; browsers keep using the httpOnly cookie. Same token, same
+ * signing key, same expiry — one session model.
+ */
+export function extractSessionToken(req: NextRequest): string | null {
+  const header = req.headers.get('authorization') ?? '';
+  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
+  if (match?.[1]) return match[1].trim();
+  return req.cookies.get(SESSION_COOKIE_NAME)?.value ?? null;
+}
+
 export function getAuthenticatedUser(req: NextRequest): UserProfile | null {
-  const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const token = extractSessionToken(req);
   const userId = verifySessionToken(token);
   if (!userId) return null;
 

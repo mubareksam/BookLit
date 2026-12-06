@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useBooklit } from '@/context/BooklitContext';
+import { haptic } from '@/lib/haptics';
 
 type SocialTab = 'feed' | 'readers';
 
@@ -35,6 +36,7 @@ export function SocialView() {
     setSelectedReaderUsername,
     openSessionFlow,
     setActiveView,
+    notify,
   } = useBooklit();
 
   const [tab, setTab] = useState<SocialTab>('feed');
@@ -57,6 +59,24 @@ export function SocialView() {
   };
 
   const openReader = (username: string) => setSelectedReaderUsername(username);
+
+  const tether = async (reader: { userId: string; username: string; isFollowing: boolean; isTethered?: boolean }) => {
+    haptic('light');
+    notify(
+      reader.isFollowing
+        ? `Tether with @${reader.username} removed`
+        : reader.isTethered
+        ? `Tethered with @${reader.username}`
+        : `Tether request sent to @${reader.username}`,
+      'success'
+    );
+    await toggleFollowReader(reader.userId);
+  };
+
+  const spark = (eventId: string, sparked: boolean) => {
+    haptic(sparked ? 'light' : 'success');
+    toggleSparkEvent(eventId);
+  };
 
   const timeAgo = (iso: string) => {
     try {
@@ -178,7 +198,7 @@ export function SocialView() {
               <button
                 type="button"
                 onClick={() => openSessionFlow()}
-                className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+                className="btn-ink px-3.5 py-2 rounded-xl bg-emerald-600 text-xs font-semibold"
               >
                 Start a verified session
               </button>
@@ -190,7 +210,7 @@ export function SocialView() {
                 return (
                   <article
                     key={ev.id}
-                    className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5 min-w-0"
+                    className="rounded-2xl card-paper p-3.5 min-w-0"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <button
@@ -220,7 +240,7 @@ export function SocialView() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => toggleSparkEvent(ev.id)}
+                        onClick={() => spark(ev.id, Boolean(ev.sparkedByMe))}
                         aria-pressed={Boolean(ev.sparkedByMe)}
                         aria-label={ev.sparkedByMe ? 'Remove spark' : 'Spark this activity'}
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-semibold shrink-0 transition ${
@@ -250,7 +270,7 @@ export function SocialView() {
               e.preventDefault();
               refreshSocialAndDuels(readerSearch);
             }}
-            className="rounded-full border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-2.5 flex items-center gap-2"
+            className="rounded-full card-paper px-4 py-2.5 flex items-center gap-2"
           >
             <Search className="w-4 h-4 text-zinc-400 shrink-0" />
             <input
@@ -272,7 +292,7 @@ export function SocialView() {
           </div>
 
           {suggested.length > 0 && !readerSearch.trim() && (
-            <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3 space-y-2">
+            <div className="rounded-2xl card-paper p-3 space-y-2">
               <p className="text-[11px] font-semibold text-zinc-500">Suggested to tether</p>
               <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
                 {suggested.map((r) => (
@@ -291,7 +311,7 @@ export function SocialView() {
                     <div className="text-[10px] text-zinc-500 truncate">{r.rankTitle}</div>
                     <button
                       type="button"
-                      onClick={() => toggleFollowReader(r.userId)}
+                      onClick={() => tether(r)}
                       className="w-full py-1 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[10px] font-semibold inline-flex items-center justify-center gap-1"
                     >
                       <UserPlus className="w-3 h-3" /> Tether
@@ -313,7 +333,7 @@ export function SocialView() {
               {readers.map((r) => (
                 <div
                   key={r.userId}
-                  className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3 flex items-center gap-2.5 min-w-0"
+                  className="rounded-2xl card-paper p-3 flex items-center gap-2.5 min-w-0"
                 >
                   <button
                     type="button"
@@ -341,7 +361,7 @@ export function SocialView() {
 
                   <button
                     type="button"
-                    onClick={() => toggleFollowReader(r.userId)}
+                    onClick={() => tether(r)}
                     className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 ${
                       r.isFollowing
                         ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
@@ -368,7 +388,7 @@ export function SocialView() {
           <button
             type="button"
             onClick={() => setActiveView('live_watch')}
-            className="w-full text-left rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 flex items-center gap-3"
+            className="w-full text-left rounded-2xl card-paper p-4 flex items-center gap-3"
           >
             <div className="w-9 h-9 rounded-full bg-emerald-600/10 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
               <Radio className="w-4 h-4" />

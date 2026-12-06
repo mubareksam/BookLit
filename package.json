@@ -7,13 +7,16 @@
     "build": "next build",
     "start": "next start --hostname 0.0.0.0",
     "lint": "next lint",
-    "test": "npx tsx scripts/verify-domain.ts && npx tsx scripts/verify-storage.ts && npx tsx scripts/verify-auth.ts",
+    "test": "npx tsx scripts/verify-domain.ts && npx tsx scripts/verify-storage.ts && npx tsx scripts/verify-auth.ts && npx tsx scripts/verify-native-apps.ts",
     "test:ui": "tsx --tsconfig tsconfig.scripts.json scripts/verify-ui.tsx"
   },
   "engines": {
     "node": ">=20.0.0"
   },
   "dependencies": {
+    "@fontsource-variable/caveat": "^5.3.0",
+    "@fontsource-variable/fraunces": "^5.3.0",
+    "@fontsource-variable/instrument-sans": "^5.3.0",
     "@supabase/supabase-js": "^2.49.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",

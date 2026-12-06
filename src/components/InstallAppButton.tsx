@@ -117,7 +117,7 @@ export function InstallAppButton({
           aria-modal="true"
           aria-label="Install Booklit"
         >
-          <div className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto">
+          <div className="w-full max-w-md rounded-t-3xl sm:rounded-3xl card-paper shadow-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
@@ -147,7 +147,7 @@ export function InstallAppButton({
                   const outcome = await promptPwaInstall();
                   if (outcome === 'accepted' || outcome === 'installed') setSheetOpen(false);
                 }}
-                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-2"
+                className="btn-ink w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold inline-flex items-center justify-center gap-2"
               >
                 <Download className="w-4 h-4" />
                 Install now

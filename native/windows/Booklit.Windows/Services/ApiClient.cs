@@ -1,0 +1,365 @@
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Booklit.Windows;
+
+/// <summary>Where the session lives: DPAPI, per user, never a plain file.</summary>
+public sealed class SessionStore
+{
+    private readonly string _path;
+
+    public SessionStore()
+    {
+        var folder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Booklit");
+        Directory.CreateDirectory(folder);
+        _path = Path.Combine(folder, "session.bin");
+    }
+
+    public string DefaultBaseUrl =>
+        Environment.GetEnvironmentVariable("BOOKLIT_APP_URL")?.TrimEnd('/') is { Length: > 0 } url
+            ? url
+            : "https://booklit.app";
+
+    public (string? Token, string? UserId, string BaseUrl) Load()
+    {
+        if (!File.Exists(_path)) return (null, null, DefaultBaseUrl);
+        try
+        {
+            var protectedBytes = File.ReadAllBytes(_path);
+            var raw = ProtectedData.Unprotect(protectedBytes, null, DataProtectionScope.CurrentUser);
+            var json = JsonNode.Parse(Encoding.UTF8.GetString(raw))!.AsObject();
+            return (
+                json["token"]?.GetValue<string>(),
+                json["userId"]?.GetValue<string>(),
+                json["baseUrl"]?.GetValue<string>() ?? DefaultBaseUrl);
+        }
+        catch
+        {
+            // Corrupt or from another Windows account: treat as signed out.
+            return (null, null, DefaultBaseUrl);
+        }
+    }
+
+    public void Save(string? token, string? userId, string baseUrl)
+    {
+        var payload = new JsonObject
+        {
+            ["token"] = token,
+            ["userId"] = userId,
+            ["baseUrl"] = baseUrl,
+        };
+        var bytes = Encoding.UTF8.GetBytes(payload.ToJsonString());
+        var protectedBytes = ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser);
+        File.WriteAllBytes(_path, protectedBytes);
+    }
+
+    public void Clear()
+    {
+        if (File.Exists(_path)) File.Delete(_path);
+    }
+}
+
+public sealed class ApiClient
+{
+    private static readonly HttpClient Http = new()
+    {
+        Timeout = TimeSpan.FromSeconds(25),
+    };
+
+    public string BaseUrl { get; set; } = "https://booklit.app";
+    public string? Token { get; private set; }
+    public string? UserId { get; private set; }
+
+    public void UseSession(string? token, string? userId)
+    {
+        Token = token;
+        UserId = userId;
+    }
+
+    public bool IsSignedIn => !string.IsNullOrWhiteSpace(Token);
+
+    public async Task<AuthResult> SignInAsync(string identifier, string password)
+    {
+        var json = await PostAsync("/api/auth/token", new JsonObject
+        {
+            ["identifier"] = identifier,
+            ["password"] = password,
+        });
+        return ParseAuth(json);
+    }
+
+    public async Task<AuthResult> RecoverAsync(string email, string code, string newPassword)
+    {
+        var json = await PostAsync("/api/auth/token/recover", new JsonObject
+        {
+            ["email"] = email,
+            ["code"] = code,
+            ["password"] = newPassword,
+        });
+        return ParseAuth(json);
+    }
+
+    public async Task<AuthResult> RegisterAsync(string email, string username, string displayName, string password)
+    {
+        await PostAsync("/api/auth/register", new JsonObject
+        {
+            ["email"] = email,
+            ["username"] = username,
+            ["displayName"] = displayName,
+            ["password"] = password,
+            ["goalType"] = "minutes_day",
+            ["goalTarget"] = 30,
+            ["preferredGenres"] = new JsonArray("general_nonfiction", "literary_fiction"),
+        });
+        // Registration answers with a cookie the desktop app never uses; exchange
+        // the same credentials for a bearer token instead.
+        return await SignInAsync(email, password);
+    }
+
+    public async Task<Snapshot> GetSnapshotAsync()
+    {
+        var json = await GetAsync("/api/sync");
+        return Snapshot.From(JsonNodeToElement(json["syncedSnapshot"]));
+    }
+
+    public async Task<IReadOnlyList<FeedEntry>> GetFeedAsync()
+    {
+        try
+        {
+            var json = await GetAsync("/api/social");
+            var items = json["activityFeed"] as JsonArray ?? new JsonArray();
+            return items
+                .Select(item => new FeedEntry(
+                    item?["actorUsername"]?.GetValue<string>() ?? "reader",
+                    item?["summary"]?.GetValue<string>() ?? "",
+                    item?["createdAt"]?.GetValue<string>()?.Split('T').FirstOrDefault() ?? ""))
+                .ToList();
+        }
+        catch
+        {
+            return Array.Empty<FeedEntry>();
+        }
+    }
+
+    public async Task<IReadOnlyList<SearchHit>> SearchAsync(string query)
+    {
+        var json = await GetAsync($"/api/books/search?q={Uri.EscapeDataString(query)}");
+        var results = json["results"] as JsonArray ?? new JsonArray();
+        return results
+            .Where(r => r is not null)
+            .Select(r =>
+            {
+                var element = JsonNodeToElement(r)!.Value;
+                var genres = element.TryGetProperty("genre", out var g) && g.ValueKind == JsonValueKind.Array
+                    ? g.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToArray()
+                    : new[] { "general_nonfiction" };
+                return new SearchHit(
+                    Reader.Text(element, "title", "Untitled"),
+                    Reader.Text(element, "author", "Unknown"),
+                    Reader.Text(element, "isbn"),
+                    Reader.Int(element, "page_count", 300),
+                    genres,
+                    Math.Clamp(Reader.Int(element, "difficulty_band", 3), 1, 5),
+                    Reader.Text(element, "description"));
+            })
+            .ToList();
+    }
+
+    public async Task<string?> MintRecoveryCodeAsync()
+    {
+        var json = await PostAsync("/api/auth/recovery-code", new JsonObject());
+        return json["recoveryCode"]?.GetValue<string>();
+    }
+
+    public async Task<Snapshot> AddBookAsync(SearchHit hit)
+    {
+        var now = DateTime.UtcNow.ToString("o");
+        var bookId = $"book-{Guid.NewGuid()}";
+        var book = new JsonObject
+        {
+            ["id"] = bookId,
+            ["user_id"] = UserId,
+            ["title"] = hit.Title,
+            ["author"] = hit.Author,
+            ["isbn"] = string.IsNullOrWhiteSpace(hit.Isbn) ? null : hit.Isbn,
+            ["genre"] = new JsonArray(hit.Genre.Select(g => (JsonNode?)g).ToArray()),
+            ["subgenre"] = new JsonArray(),
+            ["page_count"] = hit.PageCount,
+            ["current_page"] = 0,
+            ["word_count_estimate"] = hit.PageCount * 280,
+            ["difficulty_band"] = hit.Difficulty,
+            ["cover_url"] = null,
+            ["description"] = hit.Description,
+            ["source"] = "manual",
+            ["status"] = "reading",
+            ["medium_default"] = "physical",
+            ["rating"] = null,
+            ["finished_at"] = null,
+            ["sample_passages"] = new JsonArray(),
+            ["created_at"] = now,
+            ["updated_at"] = now,
+        };
+
+        await PushAsync(new JsonArray(SyncItem(bookId, "book", book, now)));
+        return await GetSnapshotAsync();
+    }
+
+    public async Task<Snapshot> LogSessionAsync(Book book, int startPage, int endPage, double minutes)
+    {
+        var endedAt = DateTime.UtcNow;
+        var now = endedAt.ToString("o");
+        var sessionId = $"sess-{Guid.NewGuid()}";
+
+        var session = new JsonObject
+        {
+            ["id"] = sessionId,
+            ["user_id"] = UserId,
+            ["book_id"] = book.Id,
+            ["medium"] = "physical",
+            ["started_at"] = endedAt.AddMinutes(-minutes).ToString("o"),
+            ["ended_at"] = now,
+            ["start_page"] = startPage,
+            ["end_page"] = endPage,
+            // No live scan on the desktop client ⇒ never claim verification.
+            ["verified"] = false,
+            ["live_camera_verified"] = false,
+            ["challenge_eligible"] = false,
+            ["challenge_id"] = null,
+            ["verification_tier"] = "none",
+            ["trust_score"] = 740,
+            ["trust_scale"] = 1000,
+            ["predicted_minutes"] = minutes,
+            ["actual_minutes"] = minutes,
+            ["wpm_observed"] = 0,
+            ["wpm_expected_range_low"] = 0,
+            ["wpm_expected_range_high"] = 0,
+            ["flags_json"] = new JsonArray(),
+            ["strike_issued"] = false,
+            ["cure_session_id"] = null,
+            ["synced"] = true,
+            ["notes"] = "Logged in the Booklit Windows app (self-reported).",
+        };
+
+        var bookmark = new JsonObject
+        {
+            ["id"] = book.Id,
+            ["user_id"] = UserId,
+            ["title"] = book.Title,
+            ["author"] = book.Author,
+            ["page_count"] = book.PageCount,
+            ["current_page"] = endPage,
+            ["status"] = book.PageCount > 0 && endPage >= book.PageCount ? "finished" : book.Status,
+            ["difficulty_band"] = book.Difficulty,
+            ["medium_default"] = "physical",
+            ["updated_at"] = now,
+        };
+
+        await PushAsync(new JsonArray(
+            SyncItem(sessionId, "session", session, now),
+            SyncItem(book.Id, "book", bookmark, now)));
+        return await GetSnapshotAsync();
+    }
+
+    private JsonObject SyncItem(string id, string entity, JsonObject payload, string now) => new()
+    {
+        ["id"] = id,
+        ["user_id"] = UserId,
+        ["entity"] = entity,
+        ["operation"] = "upsert",
+        ["payload"] = payload,
+        ["created_at"] = now,
+        ["attempts"] = 0,
+    };
+
+    private async Task PushAsync(JsonArray items)
+    {
+        await PostAsync("/api/sync", new JsonObject { ["items"] = items });
+    }
+
+    private AuthResult ParseAuth(JsonNode json)
+    {
+        var token = json["token"]?.GetValue<string>()
+            ?? throw new ApiException(500, "No session token in the response.");
+        var reader = Reader.From(JsonNodeToElement(json["user"]))
+            ?? throw new ApiException(500, "The server did not return your account.");
+        var snapshot = Snapshot.From(JsonNodeToElement(json["snapshot"]));
+        var recoveryCode = json["recoveryCode"]?.GetValue<string>();
+
+        Token = token;
+        UserId = reader.Id;
+        return new AuthResult(token, reader, snapshot, recoveryCode);
+    }
+
+    private static JsonElement? JsonNodeToElement(JsonNode? node)
+    {
+        if (node is null) return null;
+        var document = JsonDocument.Parse(node.ToJsonString());
+        return document.RootElement.Clone();
+    }
+
+    private async Task<JsonNode> GetAsync(string path)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, BaseUrl + path);
+        Authenticate(request);
+        return await SendAsync(request);
+    }
+
+    private async Task<JsonNode> PostAsync(string path, JsonObject body)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, BaseUrl + path)
+        {
+            Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
+        };
+        Authenticate(request);
+        return await SendAsync(request);
+    }
+
+    private void Authenticate(HttpRequestMessage request)
+    {
+        if (!string.IsNullOrWhiteSpace(Token))
+        {
+            request.Headers.Authorization = new("Bearer", Token);
+        }
+        request.Headers.Add("X-Booklit-Client", "windows");
+    }
+
+    private static async Task<JsonNode> SendAsync(HttpRequestMessage request)
+    {
+        using var response = await Http.SendAsync(request);
+        var text = await response.Content.ReadAsStringAsync();
+
+        if (!response.IsSuccessStatusCode)
+        {
+            string message = $"The server answered {(int)response.StatusCode}.";
+            try
+            {
+                var error = JsonNode.Parse(text);
+                message = error?["error"]?.GetValue<string>() ?? message;
+            }
+            catch
+            {
+                // Non-JSON error page: keep the status message.
+            }
+            throw new ApiException((int)response.StatusCode, message);
+        }
+
+        return string.IsNullOrWhiteSpace(text) ? new JsonObject() : JsonNode.Parse(text)!;
+    }
+}
+
+public sealed class ApiException : Exception
+{
+    public ApiException(int status, string message) : base(message)
+    {
+        Status = status;
+    }
+
+    public int Status { get; }
+}

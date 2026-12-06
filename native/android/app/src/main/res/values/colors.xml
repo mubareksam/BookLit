@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Paper & Ink: three colours, no more. -->
+    <color name="paper">#FBF7EF</color>
+    <color name="surface">#FFFDF8</color>
+    <color name="ink">#1B1712</color>
+    <color name="spruce">#2F6B57</color>
+    <color name="ic_launcher_background">#FBF7EF</color>
+</resources>

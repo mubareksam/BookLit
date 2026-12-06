@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="paper">#12100C</color>
+    <color name="surface">#1A1611</color>
+    <color name="ink">#F3EDE3</color>
+    <color name="spruce">#6FB79C</color>
+    <color name="ic_launcher_background">#12100C</color>
+</resources>

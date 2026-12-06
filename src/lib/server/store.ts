@@ -24,6 +24,14 @@ export interface StoredAccountRecord {
   passwordHash: string;
   /** Google "sub" claim — stable per Google account, used to match sign-ins. */
   googleSubject?: string | null;
+  /**
+   * Offline recovery: a one-time code the reader saves. Email links need a mail
+   * provider; a recovery code always works, even on a server with no mail.
+   */
+  recoverySalt?: string | null;
+  recoveryHash?: string | null;
+  recoveryIssuedAt?: string | null;
+  emailVerifiedAt?: string | null;
 }
 
 export interface PasswordResetRecord {
@@ -65,7 +73,7 @@ export interface ServerDataShape {
   schemaVersion?: number;
 }
 
-export const STORE_SCHEMA_VERSION = 4;
+export const STORE_SCHEMA_VERSION = 5;
 
 function createEmptyStore(): ServerDataShape {
   return {

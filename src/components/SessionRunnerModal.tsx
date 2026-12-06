@@ -333,7 +333,7 @@ export function SessionRunnerModal() {
   if (!currentBook) {
     return (
       <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-        <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 text-center space-y-4 shadow-2xl">
+        <div className="w-full max-w-sm rounded-3xl card-paper p-6 text-center space-y-4 shadow-2xl">
           <div className="w-11 h-11 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
             <BookOpen className="w-5 h-5" />
           </div>
@@ -359,7 +359,7 @@ export function SessionRunnerModal() {
                 closeSessionFlow();
                 setAddBookModalOpen(true);
               }}
-              className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+              className="btn-ink flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
             >
               Add Book
             </button>
@@ -856,7 +856,7 @@ export function SessionRunnerModal() {
       <div
         className={`w-full ${
           isPwaProfile ? 'max-w-lg rounded-t-3xl sm:rounded-3xl' : 'max-w-xl rounded-2xl'
-        } bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl max-h-[92vh] flex flex-col overflow-hidden`}
+        } card-paper shadow-2xl max-h-[92vh] flex flex-col overflow-hidden`}
       >
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 min-w-0">
@@ -1078,7 +1078,7 @@ export function SessionRunnerModal() {
                         <button
                           type="button"
                           onClick={captureLiveWebcamFrame}
-                          className="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
+                          className="btn-ink px-3.5 py-1.5 rounded-lg bg-emerald-600 text-xs font-semibold"
                         >
                           Capture Live
                         </button>
@@ -1115,7 +1115,7 @@ export function SessionRunnerModal() {
               <button
                 type="button"
                 onClick={handleBeginReading}
-                className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center justify-center gap-2 transition"
+                className="btn-ink w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 font-semibold text-sm flex items-center justify-center gap-2 transition"
               >
                 <Clock className="w-4 h-4" />
                 Start Reading (p. {startPage})
@@ -1146,7 +1146,7 @@ export function SessionRunnerModal() {
                 <button
                   type="button"
                   onClick={() => openLiveWebcam()}
-                  className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+                  className="btn-ink px-5 py-2 rounded-xl bg-emerald-600 text-xs font-semibold"
                 >
                   Open Camera
                 </button>
@@ -1207,7 +1207,7 @@ export function SessionRunnerModal() {
                     setScanError(null);
                     setStep('end_boundary');
                   }}
-                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                  className="btn-ink px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
                 >
                   {isEreader ? 'Finish & Log End Position →' : 'Finish & Scan End Page →'}
                 </button>
@@ -1317,7 +1317,7 @@ export function SessionRunnerModal() {
                         <button
                           type="button"
                           onClick={captureLiveWebcamFrame}
-                          className="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
+                          className="btn-ink px-3.5 py-1.5 rounded-lg bg-emerald-600 text-xs font-semibold"
                         >
                           Capture Live
                         </button>
@@ -1360,7 +1360,7 @@ export function SessionRunnerModal() {
                 <button
                   type="button"
                   onClick={handleProceedAfterEndBoundary}
-                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                  className="btn-ink px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
                 >
                   Verify & Complete
                 </button>
@@ -1394,7 +1394,7 @@ export function SessionRunnerModal() {
                     await updateProfile({ settingsPatch: { micExplainerSeen: true } });
                     setStep('voice_check');
                   }}
-                  className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+                  className="btn-ink px-5 py-2 rounded-xl bg-emerald-600 text-xs font-semibold"
                 >
                   Continue
                 </button>
@@ -1441,7 +1441,7 @@ export function SessionRunnerModal() {
                     type="button"
                     disabled={voiceBusy}
                     onClick={startRealMicRecording}
-                    className="px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-2 shadow disabled:opacity-50"
+                    className="btn-ink px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold inline-flex items-center gap-2 shadow disabled:opacity-50"
                   >
                     <Mic className="w-4 h-4" />
                     {voiceBusy ? 'Verifying speech…' : 'Record Live Voice (6–10s)'}
@@ -1515,7 +1515,7 @@ export function SessionRunnerModal() {
                       await finalizeSessionNow();
                     }
                   }}
-                  className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold disabled:opacity-40"
+                  className="btn-ink px-5 py-2 rounded-xl bg-emerald-600 text-xs font-semibold disabled:opacity-40"
                 >
                   Continue →
                 </button>
@@ -1566,7 +1566,7 @@ export function SessionRunnerModal() {
                 type="button"
                 disabled={selectedAnswerIdx === null}
                 onClick={handleComprehensionSubmit}
-                className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold disabled:opacity-40"
+                className="btn-ink w-full py-2.5 rounded-xl bg-emerald-600 text-xs font-semibold disabled:opacity-40"
               >
                 Submit & Finish
               </button>

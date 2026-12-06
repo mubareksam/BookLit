@@ -37,7 +37,7 @@ export function SessionsAndVerificationView() {
         <button
           type="button"
           onClick={() => openSessionFlow()}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold shrink-0"
+          className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-xs font-semibold shrink-0"
         >
           <Play className="w-3.5 h-3.5 fill-current" />
           New Session
@@ -45,20 +45,20 @@ export function SessionsAndVerificationView() {
       </div>
 
       <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+        <div className="rounded-2xl card-paper p-4">
           <div className="text-[11px] text-zinc-500">Honest Rate</div>
           <div className="font-mono text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
             {avgTrust}
             <span className="text-[10px] font-normal text-zinc-400">/1000</span>
           </div>
         </div>
-        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+        <div className="rounded-2xl card-paper p-4">
           <div className="text-[11px] text-zinc-500">Verified</div>
           <div className="font-mono text-xl font-bold mt-0.5">
             {verifiedCount}/{sessions.length}
           </div>
         </div>
-        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+        <div className="rounded-2xl card-paper p-4">
           <div className="text-[11px] text-zinc-500">Open Strikes</div>
           <div className="font-mono text-xl font-bold mt-0.5">{activeStrikes.length}</div>
         </div>
@@ -110,7 +110,7 @@ export function SessionsAndVerificationView() {
             return (
               <div
                 key={s.id}
-                className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-2 min-w-0"
+                className="rounded-2xl card-paper p-4 space-y-2 min-w-0"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                   <div className="min-w-0">

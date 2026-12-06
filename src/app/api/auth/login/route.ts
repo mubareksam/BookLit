@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { attachSessionCookie, verifyPassword } from '@/lib/server/auth';
-import { normalizeIdentifier, resolveAccountId } from '@/lib/server/accounts';
+import {
+  issueRecoveryCode,
+  normalizeIdentifier,
+  passwordCandidates,
+  resolveAccountId,
+} from '@/lib/server/accounts';
 import {
   checkAuthAttemptLimit,
   clearAuthAttemptLimit,
@@ -15,10 +20,11 @@ export async function POST(req: NextRequest) {
 
     const body = (await req.json()) as { identifier?: string; password?: string };
     const identifier = normalizeIdentifier(body.identifier ?? '');
-    const password = (body.password ?? '').trim();
+    // Never trim a password: it is compared exactly as typed (Unicode NFC).
+    const password = body.password ?? '';
     const rawIdentifier = (body.identifier ?? '').trim();
 
-    if (!identifier || !password) {
+    if (!identifier || password.length === 0) {
       return NextResponse.json(
         { error: 'Enter your email or @username and your password.' },
         { status: 400 }
@@ -60,7 +66,10 @@ export async function POST(req: NextRequest) {
         { status: 409 }
       );
     }
-    if (!verifyPassword(password, account.passwordSalt, account.passwordHash)) {
+    const passwordMatches = passwordCandidates(password).some((candidate) =>
+      verifyPassword(candidate, account.passwordSalt, account.passwordHash)
+    );
+    if (!passwordMatches) {
       return NextResponse.json(
         {
           error: `Incorrect password for @${account.user.username}. Passwords are case-sensitive.`,
@@ -72,6 +81,10 @@ export async function POST(req: NextRequest) {
 
     clearAuthAttemptLimit(identifier);
 
+    // Every account should own an offline recovery code. Existing readers get
+    // one the first time they sign in after this update; it is shown once.
+    const recoveryCode = account.recoveryHash ? undefined : issueRecoveryCode(store, userId);
+
     // Persist the repaired lookup indexes so the next sign-in is instant.
     await persistStoreNow(store);
 
@@ -79,6 +92,7 @@ export async function POST(req: NextRequest) {
     const res = NextResponse.json({
       user: account.user,
       snapshot,
+      recoveryCode,
     });
     attachSessionCookie(res, userId);
     return res;

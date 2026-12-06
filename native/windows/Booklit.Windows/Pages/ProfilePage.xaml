@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Booklit.Windows.ProfilePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer Background="{StaticResource PaperBrush}">
+        <StackPanel Padding="32,26,32,36" Spacing="14" MaxWidth="760" HorizontalAlignment="Left">
+            <TextBlock Text="Profile &amp; recovery" Style="{StaticResource DisplayText}" />
+
+            <Border Style="{StaticResource PaperCard}">
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="NameLabel" Style="{StaticResource HeadingText}" />
+                    <TextBlock x:Name="HandleLabel" Style="{StaticResource BodyText}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                        <Border CornerRadius="6" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" Padding="8,3">
+                            <TextBlock x:Name="HonestyLabel" FontSize="9" FontWeight="Bold" CharacterSpacing="90"
+                                       Foreground="{StaticResource AccentBrush}" />
+                        </Border>
+                        <Border CornerRadius="999" Background="{StaticResource SurfaceAltBrush}" Padding="9,3">
+                            <TextBlock x:Name="StatsLabel" FontSize="10" Foreground="{StaticResource InkSoftBrush}" />
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource PaperCard}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="RECOVERY" Style="{StaticResource LabelText}" />
+                    <TextBlock Style="{StaticResource BodyText}"
+                               Text="A recovery code resets your password without email. It is shown once; the server keeps only a salted hash, so save it somewhere off this machine." />
+                    <Button Content="Create a new recovery code" Style="{StaticResource LetterpressButton}"
+                            Click="Mint_Click" />
+                    <TextBlock x:Name="RecoveryLabel" FontFamily="Consolas" FontSize="14" IsTextSelectionEnabled="True"
+                               Foreground="{StaticResource AccentDeepBrush}" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource PaperCard}">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="THIS BUILD" Style="{StaticResource LabelText}" />
+                    <TextBlock x:Name="BuildLabel" Style="{StaticResource BodyText}" />
+                    <TextBlock x:Name="ServerLabel" Style="{StaticResource BodyText}" />
+                    <Button Content="Sync now" Style="{StaticResource GhostButton}" Width="130" Click="Sync_Click" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource PaperCard}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="ACCOUNT" Style="{StaticResource LabelText}" />
+                    <Button Content="Sign out" Style="{StaticResource GhostButton}" Width="150" Click="SignOut_Click" />
+                    <TextBlock Style="{StaticResource BodyText}"
+                               Text="Signing out never deletes anything: books, sessions and sparks stay on your account." />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

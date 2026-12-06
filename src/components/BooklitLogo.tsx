@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useId } from 'react';
+import React from 'react';
 
 /**
- * Booklit brand mark: an open book cradling a rising flame.
+ * Booklit mark: an open book with a rising flame — three colours, no gradients.
  *
- * The emblem is a saturated emerald squircle with light book pages and an amber
- * flame tip, so it stays fully legible on BOTH the light paper theme and the
- * near-black dark theme (the previous dark-on-dark emblem vanished on white).
+ * Paper ground, ink pages, spruce flame. The same geometry drives
+ * `scripts/generate-icons.py`, so the SVG in the header, the PWA icon on an
+ * iPhone home screen, the Android adaptive icon and the Windows tile are all the
+ * same drawing rather than four approximations of it.
  */
 export function BooklitLogo({
   size = 'md',
@@ -16,10 +17,6 @@ export function BooklitLogo({
   size?: 'sm' | 'md' | 'lg';
   showWordmark?: boolean;
 }) {
-  const uid = useId().replace(/[:]/g, '');
-  const emblem = `bl-emblem-${uid}`;
-  const flame = `bl-flame-${uid}`;
-
   const iconDims = size === 'sm' ? 'w-7 h-7' : size === 'lg' ? 'w-12 h-12' : 'w-9 h-9';
   const textClass = size === 'sm' ? 'text-base' : size === 'lg' ? 'text-2xl' : 'text-lg';
 
@@ -30,66 +27,37 @@ export function BooklitLogo({
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         className={`${iconDims} shrink-0`}
-        aria-hidden="true"
+        role="img"
+        aria-label="Booklit"
       >
-        <defs>
-          <linearGradient id={emblem} x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#34D399" />
-            <stop offset="42%" stopColor="#10B981" />
-            <stop offset="100%" stopColor="#047857" />
-          </linearGradient>
-          <linearGradient id={flame} x1="32" y1="12" x2="32" y2="36" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FEF3C7" />
-            <stop offset="55%" stopColor="#FBBF24" />
-            <stop offset="100%" stopColor="#F59E0B" />
-          </linearGradient>
-        </defs>
-
-        {/* Emerald squircle — high contrast against paper and OLED backgrounds */}
-        <rect x="2" y="2" width="60" height="60" rx="17" fill={`url(#${emblem})`} />
+        {/* Paper ground — visible on both themes, because it is the brand sheet */}
+        <rect width="64" height="64" rx="15" fill="#FBF7EF" />
         <rect
-          x="3.2"
-          y="3.2"
-          width="57.6"
-          height="57.6"
-          rx="16"
-          stroke="#FFFFFF"
-          strokeOpacity="0.28"
-          strokeWidth="1.4"
+          x="0.75"
+          y="0.75"
+          width="62.5"
+          height="62.5"
+          rx="14.5"
+          stroke="#1B1712"
+          strokeOpacity="0.08"
+          strokeWidth="1.5"
         />
 
-        {/* Open book pages */}
-        <path
-          d="M14 25.5C14 23.8 15.4 22.5 17.1 22.8C22.4 23.6 27.2 25.8 31 29.2V47.5C27.2 44.3 22.3 42.3 16.8 41.7C15.2 41.5 14 40.2 14 38.6V25.5Z"
-          fill="#FFFFFF"
-        />
-        <path
-          d="M50 25.5C50 23.8 48.6 22.5 46.9 22.8C41.6 23.6 36.8 25.8 33 29.2V47.5C36.8 44.3 41.7 42.3 47.2 41.7C48.8 41.5 50 40.2 50 38.6V25.5Z"
-          fill="#D1FAE5"
-        />
+        {/* Open book: two ink pages meeting at the spine */}
+        <path d="M31 26.5 9 31.5v17.5l22-4z" fill="#1B1712" />
+        <path d="M33 26.5 55 31.5v17.5l-22-4z" fill="#1B1712" />
 
-        {/* Rising reading flame from the spine */}
+        {/* Rising reading flame, notched with paper so it reads at 16 px */}
         <path
-          d="M32 11C32 11 24.5 18.4 24.5 24.8C24.5 29.1 27.8 32.5 32 33.4C36.2 32.5 39.5 29.1 39.5 24.8C39.5 18.4 32 11 32 11Z"
-          fill={`url(#${flame})`}
+          d="M32 5l1.8 6 2.8 3.4 2.8 4.2-.4 4.6-3.8 3.4h-6.4l-3.8-3.4-.4-4.6 2.8-4.2 2.8-3.4z"
+          fill="#2F6B57"
         />
-        <path
-          d="M32 17.5C32 17.5 28.8 21.3 28.8 24.4C28.8 26.4 30.2 28 32 28.5C33.8 28 35.2 26.4 35.2 24.4C35.2 21.3 32 17.5 32 17.5Z"
-          fill="#FFFBEB"
-        />
-
-        {/* Base cradle arc */}
-        <path
-          d="M17 47.5C22.2 47.5 27.4 49 32 51.5C36.6 49 41.8 47.5 47 47.5"
-          stroke="#ECFDF5"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
+        <path d="M32 15.4l1 3.2 1 2v1.8l-2 1.4-2-1.4v-1.8l1-2z" fill="#FBF7EF" />
       </svg>
 
       {showWordmark && (
-        <span className={`font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 ${textClass}`}>
-          Book<span className="text-emerald-700 dark:text-emerald-400">lit</span>
+        <span className={`font-display font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 ${textClass}`}>
+          Book<span className="text-[color:var(--accent)]">lit</span>
         </span>
       )}
     </div>

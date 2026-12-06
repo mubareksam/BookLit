@@ -1,0 +1,249 @@
+/**
+ * Native client invariants.
+ *
+ * These cannot compile Kotlin or C# here (no JDK/Android SDK/dotnet in this
+ * environment — CI does that), but they can catch the failures that actually
+ * break a native client: a WebView creeping back in, a hardcoded localhost
+ * address, a palette that has drifted, an endpoint that no longer exists on the
+ * server, or a build workflow that stopped producing an artifact.
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve(__dirname, '..');
+const read = (relative: string) => fs.readFileSync(path.join(root, relative), 'utf8');
+const exists = (relative: string) => fs.existsSync(path.join(root, relative));
+const walk = (relative: string): string[] => {
+  const absolute = path.join(root, relative);
+  if (!fs.existsSync(absolute)) return [];
+  return fs.readdirSync(absolute, { withFileTypes: true }).flatMap((entry) => {
+    const child = path.join(relative, entry.name);
+    return entry.isDirectory() ? walk(child) : [child];
+  });
+};
+
+// ---- Android ---------------------------------------------------------------
+
+const androidFiles = walk('native/android');
+assert.ok(androidFiles.length > 10, 'the Android project must exist');
+
+const kotlin = androidFiles.filter((file) => file.endsWith('.kt')).map(read).join('\n');
+assert.ok(kotlin.includes('androidx.compose'), 'the Android UI must be Jetpack Compose');
+assert.ok(
+  !/WebView|android\.webkit/.test(kotlin),
+  'the Android app must not fall back to a WebView'
+);
+assert.ok(
+  kotlin.includes('Authorization') && kotlin.includes('Bearer'),
+  'the Android client must authenticate with a bearer token'
+);
+assert.ok(
+  !/http:\/\/localhost|http:\/\/127\.0\.0\.1/.test(kotlin),
+  'no loopback server addresses may ship in the Android sources'
+);
+assert.ok(
+  kotlin.includes('BLIT-XXXXX-XXXXX-XXXXX'),
+  'the recovery-code path must be reachable from the sign-in screen'
+);
+assert.ok(
+  kotlin.includes('verified') && kotlin.includes('740'),
+  'self-logged sessions must be written as unverified, like the website does'
+);
+assert.match(kotlin, /verification_tier/, 'sessions must carry a verification tier');
+
+// The wrappers are gone for good: every native target is a real toolkit app, and
+// nothing may quietly reintroduce an embedded browser shell.
+for (const wrapper of [
+  'electron',
+  'capacitor.config.ts',
+  'electron-builder.yml',
+  'native-web',
+  'android/app/src/main',
+  '.github/workflows/native-builds.yml',
+]) {
+  assert.ok(
+    !exists(wrapper),
+    `the ${wrapper} wrapper must stay deleted — native clients replace it`
+  );
+}
+assert.ok(
+  !read('package.json').includes('capacitor') && !read('package.json').includes('electron'),
+  'no wrapper dependency may come back into package.json'
+);
+
+// Browsing without an account: the apps open onto the shelf, and the sign-in door
+// sits inside them. A startup gate is what we are specifically avoiding.
+const shellKt = read('native/android/app/src/main/java/com/booklit/reader/ui/NativeShell.kt');
+assert.ok(
+  shellKt.includes('state.guest && state.authOpen'),
+  'the Android shell must stay usable without a session'
+);
+assert.ok(
+  shellKt.includes('needsAccount'),
+  'Android actions that write must ask for an account instead of failing'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/BooklitViewModel.kt').includes('fun openAuth'),
+  'the Android app needs a sign-in entry point reachable at any time'
+);
+
+const mainWindow = read('native/windows/Booklit.Windows/MainWindow.xaml.cs');
+const windowCtor = mainWindow.slice(
+  mainWindow.indexOf('public MainWindow()'),
+  mainWindow.indexOf('public void ShowAuth')
+);
+assert.ok(
+  windowCtor.includes('ShowApp();') && !windowCtor.includes('ShowAuth();'),
+  'the Windows window must open onto the app, not a login wall'
+);
+assert.ok(
+  mainWindow.includes('Account_Click'),
+  'Windows needs a sign-in button inside the running app'
+);
+for (const page of ['TodayPage', 'LibraryPage', 'FeedPage', 'ProfilePage']) {
+  assert.ok(
+    read(`native/windows/Booklit.Windows/Pages/${page}.xaml.cs`).includes('IsSignedIn'),
+    `${page} must handle a reader who has not signed in`
+  );
+}
+
+// A release people can actually download: an Android APK, a Windows setup.exe and
+// a portable zip, published from a v* tag.
+const ci = read('.github/workflows/native-apps.yml');
+assert.ok(
+  ci.includes('booklit-windows-setup') && exists('native/windows/installer/booklit.iss'),
+  'a Windows installer must be built from an Inno Setup script'
+);
+assert.match(
+  read('native/windows/installer/booklit.iss'),
+  /DefaultDirName=\{localappdata\}/,
+  'the installer must be per-user so it never needs admin rights'
+);
+assert.ok(
+  ci.includes('gh release create') && ci.includes('Booklit-Android.apk'),
+  'tagging must publish download assets on a GitHub release'
+);
+assert.ok(exists('.github/release-notes.md'), 'the release needs notes a reader can follow');
+
+const androidManifest = read('native/android/app/src/main/AndroidManifest.xml');
+assert.match(androidManifest, /android\.permission\.INTERNET/);
+assert.match(androidManifest, /android\.permission\.CAMERA/, 'live page scans need the camera permission');
+assert.match(androidManifest, /usesCleartextTraffic="false"/, 'release builds must refuse cleartext HTTP');
+assert.match(
+  read('native/android/app/src/main/res/xml/backup_rules.xml'),
+  /booklit_session/,
+  'the session file must be excluded from cloud backups'
+);
+assert.ok(
+  exists('native/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml'),
+  'adaptive launcher icon required'
+);
+assert.ok(
+  read('native/android/app/src/main/res/values/colors.xml').includes('#FBF7EF'),
+  'Android must use the paper palette'
+);
+assert.ok(
+  read('native/android/app/src/main/res/values-night/colors.xml').includes('#12100C'),
+  'Android must use the dark-paper palette at night'
+);
+
+// ---- Windows ---------------------------------------------------------------
+
+const windowsFiles = walk('native/windows');
+assert.ok(windowsFiles.length > 10, 'the Windows project must exist');
+
+const cs = windowsFiles.filter((file) => file.endsWith('.cs')).map(read).join('\n');
+const xaml = windowsFiles.filter((file) => file.endsWith('.xaml')).map(read).join('\n');
+
+assert.ok(cs.includes('Microsoft.UI.Xaml') || xaml.includes('microsoft'), 'WinUI 3 required');
+assert.ok(!/WebView2|WebView/.test(cs + xaml), 'the Windows app must not embed a WebView');
+assert.ok(
+  cs.includes('ProtectedData.Unprotect') && cs.includes('DataProtectionScope.CurrentUser'),
+  'the Windows session token must be protected with DPAPI'
+);
+assert.ok(cs.includes('Authorization') && cs.includes('Bearer'), 'Windows must use the bearer token too');
+assert.ok(
+  !/http:\/\/localhost|http:\/\/127\.0\.0\.1/.test(cs),
+  'no loopback server addresses may ship in the Windows sources'
+);
+
+const csproj = read('native/windows/Booklit.Windows/Booklit.Windows.csproj');
+assert.match(csproj, /<UseWinUI>true<\/UseWinUI>/);
+assert.match(csproj, /WindowsAppSDKSelfContained>true/, 'the app must run without a separate runtime install');
+assert.match(csproj, /<OutputType>WinExe<\/OutputType>/);
+assert.ok(exists('native/windows/Booklit.Windows/Assets/Booklit.ico'), 'Windows needs a real icon');
+assert.ok(exists('native/windows/Booklit.Windows/Assets/Square150x150Logo.png'));
+assert.ok(xaml.includes('#FBF7EF') || xaml.includes('PaperBrush'), 'Windows must use the paper palette');
+
+// ---- Both clients talk to routes that exist --------------------------------
+
+const routes = new Set<string>();
+for (const file of walk('src/app/api')) {
+  if (!file.endsWith('route.ts')) continue;
+  const route = '/' + file.replace(/^src\/app\//, '').replace(/\/route\.ts$/, '');
+  routes.add(route);
+}
+
+const called = new Set<string>();
+for (const source of [kotlin, cs]) {
+  for (const match of source.matchAll(/["'`](\/api\/[a-z0-9\-/]+)/g)) {
+    called.add(match[1]);
+  }
+}
+
+assert.ok(called.size >= 6, 'native clients should call the shared API, not a second backend');
+for (const endpoint of called) {
+  assert.ok(
+    routes.has(endpoint),
+    `native client calls ${endpoint}, which no route implements (known: ${[...routes].join(', ')})`
+  );
+}
+assert.ok(called.has('/api/auth/token'), 'native sign-in must use the token route');
+assert.ok(called.has('/api/sync'), 'native reads and writes must go through the sync queue');
+
+// The token route must accept a bearer on every authenticated call.
+const auth = read('src/lib/server/auth.ts');
+assert.match(auth, /authorization/i, 'the server must read bearer tokens');
+assert.match(auth, /Bearer/i);
+
+// ---- iOS is served by the web app -----------------------------------------
+
+const manifest = JSON.parse(read('public/manifest.webmanifest')) as {
+  background_color: string;
+  theme_color: string;
+  icons: { src: string; purpose?: string }[];
+};
+assert.equal(manifest.background_color, '#FBF7EF', 'PWA splash must be paper');
+assert.equal(manifest.theme_color, '#2F6B57', 'PWA theme must be spruce');
+assert.ok(
+  manifest.icons.some((icon) => icon.purpose === 'maskable'),
+  'Android and iOS home-screen icons need a maskable variant'
+);
+assert.ok(exists('public/icons/apple-touch-icon.png'), 'iOS home screen needs a 180px icon');
+assert.ok(
+  fs.readdirSync(path.join(root, 'public/splash')).some((file) => file.endsWith('.png')),
+  'iOS launch images must be generated'
+);
+
+const layout = read('src/app/layout.tsx');
+for (const needle of ['apple-mobile-web-app-capable', 'appleWebApp', 'viewportFit']) {
+  assert.ok(layout.includes(needle), `layout must carry ${needle} for iOS`);
+}
+assert.ok(read('src/components/IosSplashLinks.tsx').includes('apple-touch-startup-image'));
+
+const css = read('src/app/globals.css');
+assert.ok(css.includes('100dvh'), 'iOS viewport height must use dvh');
+assert.ok(css.includes('-webkit-touch-callout'), 'iOS long-press callout must be disabled');
+assert.ok(css.includes('-webkit-text-size-adjust'), 'iOS text autosizing must be pinned');
+
+// ---- CI builds both --------------------------------------------------------
+
+const workflow = read('.github/workflows/native-apps.yml');
+assert.match(workflow, /assembleDebug/, 'CI must build the APK');
+assert.match(workflow, /dotnet publish/, 'CI must publish the Windows app');
+assert.match(workflow, /upload-artifact/, 'CI must hand back installable artifacts');
+
+console.log(
+  '✓ Native client invariants verified (Compose + WinUI 3, bearer auth, shared API routes, iOS PWA metadata, CI artifacts).'
+);

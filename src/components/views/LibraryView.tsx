@@ -32,7 +32,7 @@ export function LibraryView() {
         <button
           type="button"
           onClick={() => setAddBookModalOpen(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold shrink-0"
+          className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-xs font-semibold shrink-0"
         >
           <Plus className="w-4 h-4" />
           Add Book
@@ -49,7 +49,7 @@ export function LibraryView() {
               className={`px-3 py-1.5 rounded-xl text-xs font-medium uppercase whitespace-nowrap shrink-0 ${
                 filter === st
                   ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                  : 'bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-500'
+                  : 'card-paper text-zinc-500'
               }`}
             >
               {st}
@@ -64,7 +64,7 @@ export function LibraryView() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter books…"
-            className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs"
+            className="w-full pl-8 pr-3 py-1.5 rounded-xl card-paper text-xs"
           />
         </div>
       </div>
@@ -88,13 +88,13 @@ export function LibraryView() {
             return (
               <div
                 key={book.id}
-                className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 flex flex-col justify-between gap-3 min-w-0"
+                className="rounded-2xl card-paper p-4 flex flex-col justify-between gap-3 min-w-0"
               >
                 <div className="flex gap-3 min-w-0">
                   <button
                     type="button"
                     onClick={() => setSelectedBookId(book.id)}
-                    className="w-12 h-16 rounded-xl bg-gradient-to-br from-emerald-800 to-zinc-900 shrink-0 shadow flex items-center justify-center text-white"
+                    className="w-12 h-16 rounded-[3px] bg-[color:var(--accent-deep)] shrink-0 shadow-paper flex items-center justify-center text-[color:var(--paper)]"
                   >
                     <BookOpen className="w-4 h-4 opacity-80" />
                   </button>
@@ -155,7 +155,7 @@ export function LibraryView() {
                     <button
                       type="button"
                       onClick={() => openSessionFlow(book.id)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
+                      className="btn-ink inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-xs font-semibold"
                     >
                       <Play className="w-3 h-3 fill-current" />
                       Read

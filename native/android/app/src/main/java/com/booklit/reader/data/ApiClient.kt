@@ -1,0 +1,188 @@
+package com.booklit.reader.data
+
+import java.io.BufferedReader
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Thin HTTP client for the Booklit API.
+ *
+ * No Retrofit, no serialization plugin: the payloads are small, `org.json` ships
+ * with Android, and every call is one place to audit. Timeouts are explicit
+ * because a reading timer must never hang on a dead network.
+ */
+sealed class ApiResult<out T> {
+    data class Success<T>(val value: T) : ApiResult<T>()
+    data class Failure(val message: String, val code: String? = null, val status: Int = 0) :
+        ApiResult<Nothing>()
+}
+
+class ApiException(val status: Int, val code: String?, message: String) : Exception(message)
+
+data class AuthPayload(val token: String, val reader: Reader, val snapshot: Snapshot, val recoveryCode: String?)
+
+class ApiClient {
+
+    suspend fun signIn(baseUrl: String, identifier: String, password: String): AuthPayload =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject()
+                .put("identifier", identifier)
+                .put("password", password)
+            val json = postJson("$baseUrl/api/auth/token", body)
+            parseAuth(json)
+        }
+
+    suspend fun recover(
+        baseUrl: String,
+        email: String,
+        code: String,
+        newPassword: String
+    ): AuthPayload = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("email", email)
+            .put("code", code)
+            .put("password", newPassword)
+        parseAuth(postJson("$baseUrl/api/auth/token/recover", body))
+    }
+
+    /**
+     * The web registration route answers with a cookie, which is useless to a
+     * native client on purpose. Register, then exchange the same credentials for
+     * a bearer token — two calls, one account, no new endpoint to secure.
+     */
+    suspend fun register(
+        baseUrl: String,
+        email: String,
+        username: String,
+        displayName: String,
+        password: String
+    ): AuthPayload = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("email", email)
+            .put("username", username)
+            .put("displayName", displayName)
+            .put("password", password)
+            .put("goalType", "minutes_day")
+            .put("goalTarget", 30)
+            .put("preferredGenres", JSONArray().put("general_nonfiction").put("literary_fiction"))
+        postJson("$baseUrl/api/auth/register", body)
+        // Registration succeeded; now take the token route.
+        signIn(baseUrl, email, password)
+    }
+
+    suspend fun loadSnapshot(baseUrl: String, token: String): Snapshot =
+        withContext(Dispatchers.IO) {
+            val json = getJson("$baseUrl/api/sync", token)
+            Snapshot.from(json.optJSONObject("syncedSnapshot"))
+        }
+
+    suspend fun push(baseUrl: String, token: String, items: JSONArray): Boolean =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("items", items)
+            val json = request("POST", "$baseUrl/api/sync", body.toString(), token)
+            json.optString("status") == "synced"
+        }
+
+    suspend fun search(baseUrl: String, query: String): List<SearchHit> =
+        withContext(Dispatchers.IO) {
+            val json = getJson("$baseUrl/api/books/search?q=${encode(query)}", null)
+            val results = json.optJSONArray("results") ?: JSONArray()
+            val hits = mutableListOf<SearchHit>()
+            for (i in 0 until results.length()) {
+                results.optJSONObject(i)?.let { hits.add(SearchHit.from(it)) }
+            }
+            hits
+        }
+
+    suspend fun feed(baseUrl: String, token: String): List<FeedEntry> =
+        withContext(Dispatchers.IO) {
+            val json = getJson("$baseUrl/api/social", token)
+            val items = json.optJSONArray("activityFeed") ?: JSONArray()
+            val out = mutableListOf<FeedEntry>()
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                out.add(
+                    FeedEntry(
+                        username = item.optString("actorUsername").ifBlank { "reader" },
+                        summary = item.optString("summary"),
+                        whenLabel = item.optString("createdAt").take(10)
+                    )
+                )
+            }
+            out
+        }
+
+    suspend fun mintRecoveryCode(baseUrl: String, token: String): String =
+        withContext(Dispatchers.IO) {
+            val json = postJson("$baseUrl/api/auth/recovery-code", JSONObject(), token)
+            json.optString("recoveryCode")
+        }
+
+    /** New accounts never see an empty shelf: the catalog is searchable signed-out. */
+    suspend fun suggestions(baseUrl: String): List<SearchHit> = search(baseUrl, "")
+
+    // ---- plumbing -----------------------------------------------------------
+
+    private fun parseAuth(json: JSONObject): AuthPayload {
+        val token = json.optString("token")
+        val reader = Reader.from(json.optJSONObject("user"))
+            ?: throw ApiException(500, null, "The server did not return your account.")
+        if (token.isBlank()) throw ApiException(500, null, "The server did not return a session.")
+        return AuthPayload(
+            token = token,
+            reader = reader,
+            snapshot = Snapshot.from(json.optJSONObject("snapshot")),
+            recoveryCode = json.optString("recoveryCode").takeIf { it.isNotBlank() && it != "null" }
+        )
+    }
+
+    private fun getJson(url: String, token: String?): JSONObject = request("GET", url, null, token)
+
+    private fun postJson(url: String, body: JSONObject, token: String? = null): JSONObject =
+        request("POST", url, body.toString(), token)
+
+    private fun request(method: String, url: String, body: String?, token: String?): JSONObject {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 12_000
+            readTimeout = 20_000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("X-Booklit-Client", "android")
+            if (token != null) setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+        }
+
+        try {
+            if (body != null) {
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
+
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
+
+            if (status !in 200..299) {
+                val json = runCatching { JSONObject(text) }.getOrNull()
+                throw ApiException(
+                    status = status,
+                    code = json?.optString("code")?.takeIf { it.isNotBlank() },
+                    message = json?.optString("error")?.takeIf { it.isNotBlank() }
+                        ?: "The server answered $status."
+                )
+            }
+            return if (text.isBlank()) JSONObject() else JSONObject(text)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun encode(value: String): String =
+        java.net.URLEncoder.encode(value, "UTF-8")
+}

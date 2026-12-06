@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
   BarChart3,
   BookOpen,
@@ -26,14 +27,7 @@ import { AuthLandingScreen } from '@/components/AuthLandingScreen';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { InstallAppButton } from '@/components/InstallAppButton';
 import { DashboardView } from '@/components/views/DashboardView';
-import { ChallengesView } from '@/components/views/ChallengesView';
 import { LibraryView } from '@/components/views/LibraryView';
-import { TbrView } from '@/components/views/TbrView';
-import { SessionsAndVerificationView } from '@/components/views/SessionsAndVerificationView';
-import { StatsView } from '@/components/views/StatsView';
-import { RecommendationsAndRecapView } from '@/components/views/RecommendationsAndRecapView';
-import { LiveWatchView } from '@/components/views/LiveWatchView';
-import { SettingsAndPrivacyView } from '@/components/views/SettingsAndPrivacyView';
 import { SocialView } from '@/components/views/SocialView';
 import { SessionRunnerModal } from '@/components/SessionRunnerModal';
 import { AddBookModal } from '@/components/AddBookModal';
@@ -92,6 +86,53 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+/**
+ * Secondary screens are code-split: opening the app no longer downloads the
+ * charts, arena and settings bundles. Each is fetched the first time it is used.
+ */
+const ViewFallback = () => (
+  <div className="space-y-3 pt-2" aria-busy="true" aria-label="Loading view">
+    <div className="h-7 w-40 rounded-lg bg-[color:var(--surface-2)] animate-pulse" />
+    <div className="h-28 rounded-2xl bg-[color:var(--surface-2)] animate-pulse" />
+    <div className="h-28 rounded-2xl bg-[color:var(--surface)] animate-pulse" />
+  </div>
+);
+
+const ChallengesView = dynamic(
+  () => import('@/components/views/ChallengesView').then((m) => m.ChallengesView),
+  { ssr: false, loading: ViewFallback }
+);
+const TbrView = dynamic(() => import('@/components/views/TbrView').then((m) => m.TbrView), {
+  ssr: false,
+  loading: ViewFallback,
+});
+const SessionsAndVerificationView = dynamic(
+  () =>
+    import('@/components/views/SessionsAndVerificationView').then(
+      (m) => m.SessionsAndVerificationView
+    ),
+  { ssr: false, loading: ViewFallback }
+);
+const StatsView = dynamic(() => import('@/components/views/StatsView').then((m) => m.StatsView), {
+  ssr: false,
+  loading: ViewFallback,
+});
+const RecommendationsAndRecapView = dynamic(
+  () =>
+    import('@/components/views/RecommendationsAndRecapView').then(
+      (m) => m.RecommendationsAndRecapView
+    ),
+  { ssr: false, loading: ViewFallback }
+);
+const LiveWatchView = dynamic(
+  () => import('@/components/views/LiveWatchView').then((m) => m.LiveWatchView),
+  { ssr: false, loading: ViewFallback }
+);
+const SettingsAndPrivacyView = dynamic(
+  () => import('@/components/views/SettingsAndPrivacyView').then((m) => m.SettingsAndPrivacyView),
+  { ssr: false, loading: ViewFallback }
+);
+
 /** Bottom navigation: exactly four thumb-reachable tabs. */
 const BOTTOM_TABS: Array<{ id: ActiveNavView | 'more'; label: string; icon: NavItem['icon'] }> = [
   { id: 'dashboard', label: 'Today', icon: Home },
@@ -133,6 +174,7 @@ export function BooklitShell() {
     openSessionFlow,
     setAddBookModalOpen,
     interactionProfile,
+    notify,
   } = useBooklit();
 
   const [moreOpen, setMoreOpen] = useState(false);
@@ -152,10 +194,10 @@ export function BooklitShell() {
 
   if (!ready) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-zinc-950">
+      <div className="min-h-screen flex items-center justify-center bg-[color:var(--paper)]">
         <div className="flex flex-col items-center gap-3">
           <BooklitLogo size="lg" showWordmark={false} />
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">Loading Booklit…</p>
+          <p className="hand text-lg text-[color:var(--ink-soft)]">opening your notebook…</p>
         </div>
       </div>
     );
@@ -177,10 +219,10 @@ export function BooklitShell() {
       : activeView === id;
 
   return (
-    <div className="min-h-screen w-full max-w-[100vw] overflow-x-hidden flex flex-col lg:flex-row bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100">
+    <div className="min-h-screen w-full max-w-[100vw] overflow-x-hidden flex flex-col lg:flex-row bg-[color:var(--paper)] text-[color:var(--ink)]">
       {/* WEB MODE: grouped left sidebar (desktop only) */}
       {!isPwa && (
-        <aside className="hidden lg:flex lg:w-60 xl:w-64 shrink-0 flex-col border-r border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-zinc-900/60 px-3.5 py-5 sticky top-0 h-screen">
+        <aside className="hidden lg:flex lg:w-60 xl:w-64 shrink-0 flex-col border-r border-[color:var(--line)] bg-[color:var(--surface)] px-3.5 py-5 sticky top-0 h-screen">
           <div className="flex items-center justify-between px-2 mb-4">
             <button
               type="button"
@@ -189,10 +231,12 @@ export function BooklitShell() {
             >
               <BooklitLogo size="sm" showWordmark={false} />
               <div className="min-w-0">
-                <div className="font-bold text-base tracking-tight leading-none">
-                  Book<span className="text-emerald-600 dark:text-emerald-400">lit</span>
+                <div className="font-display font-bold text-lg tracking-tight leading-none">
+                  Book<span className="text-[color:var(--accent)]">lit</span>
                 </div>
-                <div className="text-[10px] text-zinc-500 mt-0.5 truncate">@{user.username}</div>
+                <div className="text-[10px] text-[color:var(--ink-mute)] mt-1 truncate">
+                  @{user.username}
+                </div>
               </div>
             </button>
           </div>
@@ -200,16 +244,16 @@ export function BooklitShell() {
           <button
             type="button"
             onClick={() => openSessionFlow()}
-            className="w-full mb-4 py-2.5 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm transition"
+            className="btn-ink w-full !text-xs mb-4"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
-            {activeDraft ? 'Resume Timer' : 'Start Session'}
+            {activeDraft ? 'Resume timer' : 'Start a session'}
           </button>
 
           <nav className="flex-1 overflow-y-auto space-y-3.5">
             {SIDEBAR_GROUPS.map((group) => (
               <div key={group.title} className="space-y-0.5">
-                <div className="px-3 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ink-mute)]">
                   {group.title}
                 </div>
                 {group.ids.map((id) => {
@@ -221,10 +265,10 @@ export function BooklitShell() {
                       key={id}
                       type="button"
                       onClick={() => go(id)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition ${
+                      className={`relative w-full flex items-center gap-2.5 pl-3 pr-2 py-2 rounded-xl text-xs transition ${
                         active
-                          ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-semibold'
-                          : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/70'
+                          ? 'bg-[color:var(--paper)] font-semibold text-[color:var(--ink)] shadow-[inset_2px_0_0_var(--accent)]'
+                          : 'text-[color:var(--ink-soft)] hover:bg-[color:var(--paper)]/70'
                       }`}
                     >
                       <Icon className="w-4 h-4 shrink-0" />
@@ -236,26 +280,24 @@ export function BooklitShell() {
             ))}
           </nav>
 
-          <div className="pt-3 mt-3 border-t border-zinc-200 dark:border-zinc-800 space-y-1.5">
+          <div className="pt-3 mt-3 border-t border-[color:var(--line)] space-y-1.5">
             <div className="flex items-center gap-1.5">
               <ThemeToggle compact />
               <InstallAppButton variant="icon" />
-              <span className="ml-auto text-[10px] text-zinc-400">
-                {isOnline ? 'Online' : 'Offline'}
-              </span>
+              <span className="ml-auto chip">{isOnline ? 'Online' : 'Offline'}</span>
             </div>
             <button
               type="button"
               onClick={() => go('settings')}
-              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 text-left min-w-0"
+              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl hover:bg-[color:var(--paper)] text-left min-w-0"
             >
               <div className="min-w-0">
                 <div className="text-xs font-semibold truncate">{user.display_name}</div>
-                <div className="text-[11px] text-zinc-500 truncate">{user.email}</div>
+                <div className="text-[11px] text-[color:var(--ink-mute)] truncate">{user.email}</div>
               </div>
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
-                  isOnline ? 'bg-emerald-500' : 'bg-amber-500'
+                  isOnline ? 'bg-[color:var(--accent)]' : 'bg-signal-warn'
                 }`}
               />
             </button>
@@ -265,7 +307,7 @@ export function BooklitShell() {
 
       {/* Main column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 backdrop-blur-md bg-zinc-50/92 dark:bg-zinc-950/92 border-b border-zinc-200/80 dark:border-zinc-800/80 px-3 sm:px-6 py-2.5">
+        <header className="sticky top-0 z-30 backdrop-blur-md bg-[color:var(--paper)]/92 border-b border-[color:var(--line)] px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+0.625rem)] pb-2.5">
           <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 min-w-0">
             <button
               type="button"
@@ -276,18 +318,19 @@ export function BooklitShell() {
             </button>
 
             {!isPwa && (
-              <div className="hidden lg:flex items-center gap-1.5 text-xs text-zinc-500 min-w-0">
-                <span className="font-medium text-zinc-800 dark:text-zinc-200">
+              <div className="hidden lg:flex items-baseline gap-2 min-w-0">
+                <span className="font-display text-[15px] font-semibold tracking-tight">
                   {activeMeta.label}
                 </span>
-                <span className="text-zinc-300 dark:text-zinc-600">·</span>
-                <span className="truncate">{activeMeta.hint}</span>
+                <span className="text-[11px] text-[color:var(--ink-mute)] truncate">
+                  {activeMeta.hint}
+                </span>
               </div>
             )}
 
             <div className="flex items-center gap-1.5 ml-auto shrink-0">
               {!isOnline && (
-                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-medium">
+                <span className="chip text-signal-warn !border-signal-warn/40">
                   <WifiOff className="w-3 h-3" />
                   <span className="hidden sm:inline">Offline</span> ({pendingSyncCount})
                 </span>
@@ -300,11 +343,14 @@ export function BooklitShell() {
                     setSyncing(true);
                     try {
                       await triggerManualSync();
+                      notify('Everything is synced', 'success');
+                    } catch {
+                      notify('Sync failed — your changes are still saved on this device.', 'error');
                     } finally {
                       setSyncing(false);
                     }
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px] font-medium"
+                  className="chip-accent !cursor-pointer"
                 >
                   <RefreshCw className={`w-3 h-3 ${syncing ? 'animate-spin' : ''}`} />
                   Sync
@@ -318,10 +364,10 @@ export function BooklitShell() {
                 type="button"
                 onClick={() => setAddBookModalOpen(true)}
                 aria-label="Add a book"
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-semibold hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                className="btn-ghost"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Add Book</span>
+                <span className="hidden sm:inline">Add book</span>
               </button>
             </div>
           </div>
@@ -350,7 +396,7 @@ export function BooklitShell() {
           type="button"
           onClick={() => openSessionFlow()}
           aria-label="Start reading session"
-          className="fixed bottom-24 right-4 z-30 h-12 px-4 rounded-full bg-emerald-600 text-white shadow-xl flex items-center gap-2 font-semibold text-xs active:scale-95 transition"
+          className="btn-ink fixed bottom-24 right-4 z-30 !h-12 !px-4 !rounded-full !text-xs active:scale-95"
         >
           <Play className="w-4 h-4 fill-current" />
           {activeDraft ? 'Resume' : 'Read'}
@@ -361,7 +407,7 @@ export function BooklitShell() {
       <nav
         className={`${
           isPwa ? 'fixed' : 'fixed lg:hidden'
-        } bottom-0 inset-x-0 z-40 pb-[env(safe-area-inset-bottom)] bg-white/96 dark:bg-zinc-900/96 backdrop-blur-md border-t border-zinc-200 dark:border-zinc-800`}
+        } bottom-0 inset-x-0 z-40 pb-[env(safe-area-inset-bottom)] bg-[color:var(--surface)]/97 backdrop-blur-md border-t border-[color:var(--line)]`}
       >
         <div className="max-w-md mx-auto grid grid-cols-4">
           {BOTTOM_TABS.map((tab) => {
@@ -376,11 +422,14 @@ export function BooklitShell() {
                   else go(tab.id);
                 }}
                 aria-current={active ? 'page' : undefined}
-                className={`flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium transition ${
-                  active ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-zinc-500'
+                data-active={active}
+                className={`tab-index flex flex-col items-center gap-0.5 py-2 text-[10px] transition ${
+                  active
+                    ? 'text-[color:var(--accent)] font-semibold'
+                    : 'text-[color:var(--ink-mute)]'
                 }`}
               >
-                <Icon className="w-5 h-5" />
+                <Icon className="w-[18px] h-[18px]" />
                 <span>{tab.label}</span>
               </button>
             );
@@ -398,11 +447,11 @@ export function BooklitShell() {
           onClick={() => setMoreOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-t-3xl bg-white dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 shadow-2xl max-h-[80vh] overflow-y-auto pb-[env(safe-area-inset-bottom)]"
+            className="w-full max-w-md rounded-t-3xl card-paper-lift !rounded-b-none max-h-[80vh] overflow-y-auto pb-[env(safe-area-inset-bottom)]"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="sticky top-0 bg-white/95 dark:bg-zinc-900/95 backdrop-blur px-4 pt-3 pb-2 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
-              <span className="text-xs font-semibold">More</span>
+            <div className="sticky top-0 bg-[color:var(--surface)]/95 backdrop-blur px-4 pt-3 pb-2 border-b border-[color:var(--line)] flex items-center justify-between">
+              <span className="font-display text-sm font-semibold">More pages</span>
               <button
                 type="button"
                 onClick={() => setMoreOpen(false)}
@@ -420,7 +469,7 @@ export function BooklitShell() {
                   setMoreOpen(false);
                   openSessionFlow();
                 }}
-                className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold flex items-center justify-center gap-2"
+                className="btn-ink w-full !text-xs"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 {activeDraft ? 'Resume reading timer' : 'Start reading session'}
@@ -428,10 +477,10 @@ export function BooklitShell() {
 
               {MORE_GROUPS.map((group) => (
                 <div key={group.title}>
-                  <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                  <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ink-mute)]">
                     {group.title}
                   </div>
-                  <div className="rounded-2xl border border-zinc-100 dark:border-zinc-800 overflow-hidden divide-y divide-zinc-100 dark:divide-zinc-800">
+                  <div className="rounded-2xl border border-[color:var(--line)] overflow-hidden divide-y divide-[color:var(--line)]">
                     {group.ids.map((id) => {
                       const item = navMeta(id);
                       const Icon = item.icon;
@@ -443,18 +492,18 @@ export function BooklitShell() {
                           onClick={() => go(id)}
                           className={`w-full flex items-center gap-3 px-3 py-2.5 text-left text-xs ${
                             active
-                              ? 'bg-zinc-50 dark:bg-zinc-800/70 font-semibold'
-                              : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/50'
+                              ? 'bg-[color:var(--paper)] font-semibold'
+                              : 'hover:bg-[color:var(--paper)]/60'
                           }`}
                         >
-                          <Icon className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          <Icon className="w-4 h-4 text-[color:var(--accent)] shrink-0" />
                           <span className="min-w-0 flex-1 truncate">
                             {item.label}
-                            <span className="block text-[10px] font-normal text-zinc-500 truncate">
+                            <span className="block text-[10px] font-normal text-[color:var(--ink-mute)] truncate">
                               {item.hint}
                             </span>
                           </span>
-                          <ChevronRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                          <ChevronRight className="w-3.5 h-3.5 text-[color:var(--ink-mute)] shrink-0" />
                         </button>
                       );
                     })}
@@ -463,10 +512,10 @@ export function BooklitShell() {
               ))}
 
               <div>
-                <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ink-mute)]">
                   App
                 </div>
-                <div className="rounded-2xl border border-zinc-100 dark:border-zinc-800 overflow-hidden divide-y divide-zinc-100 dark:divide-zinc-800">
+                <div className="rounded-2xl border border-[color:var(--line)] overflow-hidden divide-y divide-[color:var(--line)]">
                   <InstallAppButton variant="row" />
                   <div className="flex items-center justify-between px-3 py-2.5">
                     <span className="text-xs font-medium">Appearance</span>
@@ -478,9 +527,9 @@ export function BooklitShell() {
                       setMoreOpen(false);
                       setAddBookModalOpen(true);
                     }}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 text-left text-xs font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+                    className="w-full flex items-center gap-3 px-3 py-2.5 text-left text-xs font-medium hover:bg-[color:var(--paper)]/60"
                   >
-                    <Plus className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <Plus className="w-4 h-4 text-[color:var(--accent)] shrink-0" />
                     Add a book
                   </button>
                 </div>

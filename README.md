@@ -131,7 +131,7 @@ email delivery is not configured. Signed-in readers can trigger the same link fr
 
 ```bash
 npx tsc --noEmit          # types
-npm test                  # domain, storage and sign-in invariants (headless)
+npm test                  # domain, storage, sign-in and native-client invariants
 npm run build             # production build
 npm run dev               # in one terminal…
 npm run test:ui           # …then in another: jsdom smoke test
@@ -143,3 +143,104 @@ sign-in screen renders, Google/setup hints appear, "Forgot password?" opens the
 reset form, account creation signs in, Add Book opens and its fuzzy search saves a
 book to both IndexedDB *and* the server store. It fails loudly on React errors
 such as a changed hook order.
+
+## Four targets, one server
+
+Booklit ships the same product four ways. Every one signs in through the same HTTP
+API and reads the same accounts, so a shelf added on the phone shows up on the
+laptop with unchanged trust scores, streaks and verification tiers.
+
+| Target | Built with | Artifact |
+| --- | --- | --- |
+| Android | Kotlin + Jetpack Compose (`native/android`) | `app-debug.apk` from Gradle |
+| Windows | C# + WinUI 3 / .NET 8 (`native/windows`) | self-contained `win-x64` folder + zip |
+| Website | Next.js (`next start`) | the deployed app |
+| iOS / iPadOS | the website, installed to the Home Screen | icon + splash, full-screen |
+
+There are no wrappers and no embedded browser: the Android and Windows screens
+are drawn with their own toolkits. `native/README.md` has the per-app detail.
+
+### Authentication for the native apps
+
+Browsers keep the httpOnly session cookie. Native clients call
+`POST /api/auth/token` (and `/api/auth/token/recover` for a recovery code) and get
+back an HMAC session token they send as `Authorization: Bearer …` on every
+request — the same token the cookie carries, so one code path serves all four.
+The token lives in the OS keystore, never in a web page:
+
+- **Android** — app-private `SharedPreferences("booklit_session")`, excluded from
+  cloud backup and device transfer by `data_extraction_rules.xml`.
+- **Windows** — DPAPI (`ProtectedData`, current user) over
+  `%LOCALAPPDATA%\Booklit\session.bin`.
+
+Release builds refuse cleartext HTTP, and both apps let the reader point at a
+different server from the sign-in screen.
+
+### Downloading a build
+
+Tag a release (`v1.0.0`) and the `Native apps` workflow publishes a GitHub release
+with three assets, so nobody needs a toolchain to try Booklit:
+
+| Asset | What it is |
+| --- | --- |
+| `Booklit-Windows-Setup.exe` | Inno Setup installer: Start-menu entry, optional desktop shortcut, uninstaller, per-user (no admin prompt) |
+| `Booklit-Windows-Portable.zip` | the same self-contained folder, unzipped and run |
+| `Booklit-Android.apk` | debug-signed APK for sideloading on Android 8.0+ |
+
+The release body is `.github/release-notes.md`; the notes are plain install steps.
+
+### Building the binaries
+
+`.github/workflows/native-apps.yml` builds both native apps on every push to
+`main`, every `v*` tag, and every pull request that touches `native/` or `src/`.
+It uploads `booklit-android-apk` and `booklit-windows`, and keeps the compiler
+logs as separate artifacts when a build fails. Set the repository variable
+`BOOKLIT_APP_URL` to the server the apps should default to.
+
+Local equivalents:
+
+```bash
+cd native/android && gradle assembleDebug -PbooklitBaseUrl=https://your-app.example
+dotnet publish native/windows/Booklit.Windows/Booklit.Windows.csproj \
+  -c Release -r win-x64 -p:Platform=x64 -o out/windows
+```
+
+Both need their platform toolchain (JDK 17 + Android SDK; .NET 8 SDK with the
+Windows App SDK tooling that `EnableMsixTooling` turns on). Build the Windows app
+with the .NET 8 SDK — `native/windows/global.json` pins it, because
+WindowsAppSDK 1.6's PRI tasks cannot load from newer SDKs.
+
+### Reading without an account
+
+Neither app opens on a login wall. The window/screen lands on **Today** as a guest:
+you can walk through Today, Library, Feed and Profile, and the sign-in sheet opens
+from the rail (Windows), the Profile tab or the strip above the tab bar (Android)
+whenever you want it. Anything that would write to the server — adding a book,
+logging a session, minting a code — opens that sheet first instead of failing.
+Sign out and you are back on the guest shelf, not on a wall.
+
+### What the native apps cover
+
+Sign in, create an account, reset with a recovery code, mint a fresh code; Today
+(streak, session, trust), Library (search + add books), Feed, and Profile. The
+duel arena and live camera verification stay web-only for now — the native
+session record is written with `verification_tier: 'none'`, so a native client can
+never award itself a verified tier, a strike or duel credit.
+
+### iPhone and iPad
+
+The web app is the iOS app. Safari → **Share → Add to Home Screen** installs it
+with the Booklit icon; `layout.tsx` and `IosSplashLinks` supply the standalone meta
+tags and ten launch images, and `globals.css` hardens the iOS details (`dvh`
+sizing, 16px inputs so focusing a field never zooms, no long-press callout).
+There is no App Store build, no native iOS binary and no signing to configure.
+
+`npm test` runs `scripts/verify-native-apps.ts`, which fails the build if a wrapper
+or embedded browser reappears, if the apps stop using bearer auth, if the palette
+drifts off Paper & Ink, if a native screen calls an `/api/...` route the server
+does not serve, if the iOS metadata or launch images go missing, or if the CI jobs
+stop producing artifacts.
+
+> Store publishing (Microsoft Store / Play Store) is intentionally left out of
+> the repo: it needs your signing certificates and a Play Console listing. The APK
+> and Windows zip produced above are ready to be signed with your keys.
