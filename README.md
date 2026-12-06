@@ -2,6 +2,13 @@
 
 **Booklit** is an offline-first Next.js App Router PWA reading habit platform designed around a reader-first trust contract: *feel like a coach that occasionally asks “show me you’re still here,” never a proctor waiting to catch you.*
 
+## Before you sign in
+
+Both native apps need to know **your** Booklit server — there is no default
+deployment. On first run they probe the stored address and say *no answer* if
+nothing replies; open **Profile → Server → Change address**, paste your URL, press
+**Test**, then **Use this server**. The same URL in a browser is the same account.
+
 ## Download
 
 Every release is a set of ready-to-run downloads — no toolchain, no store account:
@@ -192,7 +199,14 @@ The token lives in the OS keystore, never in a web page:
 Release builds refuse cleartext HTTP, and both apps let the reader point at a
 different server from the sign-in screen.
 
-### Downloading a build
+### Before you sign in
+
+Both native apps need to know **your** Booklit server — there is no default
+deployment. On first run they probe the stored address and say *no answer* if
+nothing replies; open **Profile → Server → Change address**, paste your URL, press
+**Test**, then **Use this server**. The same URL in a browser is the same account.
+
+## Downloading a build
 
 Tag a release (`v1.0.0`) and the `Native apps` workflow publishes a GitHub release
 with three assets, so nobody needs a toolchain to try Booklit:
@@ -225,6 +239,19 @@ Both need their platform toolchain (JDK 17 + Android SDK; .NET 8 SDK with the
 Windows App SDK tooling that `EnableMsixTooling` turns on). Build the Windows app
 with the .NET 8 SDK — `native/windows/global.json` pins it, because
 WindowsAppSDK 1.6's PRI tasks cannot load from newer SDKs.
+
+### The design system (both apps)
+
+| Concern | Source of truth |
+| --- | --- |
+| Colour + space + type scale | `ui/theme/Theme.kt` (Android), `Theme.xaml` (Windows) |
+| Fonts | `scripts/build-fonts.py` cuts static TTFs from the site's variable fonts into `res/font` and `Assets/Fonts` |
+| Paper texture | `scripts/build-textures.py` bakes grain, fibre and one composited surface into the app assets |
+| Icons | one engraved set on a 24-unit grid (`InkGlyph`), mirrored as Paths in the rail |
+| Motion | 200–280ms easing, entrance stagger, sliding tab indicator, letterpress springs |
+
+Both scripts are deterministic and checked in: rerun them only when the type or the
+texture changes.
 
 ### Reading without an account
 

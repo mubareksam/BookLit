@@ -61,7 +61,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Spacing="2">
                             <TextBlock Text="TODAY'S GOAL" Style="{StaticResource LabelText}" />
-                            <TextBlock x:Name="GoalPercent" FontFamily="Georgia" FontSize="32" FontWeight="SemiBold"
+                            <TextBlock x:Name="GoalPercent" FontFamily="{StaticResource FontDisplay}" FontSize="32" FontWeight="SemiBold"
                                        Foreground="{StaticResource InkBrush}" />
                         </StackPanel>
                         <TextBlock x:Name="GoalMinutes" Grid.Column="1" VerticalAlignment="Bottom" FontSize="11"
