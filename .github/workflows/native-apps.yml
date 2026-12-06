@@ -121,13 +121,37 @@ jobs:
         env:
           BOOKLIT_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0-dev' }}
         run: |
-          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          if (-not (Test-Path $iscc)) {
-            choco install innosetup --no-progress -y
+          $ErrorActionPreference = 'Stop'
+
+          function Find-Iscc {
+            foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+              foreach ($edition in @('Inno Setup 6', 'Inno Setup 5')) {
+                $candidate = Join-Path $root "$edition\ISCC.exe"
+                if (Test-Path $candidate) { return $candidate }
+              }
+            }
+            return $null
           }
+
+          $iscc = Find-Iscc
+          if (-not $iscc) {
+            Write-Host 'ISCC.exe not on PATH, installing Inno Setup'
+            choco install innosetup --no-progress -y
+            $iscc = Find-Iscc
+          }
+          if (-not $iscc) {
+            Write-Host '::error::ISCC.exe could not be found or installed on this runner'
+            exit 1
+          }
+          Write-Host "Using $iscc"
+
           $version = $env:BOOKLIT_VERSION.TrimStart('v')
-          & $iscc "/DMyAppVersion=$version" 'installer\booklit.iss'
-          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          $output = & $iscc "/DMyAppVersion=$version" 'installer\booklit.iss' 2>&1
+          $output | ForEach-Object { Write-Host $_ }
+          if ($LASTEXITCODE -ne 0) {
+            $output | Select-Object -Last 25 | ForEach-Object { Write-Host "::error::$_" }
+            exit $LASTEXITCODE
+          }
           Get-Item '../../out/installer/Booklit-Windows-Setup.exe' | Select-Object Name, Length
 
       - name: Upload Windows installer
