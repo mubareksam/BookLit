@@ -80,6 +80,89 @@ public sealed record ReadingSession(
         TrustScore: Reader.Int(json, "trust_score"));
 }
 
+/// <summary>
+/// Two kinds, one desk: a sticky is a thought kept in sight, a note is a page.
+/// The same shape the web client stores, so the desk is shared.
+/// </summary>
+public sealed record Note(
+    string Id,
+    string Kind,
+    string Title,
+    string Body,
+    string Color,
+    string? BookId,
+    int? Page,
+    bool Pinned,
+    string CreatedAt,
+    string UpdatedAt)
+{
+    public bool IsSticky => Kind == "sticky";
+
+    public string MetaLabel => IsSticky
+        ? "sticky"
+        : Page is { } page ? $"p.{page}" : "note";
+
+    public static Note From(JsonElement json)
+    {
+        var kind = Reader.Text(json, "kind", "note");
+        if (kind != "sticky" && kind != "note") kind = "note";
+
+        string? bookId = null;
+        if (json.TryGetProperty("book_id", out var book) && book.ValueKind == JsonValueKind.String)
+        {
+            bookId = book.GetString();
+        }
+
+        int? page = null;
+        if (json.TryGetProperty("page", out var pageJson) && pageJson.ValueKind == JsonValueKind.Number)
+        {
+            page = pageJson.GetInt32();
+        }
+
+        var created = Reader.Text(json, "created_at", DateTimeOffset.UtcNow.ToString("o"));
+
+        return new Note(
+            Id: Reader.Text(json, "id"),
+            Kind: kind,
+            Title: Reader.Text(json, "title"),
+            Body: Reader.Text(json, "body"),
+            Color: Reader.Text(json, "color", "spruce"),
+            BookId: bookId,
+            Page: page,
+            Pinned: json.TryGetProperty("pinned", out var pinned) && pinned.ValueKind == JsonValueKind.True,
+            CreatedAt: created,
+            UpdatedAt: Reader.Text(json, "updated_at", created));
+    }
+}
+
+/// <summary>What the server decided about a session. The client never invents this.</summary>
+public sealed record SessionVerdict(
+    bool Verified,
+    string Tier,
+    int TrustScore,
+    string Message,
+    int HonestyBefore,
+    int HonestyAfter,
+    int HonestyDelta,
+    double MinutesLogged,
+    int WordsPerMinute,
+    double ExpectedMinutes,
+    bool ChallengeEligible,
+    bool StrikeIssued,
+    bool HasLineEvidence,
+    IReadOnlyList<string> Flags)
+{
+    public string TierLabel => Verified ? "verified" : Tier switch
+    {
+        "none" => "logged, not scanned",
+        _ => Tier,
+    };
+
+    public string HonestyLabel => HonestyDelta == 0
+        ? $"{HonestyAfter}/1000 · unchanged"
+        : $"{HonestyAfter}/1000 · {(HonestyDelta > 0 ? "+" : "")}{HonestyDelta}";
+}
+
 public sealed record FeedEntry(string Username, string Summary, string When);
 
 public sealed record SearchHit(
@@ -99,6 +182,16 @@ public sealed class Snapshot
     public Reader? Reader { get; init; }
     public IReadOnlyList<Book> Books { get; init; } = Array.Empty<Book>();
     public IReadOnlyList<ReadingSession> Sessions { get; init; } = Array.Empty<ReadingSession>();
+    public IReadOnlyList<Note> Notes { get; init; } = Array.Empty<Note>();
+
+    public IReadOnlyList<TbrCard> Pile =>
+        Books.Where(b => b.Status == "tbr")
+              .Select(b => new TbrCard(b))
+              .ToList();
+
+    public int VerifiedSessions => Sessions.Count(s => s.Verified);
+
+    public int TotalPages => Sessions.Sum(s => Math.Max(0, s.EndPage - s.StartPage));
 
     public Book? ActiveBook => Books.FirstOrDefault(b => b.Status == "reading");
 
@@ -132,6 +225,15 @@ public sealed class Snapshot
             }
         }
 
+        var notes = new List<Note>();
+        if (json.TryGetProperty("notes", out var notesJson) && notesJson.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var entry in notesJson.EnumerateObject())
+            {
+                if (entry.Value.ValueKind == JsonValueKind.Object) notes.Add(Note.From(entry.Value));
+            }
+        }
+
         Reader? reader = null;
         if (json.TryGetProperty("profile", out var profile))
         {
@@ -143,8 +245,21 @@ public sealed class Snapshot
             Reader = reader,
             Books = books.OrderBy(b => b.Title, StringComparer.OrdinalIgnoreCase).ToList(),
             Sessions = sessions.OrderByDescending(s => s.EndedAt, StringComparer.Ordinal).ToList(),
+            // Stickies first, then newest page notes: the desk, not a filing cabinet.
+            Notes = notes
+                .OrderByDescending(n => n.Pinned)
+                .ThenByDescending(n => n.IsSticky)
+                .ThenByDescending(n => n.UpdatedAt, StringComparer.Ordinal)
+                .ToList(),
         };
     }
 }
 
 public sealed record AuthResult(string Token, Reader Reader, Snapshot Snapshot, string? RecoveryCode);
+
+/// <summary>The next book in the pile, with the one number that matters: how long.</summary>
+public sealed record TbrCard(Book Book)
+{
+    /// <summary>Minutes at an unhurried 238 words per minute, ~280 words a page.</summary>
+    public int EstimatedMinutes => Math.Max(15, (int)Math.Round(Book.PageCount * 280 / 238.0));
+}

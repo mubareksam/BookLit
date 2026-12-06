@@ -20,6 +20,9 @@ import {
   GENRE_META,
   PublicReaderProfile,
   ReadingChallenge,
+  ReadingNote,
+  NoteColor,
+  NoteKind,
   ReadingDuel,
   ReadingGoalType,
   ReadingMedium,
@@ -57,6 +60,7 @@ export type ActiveNavView =
   | 'challenges'
   | 'library'
   | 'tbr'
+  | 'notes'
   | 'sessions'
   | 'verification'
   | 'stats'
@@ -288,6 +292,20 @@ interface BooklitContextValue {
   /** Reading without an account: a device-local shelf keyed to a guest id. */
   isGuest: boolean;
   enterGuestMode: () => Promise<void>;
+  /** Sticky notes and page notes, stored with the shelf and synced like it. */
+  notes: ReadingNote[];
+  saveNote: (input: {
+    id?: string;
+    kind: NoteKind;
+    title: string;
+    body: string;
+    color?: NoteColor;
+    bookId?: string | null;
+    page?: number | null;
+    pinned?: boolean;
+  }) => Promise<ReadingNote>;
+  deleteNote: (id: string) => Promise<void>;
+  toggleNotePinned: (id: string) => Promise<void>;
   /** Ask for an account, from inside the app rather than the front door. */
   promptForAccount: (reason?: string) => void;
   accountPromptReason: string | null;
@@ -593,6 +611,19 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
     },
     [ready, activeUserId],
     null
+  );
+
+  const notes = useLiveQuery(
+    async () =>
+      ready && activeUserId && db
+        ? (await db.notes.where('user_id').equals(activeUserId).toArray()).sort(
+            (a, b) =>
+              Number(b.pinned) - Number(a.pinned) ||
+              new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
+          )
+        : [],
+    [ready, activeUserId],
+    [] as ReadingNote[]
   );
 
   const pendingSyncCount = useLiveQuery(
@@ -1943,6 +1974,63 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
     [activeUserId]
   );
 
+  const saveNote = useCallback(
+    async (input: {
+      id?: string;
+      kind: NoteKind;
+      title: string;
+      body: string;
+      color?: NoteColor;
+      bookId?: string | null;
+      page?: number | null;
+      pinned?: boolean;
+    }): Promise<ReadingNote> => {
+      if (!activeUserId || !db) {
+        throw new Error('Sign in to keep notes.');
+      }
+      const now = new Date().toISOString();
+      const existing = input.id ? await db.notes.get(input.id) : null;
+      const note: ReadingNote = {
+        id: input.id ?? `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        user_id: activeUserId,
+        kind: input.kind,
+        title: input.title.trim().slice(0, 120),
+        body: input.body.slice(0, 4000),
+        color: input.color ?? existing?.color ?? (input.kind === 'sticky' ? 'ochre' : 'spruce'),
+        book_id: input.bookId ?? existing?.book_id ?? null,
+        page: input.page ?? existing?.page ?? null,
+        pinned: input.pinned ?? existing?.pinned ?? false,
+        created_at: existing?.created_at ?? now,
+        updated_at: now,
+      };
+      await db.notes.put(note);
+      await queueForSync('note', 'upsert', note);
+      if (isOnline) await flushSyncQueue(activeUserId).catch(() => {});
+      return note;
+    },
+    [activeUserId, isOnline, queueForSync]
+  );
+
+  const deleteNote = useCallback(
+    async (id: string) => {
+      if (!activeUserId || !db) return;
+      await db.notes.delete(id);
+      await queueForSync('note', 'delete', { id });
+      if (isOnline) await flushSyncQueue(activeUserId).catch(() => {});
+    },
+    [activeUserId, isOnline, queueForSync]
+  );
+
+  const toggleNotePinned = useCallback(
+    async (id: string) => {
+      if (!db) return;
+      const note = await db.notes.get(id);
+      if (!note) return;
+      await saveNote({ ...note, id: note.id, pinned: !note.pinned });
+    },
+    [saveNote]
+  );
+
   const deleteAccount = useCallback(async () => {
     if (!activeUserId || isGuestUserId(activeUserId)) return;
     // Remove the durable server record first (account, snapshots, tethers,
@@ -2041,6 +2129,11 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
     applyStreakInsurance,
     exportUserData,
     deleteAccount,
+
+    notes,
+    saveNote,
+    deleteNote,
+    toggleNotePinned,
 
     isGuest,
     enterGuestMode,

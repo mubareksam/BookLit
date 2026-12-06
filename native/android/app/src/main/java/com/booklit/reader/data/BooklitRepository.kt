@@ -39,7 +39,79 @@ class BooklitRepository(context: Context) {
 
     suspend fun snapshot(): Snapshot = api.loadSnapshot(baseUrl, requireToken())
 
-    suspend fun feed(): List<FeedEntry> = runCatching { api.feed(baseUrl, requireToken()) }.getOrDefault(emptyList())
+    suspend fun feed(): List<FeedEntry> =
+        runCatching { api.feed(baseUrl, requireToken()) }.getOrDefault(emptyList())
+
+    suspend fun profile(username: String): PublicProfile? =
+        api.profile(baseUrl, requireToken(), username)
+
+    suspend fun spark(eventId: String): Boolean = api.toggleSpark(baseUrl, requireToken(), eventId)
+
+    suspend fun tether(userId: String): Boolean = api.toggleTether(baseUrl, requireToken(), userId)
+
+    suspend fun challenges(): List<ChallengeRow> =
+        runCatching { api.challenges(baseUrl, requireToken(), store.userId) }.getOrDefault(emptyList())
+
+    // ---- notes ------------------------------------------------------------
+
+    fun localNotes(): List<Note> = runCatching {
+        val array = JSONArray(store.notesJson)
+        val out = mutableListOf<Note>()
+        for (i in 0 until array.length()) {
+            array.optJSONObject(i)?.let { out.add(Note.from(it)) }
+        }
+        out.sortedWith(compareByDescending<Note> { it.pinned }.thenByDescending { it.updatedAt })
+    }.getOrDefault(emptyList())
+
+    private fun writeLocalNotes(notes: List<Note>) {
+        val array = JSONArray()
+        notes.forEach { array.put(it.toJson(store.userId ?: "local")) }
+        store.notesJson = array.toString()
+    }
+
+    /** Saves a note locally, then pushes it if there is an account. */
+    suspend fun saveNote(note: Note): List<Note> {
+        val notes = localNotes().filterNot { it.id == note.id } + note
+        writeLocalNotes(notes)
+        if (hasSession) {
+            runCatching {
+                val items = JSONArray().put(
+                    syncItem(note.id, "note", note.toJson(userId()), note.updatedAt)
+                )
+                api.push(baseUrl, requireToken(), items)
+            }
+        }
+        return localNotes()
+    }
+
+    suspend fun deleteNote(id: String): List<Note> {
+        val notes = localNotes().filterNot { it.id == id }
+        writeLocalNotes(notes)
+        if (hasSession) {
+            runCatching {
+                val items = JSONArray().put(
+                    syncItem(id, "note", JSONObject().put("id", id), Instant.now().toString())
+                        .put("operation", "delete")
+                )
+                api.push(baseUrl, requireToken(), items)
+            }
+        }
+        return localNotes()
+    }
+
+    /** Merge what the server holds into what the device holds. */
+    fun mergeNotes(remote: List<Note>): List<Note> {
+        if (remote.isEmpty()) return localNotes()
+        val merged = (remote.associateBy { it.id } + localNotes().associateBy { it.id }).values.toList()
+        writeLocalNotes(merged)
+        return localNotes()
+    }
+
+    var appearance: String
+        get() = store.appearance
+        set(value) {
+            store.appearance = value
+        }
 
     suspend fun search(query: String): List<SearchHit> = api.search(baseUrl, query)
 
@@ -92,70 +164,49 @@ class BooklitRepository(context: Context) {
     }
 
     /**
-     * Logs a self-reported session and moves the bookmark.
+     * Score a session on the server, then commit it.
      *
-     * This is deliberately the *unverified* path: without a live page scan there
-     * is no proof, so the session is written exactly as the website writes a
-     * manual log — verified=false, tier "none", honesty 740/1000, no challenge
-     * credit. It can never fake a duel result or a strike-free streak.
+     * One click used to write "you read something" with a made-up trust score.
+     * Now the app collects real evidence — the pages, a monotonic timer, and the
+     * lines the reader actually saw at each end — and asks the server's
+     * verification engine for the verdict. The app never decides its own honesty
+     * score, and it never claims a camera scan it did not take.
      */
-    suspend fun logSession(
+    suspend fun scoreAndSaveSession(
         book: Book,
         startPage: Int,
         endPage: Int,
-        minutes: Double
-    ): Snapshot {
+        startLine: String,
+        endLine: String,
+        startedAtIso: String,
+        monotonicSeconds: Long,
+        notes: String
+    ): ScoredSession {
         val token = requireToken()
-        val endedAt = Instant.now()
-        val startedAt = endedAt.minusSeconds((minutes * 60).toLong())
-        val sessionId = "sess-${UUID.randomUUID()}"
-        val now = endedAt.toString()
-
-        val session = JSONObject()
-            .put("id", sessionId)
-            .put("user_id", userId())
-            .put("book_id", book.id)
+        val body = JSONObject()
+            .put("bookId", book.id)
             .put("medium", "physical")
-            .put("started_at", startedAt.toString())
-            .put("ended_at", now)
-            .put("start_page", startPage)
-            .put("end_page", endPage)
-            .put("verified", false)
-            .put("live_camera_verified", false)
-            .put("challenge_eligible", false)
-            .put("challenge_id", JSONObject.NULL)
-            .put("verification_tier", "none")
-            .put("trust_score", 740)
-            .put("trust_scale", 1000)
-            .put("predicted_minutes", minutes)
-            .put("actual_minutes", minutes)
-            .put("wpm_observed", 0)
-            .put("wpm_expected_range_low", 0)
-            .put("wpm_expected_range_high", 0)
-            .put("flags_json", JSONArray())
-            .put("strike_issued", false)
-            .put("cure_session_id", JSONObject.NULL)
-            .put("synced", true)
-            .put("notes", "Logged in the Booklit Android app (self-reported).")
+            .put("startPage", startPage)
+            .put("endPage", endPage)
+            .put("startedAt", startedAtIso)
+            .put("endedAt", Instant.now().toString())
+            .put("monotonicSeconds", monotonicSeconds)
+            .put("startLine", startLine)
+            .put("endLine", endLine)
+            .put("notes", notes)
 
-        val bookmark = JSONObject()
-            .put("id", book.id)
-            .put("user_id", userId())
-            .put("title", book.title)
-            .put("author", book.author)
-            .put("page_count", book.pageCount)
-            .put("current_page", endPage)
-            .put("status", if (book.pageCount in 1..endPage) "finished" else book.status)
-            .put("genre", JSONArray(book.genre))
-            .put("difficulty_band", book.difficulty)
-            .put("medium_default", "physical")
-            .put("updated_at", now)
-
+        val scored = api.scoreSession(baseUrl, token, body)
+        val now = Instant.now().toString()
         val items = JSONArray()
-            .put(syncItem(sessionId, "session", session, now))
-            .put(syncItem(book.id, "book", bookmark, now))
+            .put(syncItem(scored.sessionJson.optString("id"), "session", scored.sessionJson, now))
+            .put(syncItem(scored.bookJson.optString("id"), "book", scored.bookJson, now))
+        scored.eventJsons.forEach { event ->
+            items.put(
+                syncItem(event.optString("id"), "verification_event", event, now)
+            )
+        }
         api.push(baseUrl, token, items)
-        return api.loadSnapshot(baseUrl, token)
+        return scored
     }
 
     fun signOut() = store.clear()

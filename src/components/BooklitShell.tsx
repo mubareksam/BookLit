@@ -10,6 +10,7 @@ import {
   Home,
   Layers,
   ListTodo,
+  NotebookPen,
   Play,
   Plus,
   Radio,
@@ -64,6 +65,13 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'library', label: 'Library', shortLabel: 'Library', icon: BookOpen, hint: 'Your books' },
   { id: 'tbr', label: 'TBR Queue', shortLabel: 'TBR', icon: ListTodo, hint: 'Up next' },
   {
+    id: 'notes',
+    label: 'Notes',
+    shortLabel: 'Notes',
+    icon: NotebookPen,
+    hint: 'Stickies & notes',
+  },
+  {
     id: 'sessions',
     label: 'Sessions & Honesty',
     shortLabel: 'Verify',
@@ -108,6 +116,10 @@ const TbrView = dynamic(() => import('@/components/views/TbrView').then((m) => m
   ssr: false,
   loading: ViewFallback,
 });
+const NotesView = dynamic(() => import('@/components/views/NotesView').then((m) => m.NotesView), {
+  ssr: false,
+  loading: ViewFallback,
+});
 const SessionsAndVerificationView = dynamic(
   () =>
     import('@/components/views/SessionsAndVerificationView').then(
@@ -146,14 +158,14 @@ const BOTTOM_TABS: Array<{ id: ActiveNavView | 'more'; label: string; icon: NavI
 /** Grouped overflow so similar destinations stack instead of sprawling. */
 const MORE_GROUPS: Array<{ title: string; ids: ActiveNavView[] }> = [
   { title: 'Compete', ids: ['challenges'] },
-  { title: 'Reading', ids: ['tbr', 'sessions'] },
+  { title: 'Reading', ids: ['tbr', 'notes', 'sessions'] },
   { title: 'Insights', ids: ['stats', 'recommendations', 'live_watch'] },
   { title: 'Account', ids: ['settings'] },
 ];
 
 const SIDEBAR_GROUPS: Array<{ title: string; ids: ActiveNavView[] }> = [
   { title: 'Social', ids: ['social'] },
-  { title: 'Read', ids: ['dashboard', 'library', 'tbr'] },
+  { title: 'Read', ids: ['dashboard', 'library', 'tbr', 'notes'] },
   { title: 'Compete', ids: ['challenges', 'sessions'] },
   { title: 'Insights', ids: ['stats', 'recommendations', 'live_watch'] },
   { title: 'Account', ids: ['settings'] },
@@ -195,7 +207,14 @@ export function BooklitShell() {
       if (event.key === 'Escape') setMoreOpen(false);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    // Without this the page behind the sheet scrolls under the finger, which
+    // is exactly how a sheet starts to look broken.
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previous;
+    };
   }, [moreOpen]);
 
   if (!ready) {
@@ -234,10 +253,10 @@ export function BooklitShell() {
       : activeView === id;
 
   return (
-    <div className="min-h-screen w-full max-w-[100vw] overflow-x-hidden flex flex-col lg:flex-row bg-[color:var(--paper)] text-[color:var(--ink)]">
+    <div className="min-h-[100dvh] w-full max-w-full overflow-x-clip flex flex-col lg:flex-row bg-[color:var(--paper)] text-[color:var(--ink)]">
       {/* WEB MODE: grouped left sidebar (desktop only) */}
       {!isPwa && (
-        <aside className="hidden lg:flex lg:w-60 xl:w-64 shrink-0 flex-col border-r border-[color:var(--line)] bg-[color:var(--surface)] px-3.5 py-5 sticky top-0 h-screen">
+        <aside className="hidden lg:flex lg:w-60 xl:w-64 shrink-0 flex-col border-r border-[color:var(--line)] bg-[color:var(--surface)] px-3.5 py-5 sticky top-0 h-[100dvh] overflow-y-auto">
           <div className="flex items-center justify-between px-2 mb-4">
             <button
               type="button"
@@ -413,6 +432,7 @@ export function BooklitShell() {
             (guestLocked ? <GuestGate scope="challenges" /> : <ChallengesView />)}
           {activeView === 'library' && <LibraryView />}
           {activeView === 'tbr' && <TbrView />}
+          {activeView === 'notes' && <NotesView />}
           {(activeView === 'sessions' || activeView === 'verification') && (
             <SessionsAndVerificationView />
           )}
@@ -482,10 +502,10 @@ export function BooklitShell() {
           onClick={() => setMoreOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-t-3xl card-paper-lift !rounded-b-none max-h-[80vh] overflow-y-auto pb-[env(safe-area-inset-bottom)]"
+            className="w-full max-w-md rounded-t-3xl card-paper-lift !rounded-b-none flex flex-col max-h-[85dvh]"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="sticky top-0 bg-[color:var(--surface)]/95 backdrop-blur px-4 pt-3 pb-2 border-b border-[color:var(--line)] flex items-center justify-between">
+            <div className="shrink-0 px-4 pt-3 pb-2 border-b border-[color:var(--line)] flex items-center justify-between">
               <span className="font-display text-sm font-semibold">More pages</span>
               <button
                 type="button"
@@ -497,7 +517,7 @@ export function BooklitShell() {
               </button>
             </div>
 
-            <div className="px-3 py-2 space-y-3">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-2 space-y-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
               <button
                 type="button"
                 onClick={() => {

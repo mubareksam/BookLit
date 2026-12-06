@@ -32,6 +32,7 @@ import com.booklit.reader.ui.components.HonestyStamp
 import com.booklit.reader.ui.components.InkDivider
 import com.booklit.reader.ui.components.InkGlyph
 import com.booklit.reader.ui.components.InkIcon
+import com.booklit.reader.ui.components.InkIconButton
 import com.booklit.reader.ui.components.LetterpressButton
 import com.booklit.reader.ui.components.MarkerHeading
 import com.booklit.reader.ui.components.OpenBookMark
@@ -60,7 +61,8 @@ fun TodayScreen(
     state: UiState,
     onStartSession: (Book) -> Unit,
     onAddBook: () -> Unit,
-    onOpenLibrary: () -> Unit
+    onOpenLibrary: () -> Unit,
+    onOpenMore: () -> Unit = {}
 ) {
     val colors = paperInk
     val reader = state.reader
@@ -73,7 +75,9 @@ fun TodayScreen(
     }
     val goal = reader?.goalTarget ?: 30
     val progress = (todayMinutes / goal.coerceAtLeast(1)).toFloat()
-    val hour = today.atStartOfDay().hour
+    // The hour of *now*, not of midnight — this is why the app used to greet
+    // every reader with "Morning" whatever time it was.
+    val hour = java.time.LocalTime.now().hour
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
@@ -91,6 +95,12 @@ fun TodayScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         SectionLabel(today.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())))
                         Spacer(Modifier.weight(1f))
+                        InkIconButton(
+                            glyph = InkGlyph.Chevron,
+                            label = "More pages",
+                            onClick = onOpenMore,
+                            tint = colors.inkMute
+                        )
                     }
                     SpacerH(Space.xs)
                     Text(
@@ -159,7 +169,7 @@ fun TodayScreen(
                         ProgressRule(active.progress)
                         SpacerH(Space.md)
                         LetterpressButton(
-                            label = "Log a session",
+                            label = "Start a session",
                             onClick = { onStartSession(active) },
                             glyph = InkGlyph.Clock
                         )

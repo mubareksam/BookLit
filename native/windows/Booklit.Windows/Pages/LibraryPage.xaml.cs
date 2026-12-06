@@ -117,14 +117,14 @@ public sealed partial class LibraryPage : Page
         });
         info.Children.Add(new Button
         {
-            Content = "Log a session",
+            Content = "Start a session",
             Style = (Style)Application.Current.Resources["GhostButton"],
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 4, 0, 0),
         });
         if (info.Children[^1] is Button logButton)
         {
-            logButton.Click += async (_, _) => await SessionDialog.ShowAsync(XamlRoot, book, onSaved: LoadAsync);
+            logButton.Click += async (_, _) => await SessionDialog.StartAsync(XamlRoot, book);
         }
         Grid.SetColumn(info, 1);
         grid.Children.Add(info);

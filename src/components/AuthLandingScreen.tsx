@@ -357,7 +357,7 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
   const showTabs = mode === 'signin' || mode === 'signup';
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden flex flex-col relative">
+    <div className="min-h-[100dvh] w-full overflow-x-clip flex flex-col relative">
       <header className="w-full max-w-6xl mx-auto px-5 pt-[calc(env(safe-area-inset-top)+1.1rem)] pb-4 flex items-center justify-between gap-3">
         <BooklitLogo size="md" />
         <div className="flex items-center gap-2">
@@ -382,7 +382,7 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
         </div>
       </header>
 
-      <main className="w-full max-w-6xl mx-auto px-5 py-6 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center flex-1">
+      <main className="w-full max-w-6xl mx-auto px-5 py-6 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start lg:items-center flex-1 min-w-0">
         {/* Editorial column: the reading desk */}
         <section className="lg:col-span-6 space-y-7">
           <div className="inline-flex items-center gap-2 chip-accent !px-3 !py-1">

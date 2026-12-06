@@ -291,10 +291,14 @@ Sign out and you are back on the guest shelf, not on a wall.
 ### What the native apps cover
 
 Sign in, create an account, reset with a recovery code, mint a fresh code; Today
-(streak, session, trust), Library (search + add books), Feed, and Profile. The
-duel arena and live camera verification stay web-only for now — the native
-session record is written with `verification_tier: 'none'`, so a native client can
-never award itself a verified tier, a strike or duel credit.
+(streak, session, Honest Rate), Library (search + add books), the pile, notes,
+feed, reader profiles and the arena (Android), and Profile with dark stock.
+
+Sessions are scored on the server. Both clients send evidence — start/end page, the
+first and last line typed from those pages, and a monotonic stopwatch — to
+`POST /api/sessions/score`, which runs the same verification engine the website
+runs. A native client cannot award itself a trust score, and typed lines never make
+a session `verified` or duel-eligible: only a live page scan does.
 
 ### iPhone and iPad
 

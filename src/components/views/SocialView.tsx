@@ -323,6 +323,11 @@ export function SocialView() {
                         onClick={() => spark(ev.id, Boolean(ev.sparkedByMe))}
                         aria-pressed={Boolean(ev.sparkedByMe)}
                         aria-label={ev.sparkedByMe ? 'Remove spark' : 'Spark this activity'}
+                        title={
+                          ev.sparkedByMe
+                            ? 'You sparked this. Sparks are endorsements — they show on the reader’s profile and lift their rank.'
+                            : 'Spark this: an endorsement that lands on the reader’s profile and lifts their rank.'
+                        }
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-semibold shrink-0 transition ${
                           ev.sparkedByMe
                             ? 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300'

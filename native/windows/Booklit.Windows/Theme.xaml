@@ -17,6 +17,7 @@
     <SolidColorBrush x:Key="AccentDeepBrush" Color="#204738" />
     <SolidColorBrush x:Key="AccentSoftBrush" Color="#D7E8E0" />
     <SolidColorBrush x:Key="OnAccentBrush" Color="#FBF7EF" />
+    <SolidColorBrush x:Key="WarnBrush" Color="#B4761F" />
     <SolidColorBrush x:Key="DangerBrush" Color="#A33A2A" />
 
     <!-- The same three faces the website and the phone use, shipped as TTFs and

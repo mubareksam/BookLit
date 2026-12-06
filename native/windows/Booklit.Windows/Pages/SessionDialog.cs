@@ -1,0 +1,337 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+
+namespace Booklit.Windows;
+
+/// <summary>
+/// The honest session on Windows: open the book, read, come back.
+///
+/// Nothing here asks how long you read — the stopwatch started when you entered
+/// the page you opened on. When you finish, the pages and the two lines you
+/// typed go to the server, which decides the tier and the Honest Rate. A session
+/// can be clean, credited, and still unverified: only a live page scan makes it
+/// verified, and a typed line can never settle a duel.
+/// </summary>
+public static class SessionDialog
+{
+    private const long MinimumSeconds = 60;
+
+    /// <summary>Step one: the page you are opening on, and its first line.</summary>
+    public static async Task StartAsync(XamlRoot root, Book book)
+    {
+        if (!App.Api.IsSignedIn)
+        {
+            MainWindow.Shell?.ShowAuth();
+            return;
+        }
+        if (SessionRunner.Active)
+        {
+            MainWindow.Shell?.ShowSessionBar();
+            return;
+        }
+
+        var startPage = new TextBox
+        {
+            Text = Math.Max(1, book.CurrentPage + 1).ToString(),
+            Style = (Style)Application.Current.Resources["InkTextBox"],
+            Header = "Page you are opening on",
+            InputScope = new Microsoft.UI.Xaml.Input.InputScope
+            {
+                Names = { new Microsoft.UI.Xaml.Input.InputScopeName { Name = Microsoft.UI.Xaml.Input.InputScopeNameValue.Number } },
+            },
+        };
+        var firstLine = new TextBox
+        {
+            Style = (Style)Application.Current.Resources["InkTextBox"],
+            Header = "First line on that page",
+            PlaceholderText = "Type what you can see — this is evidence, not a scan",
+            TextWrapping = TextWrapping.Wrap,
+            AcceptsReturn = false,
+        };
+
+        var body = new StackPanel { Spacing = 8, MinWidth = 380 };
+        body.Children.Add(new TextBlock
+        {
+            Text = book.Title,
+            FontFamily = new FontFamily("Georgia"),
+            FontSize = 15,
+            Foreground = TodayPage.Brush("InkBrush"),
+            TextWrapping = TextWrapping.Wrap,
+        });
+        body.Children.Add(startPage);
+        body.Children.Add(firstLine);
+        body.Children.Add(new TextBlock
+        {
+            Text = "The clock starts now. Come back and finish when you stop reading.",
+            FontSize = 10,
+            Foreground = TodayPage.Brush("InkMuteBrush"),
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        var dialog = new ContentDialog
+        {
+            Title = "Open the book",
+            Content = body,
+            PrimaryButtonText = "Start reading",
+            CloseButtonText = "Not now",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = root,
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        var page = int.TryParse(startPage.Text, out var parsed) ? Math.Max(1, parsed) : Math.Max(1, book.CurrentPage + 1);
+        SessionRunner.Begin(book, page, firstLine.Text.Trim());
+        MainWindow.Shell?.ShowSessionBar();
+    }
+
+    /// <summary>Step two: the page you closed on, its last line, then the server's verdict.</summary>
+    public static async Task FinishAsync(XamlRoot root, Func<Task>? onSaved = null)
+    {
+        var live = SessionRunner.Current;
+        if (live is null) return;
+
+        if (!App.Api.IsSignedIn)
+        {
+            MainWindow.Shell?.ShowAuth();
+            return;
+        }
+
+        var endPage = new TextBox
+        {
+            Text = Math.Min(live.StartPage + 12, Math.Max(live.Book.PageCount, live.StartPage + 1)).ToString(),
+            Style = (Style)Application.Current.Resources["InkTextBox"],
+            Header = "Page you stopped on",
+        };
+        var lastLine = new TextBox
+        {
+            Style = (Style)Application.Current.Resources["InkTextBox"],
+            Header = "Last line on that page",
+            PlaceholderText = "The last sentence you read",
+            TextWrapping = TextWrapping.Wrap,
+        };
+        var clock = new TextBlock
+        {
+            Text = $"{live.ClockLabel} on the clock · {live.Minutes:0.0} minutes",
+            FontFamily = new FontFamily("Consolas"),
+            FontSize = 11,
+            Foreground = TodayPage.Brush("InkSoftBrush"),
+        };
+
+        var body = new StackPanel { Spacing = 8, MinWidth = 380 };
+        body.Children.Add(new TextBlock
+        {
+            Text = live.Book.Title,
+            FontFamily = new FontFamily("Georgia"),
+            FontSize = 15,
+            Foreground = TodayPage.Brush("InkBrush"),
+            TextWrapping = TextWrapping.Wrap,
+        });
+        body.Children.Add(clock);
+        body.Children.Add(endPage);
+        body.Children.Add(lastLine);
+        body.Children.Add(new TextBlock
+        {
+            Text = $"Started on page {live.StartPage}. Nothing is saved until the server scores it.",
+            FontSize = 10,
+            Foreground = TodayPage.Brush("InkMuteBrush"),
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        var dialog = new ContentDialog
+        {
+            Title = "Close the book",
+            Content = body,
+            PrimaryButtonText = "Save this session",
+            SecondaryButtonText = "Throw it away",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = root,
+        };
+
+        SessionVerdict? verdict = null;
+        Snapshot? snapshot = null;
+
+        dialog.PrimaryButtonClick += async (_, args) =>
+        {
+            var deferral = args.GetDeferral();
+            try
+            {
+                var target = int.TryParse(endPage.Text, out var parsed) ? parsed : 0;
+                if (target <= live.StartPage)
+                {
+                    args.Cancel = true;
+                    ShowError(body, "The end page has to be past the start page — that is what proves you moved.");
+                    return;
+                }
+                if (live.ElapsedSeconds < MinimumSeconds)
+                {
+                    args.Cancel = true;
+                    ShowError(body, $"A session has to run at least a minute. You are at {live.ElapsedSeconds}s.");
+                    return;
+                }
+
+                var result = await App.Api.ScoreSessionAsync(
+                    live.Book,
+                    live.StartPage,
+                    target,
+                    live.StartLine,
+                    lastLine.Text.Trim(),
+                    live.StartedAt,
+                    live.ElapsedSeconds);
+
+                verdict = result.Verdict;
+                snapshot = result.Snapshot;
+                SessionRunner.Cancel();
+            }
+            catch (Exception ex)
+            {
+                // Keep the session alive: a network failure must not eat the reading.
+                args.Cancel = true;
+                ShowError(body, ex.Message);
+            }
+            finally
+            {
+                deferral.Complete();
+            }
+        };
+
+        var choice = await dialog.ShowAsync();
+        if (choice == ContentDialogResult.Secondary)
+        {
+            SessionRunner.Cancel();
+            MainWindow.Shell?.ShowSessionBar();
+            return;
+        }
+
+        MainWindow.Shell?.ShowSessionBar();
+
+        if (verdict is not null)
+        {
+            if (onSaved is not null) await onSaved();
+            await ShowVerdictAsync(root, verdict, snapshot);
+        }
+        // Otherwise the dialog is still open with the clock running: nothing was lost.
+    }
+
+    /// <summary>The receipt. It says what the server decided, in the server's words.</summary>
+    public static async Task ShowVerdictAsync(XamlRoot root, SessionVerdict verdict, Snapshot? snapshot = null)
+    {
+        var body = new StackPanel { Spacing = 8, MinWidth = 380 };
+
+        var stamp = new Border
+        {
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1),
+            BorderBrush = TodayPage.Brush(verdict.Verified ? "AccentBrush" : "WarnBrush"),
+            Padding = new Thickness(8, 3, 8, 3),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Child = new TextBlock
+            {
+                Text = verdict.TierLabel.ToUpperInvariant(),
+                FontSize = 9,
+                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                CharacterSpacing = 90,
+                Foreground = TodayPage.Brush(verdict.Verified ? "AccentBrush" : "WarnBrush"),
+            },
+        };
+        body.Children.Add(stamp);
+
+        body.Children.Add(new TextBlock
+        {
+            Text = verdict.HonestyLabel,
+            FontFamily = new FontFamily("Georgia"),
+            FontSize = 20,
+            Foreground = TodayPage.Brush("InkBrush"),
+        });
+        body.Children.Add(new TextBlock
+        {
+            Text = $"Honest Rate {verdict.HonestyBefore} → {verdict.HonestyAfter}",
+            FontSize = 11,
+            FontFamily = new FontFamily("Consolas"),
+            Foreground = TodayPage.Brush("InkSoftBrush"),
+        });
+
+        body.Children.Add(new TextBlock
+        {
+            Text = $"{verdict.MinutesLogged:0.0} min logged · {verdict.WordsPerMinute} wpm observed · {verdict.ExpectedMinutes:0} min expected",
+            FontSize = 11,
+            Foreground = TodayPage.Brush("InkSoftBrush"),
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        if (!string.IsNullOrWhiteSpace(verdict.Message))
+        {
+            body.Children.Add(new TextBlock
+            {
+                Text = verdict.Message,
+                Style = (Style)Application.Current.Resources["ProseText"],
+                TextWrapping = TextWrapping.Wrap,
+            });
+        }
+
+        foreach (var flag in verdict.Flags)
+        {
+            body.Children.Add(new TextBlock
+            {
+                Text = $"· {flag}",
+                FontSize = 11,
+                Foreground = TodayPage.Brush("WarnBrush"),
+                TextWrapping = TextWrapping.Wrap,
+            });
+        }
+
+        if (verdict.StrikeIssued)
+        {
+            body.Children.Add(new TextBlock
+            {
+                Text = "A strike was recorded. Ten clean sessions take one back.",
+                FontSize = 11,
+                Foreground = TodayPage.Brush("DangerBrush"),
+                TextWrapping = TextWrapping.Wrap,
+            });
+        }
+
+        body.Children.Add(new TextBlock
+        {
+            Text = verdict.HasLineEvidence
+                ? "The lines you typed are recorded as evidence. They cannot make this verified, and they cannot settle a duel — a duel needs a live page scan at both ends."
+                : "No lines were typed, so this session has no page evidence. Scan the pages in the web app to have a session verified.",
+            FontSize = 10,
+            Foreground = TodayPage.Brush("InkMuteBrush"),
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        if (snapshot is not null)
+        {
+            body.Children.Add(new TextBlock
+            {
+                Text = $"{snapshot.Books.Count} books · {snapshot.Sessions.Count} sessions · {snapshot.VerifiedSessions} verified",
+                FontSize = 10,
+                FontFamily = new FontFamily("Consolas"),
+                Foreground = TodayPage.Brush("InkMuteBrush"),
+                TextWrapping = TextWrapping.Wrap,
+            });
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = "Your session",
+            Content = new ScrollViewer { Content = body, MaxHeight = 460 },
+            CloseButtonText = "Done",
+            XamlRoot = root,
+        };
+        await dialog.ShowAsync();
+    }
+
+    private static void ShowError(Panel host, string message)
+    {
+        host.Children.Add(new TextBlock
+        {
+            Text = message,
+            FontSize = 11,
+            Foreground = TodayPage.Brush("DangerBrush"),
+            TextWrapping = TextWrapping.Wrap,
+        });
+    }
+}

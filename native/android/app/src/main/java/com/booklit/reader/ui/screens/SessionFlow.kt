@@ -1,0 +1,322 @@
+package com.booklit.reader.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.booklit.reader.LiveSession
+import com.booklit.reader.data.SessionVerdict
+import com.booklit.reader.ui.components.Chip
+import com.booklit.reader.ui.components.GhostButton
+import com.booklit.reader.ui.components.HandNote
+import com.booklit.reader.ui.components.InkDivider
+import com.booklit.reader.ui.components.InkField
+import com.booklit.reader.ui.components.InkGlyph
+import com.booklit.reader.ui.components.InkIconButton
+import com.booklit.reader.ui.components.LetterpressButton
+import com.booklit.reader.ui.components.MarkerHeading
+import com.booklit.reader.ui.components.PaperCard
+import com.booklit.reader.ui.components.SectionLabel
+import com.booklit.reader.ui.components.SpacerH
+import com.booklit.reader.ui.components.SpacerW
+import com.booklit.reader.ui.theme.BooklitType
+import com.booklit.reader.ui.theme.Radius
+import com.booklit.reader.ui.theme.Space
+import com.booklit.reader.ui.theme.paperInk
+
+/**
+ * Logging a session, honestly.
+ *
+ * Three steps, because a session is three things: you opened a book at a page,
+ * you read for a measured stretch of time, and you closed it somewhere else
+ * having seen certain lines. The clock is monotonic and the engine on the server
+ * decides the trust — the app never awards itself a score. What this flow cannot
+ * do yet is photograph the page, so it says "logged, not verified" out loud
+ * rather than wearing a badge it did not earn.
+ */
+@Composable
+fun SessionFlowSheet(
+    session: LiveSession,
+    onStartLine: (String) -> Unit,
+    onStartPage: (String) -> Unit,
+    onEndPage: (String) -> Unit,
+    onEndLine: (String) -> Unit,
+    onStartClock: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onFinishReading: () -> Unit,
+    onSubmit: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val colors = paperInk
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
+            .background(colors.paper)
+            .verticalScroll(rememberScrollState())
+            .padding(Space.gutter)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MarkerHeading(text = "Session", hand = session.book.title)
+            Spacer(Modifier.weight(1f))
+            InkIconButton(glyph = InkGlyph.Close, label = "Close session", onClick = onCancel)
+        }
+        SpacerH(Space.sm)
+        InkDivider()
+        SpacerH(Space.md)
+
+        when (session.step) {
+            0 -> {
+                SectionLabel("Step 1 · open the book")
+                SpacerH(Space.xs)
+                Text(
+                    text = "Write the page you are opening and the first line you can see. " +
+                        "It is the closest this build gets to a page scan — and it is yours to keep.",
+                    style = BooklitType.prose,
+                    color = colors.inkSoft
+                )
+                SpacerH(Space.md)
+                InkField(
+                    value = session.startPage.toString(),
+                    onValueChange = onStartPage,
+                    label = "Page you are opening",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+                SpacerH(Space.sm)
+                InkField(
+                    value = session.startLine,
+                    onValueChange = onStartLine,
+                    label = "First line on that page",
+                    placeholder = "Type the opening words…"
+                )
+                SpacerH(Space.md)
+                LetterpressButton(
+                    label = "Start the clock",
+                    onClick = onStartClock,
+                    glyph = InkGlyph.Clock
+                )
+                SpacerH(Space.xs)
+                HandNote("Opening a book is the whole trick. The clock does the rest.")
+            }
+
+            1 -> {
+                SectionLabel("Step 2 · read")
+                SpacerH(Space.sm)
+                PaperCard {
+                    Text(
+                        text = formatClock(session.elapsedSeconds),
+                        style = BooklitType.numeral,
+                        color = colors.ink,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center
+                    )
+                    SpacerH(2.dp)
+                    Text(
+                        text = "on page ${session.startPage} of ${session.book.title}",
+                        style = BooklitType.small,
+                        color = colors.inkMute,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center
+                    )
+                }
+                SpacerH(Space.sm)
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    if (session.running) {
+                        GhostButton(
+                            label = "Pause",
+                            onClick = onPause,
+                            modifier = Modifier.weight(1f),
+                            glyph = InkGlyph.Clock
+                        )
+                    } else {
+                        LetterpressButton(
+                            label = "Resume",
+                            onClick = onResume,
+                            modifier = Modifier.weight(1f),
+                            glyph = InkGlyph.Clock
+                        )
+                    }
+                    SpacerW(Space.xs)
+                    LetterpressButton(
+                        label = "I'm done",
+                        onClick = onFinishReading,
+                        modifier = Modifier.weight(1f),
+                        glyph = InkGlyph.Check
+                    )
+                }
+                SpacerH(Space.sm)
+                HandNote(
+                    if (session.running) "Keep the phone face-down. The timer keeps counting."
+                    else "Paused. Resuming continues the same session."
+                )
+            }
+
+            else -> {
+                SectionLabel("Step 3 · close it")
+                SpacerH(Space.xs)
+                Text(
+                    text = "${session.minutes} minutes measured. Now the page you reached and the " +
+                        "last line you read — that is the evidence the server scores.",
+                    style = BooklitType.prose,
+                    color = colors.inkSoft
+                )
+                SpacerH(Space.md)
+                InkField(
+                    value = session.endPage,
+                    onValueChange = onEndPage,
+                    label = "Page you stopped on",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+                SpacerH(Space.sm)
+                InkField(
+                    value = session.endLine,
+                    onValueChange = onEndLine,
+                    label = "Last line you read",
+                    placeholder = "Type the last words you saw…"
+                )
+                SpacerH(Space.md)
+                LetterpressButton(
+                    label = if (session.saving) "Scoring…" else "Log this session",
+                    onClick = onSubmit,
+                    loading = session.saving,
+                    glyph = InkGlyph.Check
+                )
+                SpacerH(Space.xs)
+                GhostButton(label = "Discard", onClick = onCancel)
+                SpacerH(Space.xs)
+                HandNote("The server decides the honesty score, not the app.")
+            }
+        }
+
+        SpacerH(Space.lg)
+    }
+}
+
+/** The receipt. It says what happened, what it cost, and what it did not prove. */
+@Composable
+fun VerdictSheet(verdict: SessionVerdict, onDismiss: () -> Unit) {
+    val colors = paperInk
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet))
+            .background(colors.paper)
+            .verticalScroll(rememberScrollState())
+            .padding(Space.gutter)
+    ) {
+        SectionLabel(if (verdict.verified) "Verified" else "Logged")
+        SpacerH(Space.xs)
+        Text(
+            text = if (verdict.strikeIssued) "That one raised a flag." else "$verdict.pages pages, ${verdict.minutes} minutes.",
+            style = BooklitType.heading,
+            color = colors.ink
+        )
+        SpacerH(Space.xs)
+        HandNote(verdict.message.ifBlank { "Session recorded." })
+        SpacerH(Space.md)
+
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            StatPlate("Honest", "${verdict.trustScore}", Modifier.weight(1f))
+            StatPlate(
+                "Change",
+                if (verdict.honestyDelta >= 0) "+${verdict.honestyDelta}" else "${verdict.honestyDelta}",
+                Modifier.weight(1f)
+            )
+            StatPlate("Tier", verdict.tier.replaceFirstChar { it.uppercase() }, Modifier.weight(1f))
+        }
+        SpacerH(Space.md)
+
+        PaperCard(eyebrow = "How it was judged") {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Text("Measured", style = BooklitType.small, color = colors.inkMute, modifier = Modifier.weight(1f))
+                Text("${verdict.minutes} min", style = BooklitType.small, color = colors.ink)
+            }
+            SpacerH(4.dp)
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Text("Expected", style = BooklitType.small, color = colors.inkMute, modifier = Modifier.weight(1f))
+                Text("~${verdict.expectedMinutes} min", style = BooklitType.small, color = colors.ink)
+            }
+            SpacerH(4.dp)
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Text("Observed pace", style = BooklitType.small, color = colors.inkMute, modifier = Modifier.weight(1f))
+                Text("${verdict.wpm} wpm", style = BooklitType.small, color = colors.ink)
+            }
+            SpacerH(4.dp)
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Text("Page evidence", style = BooklitType.small, color = colors.inkMute, modifier = Modifier.weight(1f))
+                Text(if (verdict.hasLineEvidence) "typed lines" else "none", style = BooklitType.small, color = colors.ink)
+            }
+            if (verdict.flags.isNotEmpty()) {
+                SpacerH(Space.xs)
+                Text(
+                    text = verdict.flags.joinToString(" · "),
+                    style = BooklitType.small,
+                    color = colors.warn
+                )
+            }
+        }
+
+        SpacerH(Space.sm)
+        if (!verdict.verified) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Chip("Unverified")
+                Chip(if (verdict.challengeEligible) "Arena eligible (no)" else "Not duel-eligible")
+            }
+            SpacerH(Space.xs)
+            Text(
+                text = "A typed line is not a camera scan, so this session cannot settle a duel. " +
+                    "It still counts toward your habit, your streak page and your pile.",
+                style = BooklitType.small,
+                color = colors.inkMute
+            )
+        } else {
+            Chip("Verified · counts for duels", accent = true)
+        }
+
+        SpacerH(Space.md)
+        LetterpressButton(label = "Done", onClick = onDismiss, glyph = InkGlyph.Check)
+        SpacerH(Space.lg)
+    }
+}
+
+@Composable
+private fun StatPlate(label: String, value: String, modifier: Modifier = Modifier) {
+    val colors = paperInk
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(Radius.control))
+            .background(colors.surfaceAlt)
+            .padding(vertical = Space.sm, horizontal = Space.xs),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(text = value, style = BooklitType.heading, color = colors.ink)
+        SpacerH(2.dp)
+        Text(text = label.uppercase(), style = BooklitType.label, color = colors.inkMute)
+    }
+}
+
+private fun formatClock(seconds: Long): String {
+    val minutes = seconds / 60
+    val rest = seconds % 60
+    return "%02d:%02d".format(minutes, rest)
+}

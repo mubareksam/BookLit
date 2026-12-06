@@ -19,7 +19,7 @@ import {
 import { useBooklit } from '@/context/BooklitContext';
 import { GENRE_META } from '@/lib/types';
 import { predictBookFinish } from '@/lib/domain/speedModel';
-import { normalizeTrustScore } from '@/lib/domain/trust';
+import { computeReaderHonesty, normalizeTrustScore } from '@/lib/domain/trust';
 import { computeAchievementBadges } from '@/lib/domain/badges';
 
 export function DashboardView() {
@@ -64,14 +64,13 @@ export function DashboardView() {
     [sessions]
   );
 
-  const avgTrust = useMemo(() => {
-    if (sessions.length === 0) return 1000;
-    const recent = sessions.slice(0, 6);
-    return Math.round(
-      recent.reduce((acc, s) => acc + normalizeTrustScore(s.trust_score, s.trust_scale), 0) /
-        recent.length
-    );
-  }, [sessions]);
+  // The same function the server uses for every public profile, so the number
+  // under your own name matches the one other readers see.
+  const honesty = useMemo(
+    () => computeReaderHonesty({ sessions, strikeCount: user?.strike_count ?? 0 }),
+    [sessions, user?.strike_count]
+  );
+  const avgTrust = honesty.score;
 
   const primaryPred = useMemo(() => {
     if (!primaryReading) return null;
@@ -320,6 +319,12 @@ export function DashboardView() {
                 {avgTrust}
                 <span className="text-[11px] text-[color:var(--ink-mute)]">/1000</span>
               </div>
+              {honesty.strikePenalty > 0 && (
+                <div className="text-[10px] text-signal-warn tabular-nums">
+                  −{honesty.strikePenalty} for {user?.strike_count} strike
+                  {(user?.strike_count ?? 0) === 1 ? '' : 's'}
+                </div>
+              )}
             </div>
           </div>
         </div>

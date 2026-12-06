@@ -7,7 +7,7 @@ import {
 } from '@/lib/server/store';
 import { computeAchievementBadges } from '@/lib/domain/badges';
 import { scoreField } from '@/lib/domain/fuzzySearch';
-import { normalizeTrustScore } from '@/lib/domain/trust';
+import { computeReaderHonesty, normalizeTrustScore } from '@/lib/domain/trust';
 import { Book, PublicReaderProfile, ReadingSession, UserProfile } from '@/lib/types';
 import { settleExpiredDuels } from '@/lib/server/duelSettlement';
 import { buildTaste, feedWeight, readerAffinity, ReaderCandidate } from '@/lib/domain/discovery';
@@ -68,20 +68,17 @@ function buildPublicProfile(
     sparkCount += (store.sparksByEventId[event.id] ?? []).length;
   }
 
-  const normalizedSessions = sessions.map((s) => ({
-    ...s,
-    trust_score: normalizeTrustScore(s.trust_score, s.trust_scale),
-    trust_scale: 1000,
-  }));
-  const avgHonestRate =
-    normalizedSessions.filter((s) => s.verified && !s.strike_issued).length > 0
-      ? Math.round(
-          normalizedSessions
-            .filter((s) => s.verified && !s.strike_issued)
-            .reduce((acc, s) => acc + s.trust_score, 0) /
-            normalizedSessions.filter((s) => s.verified && !s.strike_issued).length
-        )
-      : computed.avgTrustScore;
+  // One honesty number for the whole product: weighted by recency, dragged down
+  // by flagged sessions, and charged 90 points per active strike.
+  const honesty = computeReaderHonesty({
+    sessions: sessions.map((s) => ({
+      ...s,
+      trust_score: normalizeTrustScore(s.trust_score, s.trust_scale),
+      trust_scale: 1000,
+    })),
+    strikeCount: latestProfile.strike_count ?? 0,
+  });
+  const avgHonestRate = honesty.isFresh ? computed.avgTrustScore : honesty.score;
 
   return {
     userId: targetUser.id,
@@ -95,6 +92,13 @@ function buildPublicProfile(
     verifiedPagesTotal: computed.verifiedPagesTotal,
     verifiedSessionsCount: computed.verifiedSessionsCount,
     avgTrustScore: avgHonestRate,
+    honesty: {
+      score: avgHonestRate,
+      base: honesty.base,
+      strikePenalty: honesty.strikePenalty,
+      sampleSize: honesty.sampleSize,
+    },
+    strikeCount: latestProfile.strike_count ?? 0,
     duelWins: computed.duelWins,
     duelLosses: computed.duelLosses,
     followersCount,

@@ -49,6 +49,8 @@ export interface UserCloudBucket {
   verificationEvents: Record<string, unknown>;
   tbr: Record<string, unknown>;
   dailyAggregates: Record<string, unknown>;
+  /** Sticky notes and page notes, keyed by id. Optional: older buckets lack it. */
+  notes?: Record<string, unknown>;
   updatedAt: string;
 }
 

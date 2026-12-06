@@ -7,6 +7,7 @@ import {
   ReadingSession,
   SessionDraft,
   SyncQueueItem,
+  ReadingNote,
   TBRItem,
   UserProfile,
   VerificationEvent,
@@ -19,6 +20,7 @@ export class BooklitDexie extends Dexie {
   verificationEvents!: Table<VerificationEvent, string>;
   tbrItems!: Table<TBRItem, string>;
   dailyAggregates!: Table<DailyAggregate, string>;
+  notes!: Table<ReadingNote, string>;
   sessionDrafts!: Table<SessionDraft, string>;
   syncQueue!: Table<SyncQueueItem, string>;
 
@@ -34,6 +36,11 @@ export class BooklitDexie extends Dexie {
       sessionDrafts: 'id, user_id, book_id, updated_at',
       syncQueue: 'id, user_id, entity, created_at',
     });
+    // v2 adds the notes desk. Dexie runs this migration on existing installs
+    // without touching the tables v1 created.
+    this.version(2).stores({
+      notes: 'id, user_id, kind, updated_at',
+    });
   }
 }
 
@@ -48,13 +55,22 @@ export async function hydrateUserSnapshotIntoDexie(
     verificationEvents?: Record<string, VerificationEvent>;
     tbr?: Record<string, TBRItem>;
     dailyAggregates?: Record<string, DailyAggregate>;
+    notes?: Record<string, ReadingNote>;
   } | null
 ): Promise<void> {
   if (typeof window === 'undefined' || !db) return;
 
   await db.transaction(
     'rw',
-    [db.users, db.books, db.sessions, db.verificationEvents, db.tbrItems, db.dailyAggregates],
+    [
+      db.users,
+      db.books,
+      db.sessions,
+      db.verificationEvents,
+      db.tbrItems,
+      db.dailyAggregates,
+      db.notes,
+    ],
     async () => {
       await db.users.put(user);
       if (!snapshot) return;
@@ -64,12 +80,14 @@ export async function hydrateUserSnapshotIntoDexie(
       const events = Object.values(snapshot.verificationEvents ?? {});
       const tbr = Object.values(snapshot.tbr ?? {});
       const aggs = Object.values(snapshot.dailyAggregates ?? {});
+      const notes = Object.values(snapshot.notes ?? {});
 
       if (books.length > 0) await db.books.bulkPut(books);
       if (sessions.length > 0) await db.sessions.bulkPut(sessions);
       if (events.length > 0) await db.verificationEvents.bulkPut(events);
       if (tbr.length > 0) await db.tbrItems.bulkPut(tbr);
       if (aggs.length > 0) await db.dailyAggregates.bulkPut(aggs);
+      if (notes.length > 0) await db.notes.bulkPut(notes);
     }
   );
 }
@@ -331,6 +349,7 @@ export async function deleteUserAccountData(userId: string): Promise<void> {
       db.verificationEvents,
       db.tbrItems,
       db.dailyAggregates,
+      db.notes,
       db.sessionDrafts,
       db.syncQueue,
     ],
@@ -341,6 +360,7 @@ export async function deleteUserAccountData(userId: string): Promise<void> {
       await db.verificationEvents.where('user_id').equals(userId).delete();
       await db.tbrItems.where('user_id').equals(userId).delete();
       await db.dailyAggregates.where('user_id').equals(userId).delete();
+      await db.notes.where('user_id').equals(userId).delete();
       await db.sessionDrafts.where('user_id').equals(userId).delete();
       await db.syncQueue.where('user_id').equals(userId).delete();
     }

@@ -12,14 +12,14 @@ android {
         applicationId = "com.booklit.reader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.2.0"
+        versionCode = 11
+        versionName = "1.3.0"
 
         // The deployment this build talks to. CI overrides it:
         //   ./gradlew assembleRelease -PbooklitBaseUrl=https://booklit.example
         val baseUrl = (project.findProperty("booklitBaseUrl") as String?)
             ?: System.getenv("BOOKLIT_APP_URL")
-            ?: "https://booklit.app"
+            ?: "https://booklit-ozp0.onrender.com"
         buildConfigField("String", "BOOKLIT_BASE_URL", "\"$baseUrl\"")
     }
 

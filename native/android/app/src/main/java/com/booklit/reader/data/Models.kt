@@ -7,7 +7,8 @@ import org.json.JSONObject
  * The wire format of the Booklit API, mirrored for Android.
  *
  * Everything comes from the same server the website uses: no second backend, no
- * sync daemon. A native client is a different window onto one account.
+ * sync daemon. A native client is a different window onto one account — which is
+ * why the shapes here deliberately mirror the web types field for field.
  */
 
 data class Reader(
@@ -33,7 +34,8 @@ data class Reader(
                 goalTarget = json.optInt("reading_goal_target", 30),
                 streakCount = json.optInt("streak_count", 0),
                 strikeCount = json.optInt("strike_count", 0),
-                lastVerifiedSessionAt = json.optString("last_verified_session_at").takeIf { it.isNotBlank() && it != "null" }
+                lastVerifiedSessionAt = json.optString("last_verified_session_at")
+                    .takeIf { it.isNotBlank() && it != "null" }
             )
         }
     }
@@ -48,10 +50,13 @@ data class Book(
     val status: String,
     val genre: List<String>,
     val difficulty: Int,
-    val coverUrl: String?
+    val coverUrl: String?,
+    val rating: Int?
 ) {
     val progress: Float
         get() = if (pageCount <= 0) 0f else (currentPage.toFloat() / pageCount).coerceIn(0f, 1f)
+
+    val finished: Boolean get() = status == "finished"
 
     companion object {
         fun from(json: JSONObject): Book = Book(
@@ -63,7 +68,28 @@ data class Book(
             status = json.optString("status", "reading"),
             genre = json.optJSONArray("genre").toStringList(),
             difficulty = json.optInt("difficulty_band", 3),
-            coverUrl = json.optString("cover_url").takeIf { it.isNotBlank() && it != "null" }
+            coverUrl = json.optString("cover_url").takeIf { it.isNotBlank() && it != "null" },
+            rating = json.optInt("rating", 0).takeIf { it in 1..5 }
+        )
+    }
+}
+
+data class TbrItem(
+    val id: String,
+    val bookId: String?,
+    val title: String,
+    val author: String,
+    val genre: String,
+    val priority: Int
+) {
+    companion object {
+        fun from(json: JSONObject, book: Book?): TbrItem = TbrItem(
+            id = json.optString("id"),
+            bookId = json.optString("book_id").takeIf { it.isNotBlank() && it != "null" },
+            title = book?.title ?: json.optString("free_text_title").ifBlank { "Untitled book" },
+            author = book?.author ?: json.optString("free_text_author").ifBlank { "Unknown author" },
+            genre = book?.genre?.firstOrNull() ?: json.optString("free_text_genre", "general_nonfiction"),
+            priority = json.optInt("priority", 0)
         )
     }
 }
@@ -76,7 +102,9 @@ data class ReadingSession(
     val startPage: Int,
     val endPage: Int,
     val verified: Boolean,
-    val trustScore: Int
+    val trustScore: Int,
+    val tier: String,
+    val strikeIssued: Boolean
 ) {
     companion object {
         fun from(json: JSONObject): ReadingSession = ReadingSession(
@@ -87,30 +115,275 @@ data class ReadingSession(
             startPage = json.optInt("start_page", 0),
             endPage = json.optInt("end_page", 0),
             verified = json.optBoolean("verified", false),
-            trustScore = json.optInt("trust_score", 0)
+            trustScore = json.optInt("trust_score", 0),
+            tier = json.optString("verification_tier", "none"),
+            strikeIssued = json.optBoolean("strike_issued", false)
         )
     }
 }
 
+/** A sticky or a page note. Mirrors src/lib/types.ts `ReadingNote`. */
+data class Note(
+    val id: String,
+    val kind: String,
+    val title: String,
+    val body: String,
+    val color: String,
+    val bookId: String?,
+    val page: Int?,
+    val pinned: Boolean,
+    val createdAt: String,
+    val updatedAt: String
+) {
+    val isSticky: Boolean get() = kind == "sticky"
+
+    fun toJson(userId: String): JSONObject = JSONObject()
+        .put("id", id)
+        .put("user_id", userId)
+        .put("kind", kind)
+        .put("title", title)
+        .put("body", body)
+        .put("color", color)
+        .put("book_id", bookId ?: JSONObject.NULL)
+        .put("page", page ?: JSONObject.NULL)
+        .put("pinned", pinned)
+        .put("created_at", createdAt)
+        .put("updated_at", updatedAt)
+
+    companion object {
+        fun from(json: JSONObject): Note = Note(
+            id = json.optString("id"),
+            kind = json.optString("kind", "note"),
+            title = json.optString("title"),
+            body = json.optString("body"),
+            color = json.optString("color", "spruce"),
+            bookId = json.optString("book_id").takeIf { it.isNotBlank() && it != "null" },
+            page = json.optInt("page", 0).takeIf { it > 0 },
+            pinned = json.optBoolean("pinned", false),
+            createdAt = json.optString("created_at"),
+            updatedAt = json.optString("updated_at")
+        )
+    }
+}
+
+/** One row of the shared feed. `why` is the matching engine's explanation. */
+data class FeedEntry(
+    val id: String,
+    val actorUserId: String,
+    val username: String,
+    val displayName: String,
+    val summary: String,
+    val why: String?,
+    val matchScore: Int,
+    val trustScore: Int?,
+    val sparkCount: Int,
+    val sparkedByMe: Boolean,
+    val createdAt: String
+) {
+    companion object {
+        fun from(json: JSONObject): FeedEntry = FeedEntry(
+            id = json.optString("id"),
+            actorUserId = json.optString("actorUserId"),
+            username = json.optString("actorUsername").ifBlank { "reader" },
+            displayName = json.optString("actorDisplayName").ifBlank { json.optString("actorUsername") },
+            summary = json.optString("summary"),
+            why = json.optString("why").takeIf { it.isNotBlank() && it != "null" },
+            matchScore = json.optInt("matchScore", 0),
+            trustScore = json.optInt("trustScore", 0).takeIf { it > 0 },
+            sparkCount = json.optInt("sparkCount", 0),
+            sparkedByMe = json.optBoolean("sparkedByMe", false),
+            createdAt = json.optString("createdAt")
+        )
+    }
+}
+
+/** The public reader card — the same one the website's Reader Profile shows. */
+data class PublicProfile(
+    val userId: String,
+    val username: String,
+    val displayName: String,
+    val bio: String,
+    val joinedAt: String,
+    val rankTitle: String,
+    val streakCount: Int,
+    val verifiedMinutesTotal: Int,
+    val verifiedPagesTotal: Int,
+    val verifiedSessionsCount: Int,
+    val avgTrustScore: Int,
+    val strikePenalty: Int,
+    val honestySample: Int,
+    val duelWins: Int,
+    val duelLosses: Int,
+    val followersCount: Int,
+    val followingCount: Int,
+    val isFollowing: Boolean,
+    val isTethered: Boolean,
+    val sparkCount: Int,
+    val currentlyReading: String?,
+    val readingProgressPct: Int,
+    val badges: List<String>
+) {
+    companion object {
+        fun from(json: JSONObject?): PublicProfile? {
+            if (json == null) return null
+            val reading = json.optJSONObject("currentlyReading")
+            val honesty = json.optJSONObject("honesty")
+            val badgeArray = json.optJSONArray("badges")
+            val badges = mutableListOf<String>()
+            if (badgeArray != null) {
+                for (i in 0 until badgeArray.length()) {
+                    val b = badgeArray.optJSONObject(i) ?: continue
+                    badges.add(b.optString("title").ifBlank { b.optString("label") })
+                }
+            }
+            return PublicProfile(
+                userId = json.optString("userId"),
+                username = json.optString("username"),
+                displayName = json.optString("displayName").ifBlank { json.optString("username") },
+                bio = json.optString("bio"),
+                joinedAt = json.optString("joinedAt"),
+                rankTitle = json.optString("rankTitle"),
+                streakCount = json.optInt("streakCount", 0),
+                verifiedMinutesTotal = json.optInt("verifiedMinutesTotal", 0),
+                verifiedPagesTotal = json.optInt("verifiedPagesTotal", 0),
+                verifiedSessionsCount = json.optInt("verifiedSessionsCount", 0),
+                avgTrustScore = json.optInt("avgTrustScore", 0),
+                strikePenalty = honesty?.optInt("strikePenalty", 0) ?: 0,
+                honestySample = honesty?.optInt("sampleSize", 0) ?: 0,
+                duelWins = json.optInt("duelWins", 0),
+                duelLosses = json.optInt("duelLosses", 0),
+                followersCount = json.optInt("followersCount", 0),
+                followingCount = json.optInt("followingCount", 0),
+                isFollowing = json.optBoolean("isFollowing", false),
+                isTethered = json.optBoolean("isTethered", false),
+                sparkCount = json.optInt("sparkCount", 0),
+                currentlyReading = reading?.optString("title")?.takeIf { it.isNotBlank() },
+                readingProgressPct = reading?.optInt("progressPct", 0) ?: 0,
+                badges = badges
+            )
+        }
+    }
+}
+
+data class ChallengeRow(
+    val id: String,
+    val title: String,
+    val description: String,
+    val creatorName: String,
+    val metric: String,
+    val targetValue: Int,
+    val strict: Boolean,
+    val endsAt: String,
+    val participants: Int,
+    val joined: Boolean,
+    val myValue: Int
+) {
+    companion object {
+        fun from(json: JSONObject, userId: String?): ChallengeRow {
+            val parts = json.optJSONArray("participants")
+            var count = 0
+            var joined = false
+            var mine = 0
+            if (parts != null) {
+                count = parts.length()
+                for (i in 0 until parts.length()) {
+                    val p = parts.optJSONObject(i) ?: continue
+                    val pUser = p.optString("userId")
+                    val isMe = userId != null && pUser == userId
+                    if (isMe) {
+                        joined = true
+                        mine = if (json.optString("metric") == "verified_pages") {
+                            p.optInt("verifiedPages", 0)
+                        } else {
+                            p.optInt("verifiedMinutes", 0)
+                        }
+                    }
+                }
+            }
+            return ChallengeRow(
+                id = json.optString("id"),
+                title = json.optString("title", "Reading challenge"),
+                description = json.optString("description"),
+                creatorName = json.optString("creator_name"),
+                metric = json.optString("metric", "verified_minutes"),
+                targetValue = json.optInt("target_value", 0),
+                strict = json.optBoolean("strict_verification", false),
+                endsAt = json.optString("ends_at"),
+                participants = count,
+                joined = joined,
+                myValue = mine
+            )
+        }
+    }
+}
+
+/** The verdict returned by POST /api/sessions/score — the one honest scale. */
+data class SessionVerdict(
+    val verified: Boolean,
+    val tier: String,
+    val trustScore: Int,
+    val message: String,
+    val honestyBefore: Int,
+    val honestyAfter: Int,
+    val honestyDelta: Int,
+    val minutes: Double,
+    val pages: Int,
+    val wpm: Int,
+    val expectedMinutes: Int,
+    val strikeIssued: Boolean,
+    val challengeEligible: Boolean,
+    val flags: List<String>,
+    val hasLineEvidence: Boolean
+)
+
+data class ScoredSession(
+    val sessionJson: JSONObject,
+    val bookJson: JSONObject,
+    val eventJsons: List<JSONObject>,
+    val verdict: SessionVerdict
+)
+
 data class Snapshot(
     val books: List<Book> = emptyList(),
     val sessions: List<ReadingSession> = emptyList(),
+    val tbr: List<TbrItem> = emptyList(),
+    val notes: List<Note> = emptyList(),
     val reader: Reader? = null
 ) {
     val activeBook: Book?
         get() = books.firstOrNull { it.status == "reading" }
 
+    val readingBooks: List<Book> get() = books.filter { it.status == "reading" }
+
     val averageHonesty: Int
-        get() = if (sessions.isEmpty()) 1000 else sessions.take(12).sumOf { it.trustScore } / sessions.take(12).size
+        get() {
+            if (sessions.isEmpty()) return 1000
+            val recent = sessions.take(30)
+            var weightSum = 0.0
+            var total = 0.0
+            recent.forEachIndexed { index, session ->
+                val weight = Math.pow(0.5, index / 14.0)
+                weightSum += weight
+                total += session.trustScore * weight
+            }
+            val base = (total / weightSum).toInt()
+            return (base - (reader?.strikeCount ?: 0) * 90).coerceIn(0, 1000)
+        }
 
     companion object {
         fun from(json: JSONObject?): Snapshot {
             if (json == null) return Snapshot()
             val booksJson = json.optJSONObject("books")
             val sessionsJson = json.optJSONObject("sessions")
+            val tbrJson = json.optJSONObject("tbr")
+            val notesJson = json.optJSONObject("notes")
+            val books = booksJson.bookRecords()
+            val byId = books.associateBy { it.id }
             return Snapshot(
-                books = booksJson.bookRecords(),
+                books = books,
                 sessions = sessionsJson.sessionRecords().sortedByDescending { it.endedAt },
+                tbr = tbrJson.tbrRecords(byId).sortedBy { it.priority },
+                notes = notesJson.noteRecords(),
                 reader = Reader.from(json.optJSONObject("profile"))
             )
         }
@@ -118,9 +391,7 @@ data class Snapshot(
         private fun JSONObject?.bookRecords(): List<Book> {
             if (this == null) return emptyList()
             val out = mutableListOf<Book>()
-            val keys = keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
+            for (key in keys()) {
                 optJSONObject(key)?.let { out.add(Book.from(it)) }
             }
             return out.sortedBy { it.title.lowercase() }
@@ -129,16 +400,48 @@ data class Snapshot(
         private fun JSONObject?.sessionRecords(): List<ReadingSession> {
             if (this == null) return emptyList()
             val out = mutableListOf<ReadingSession>()
-            val keys = keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
+            for (key in keys()) {
                 optJSONObject(key)?.let { out.add(ReadingSession.from(it)) }
             }
             return out
         }
+
+        private fun JSONObject?.tbrRecords(books: Map<String, Book>): List<TbrItem> {
+            if (this == null) return emptyList()
+            val out = mutableListOf<TbrItem>()
+            for (key in keys()) {
+                val item = optJSONObject(key) ?: continue
+                if (!item.optString("completed_at").isBlank() && item.optString("completed_at") != "null") continue
+                val bookId = item.optString("book_id").takeIf { it.isNotBlank() && it != "null" }
+                out.add(TbrItem.from(item, bookId?.let { books[it] }))
+            }
+            return out
+        }
+
+        private fun JSONObject?.noteRecords(): List<Note> {
+            if (this == null) return emptyList()
+            val out = mutableListOf<Note>()
+            for (key in keys()) {
+                optJSONObject(key)?.let { out.add(Note.from(it)) }
+            }
+            return out.sortedWith(
+                compareByDescending<Note> { it.pinned }.thenByDescending { it.updatedAt }
+            )
+        }
     }
 }
 
+fun JSONArray?.toStringList(): List<String> {
+    if (this == null) return emptyList()
+    val out = mutableListOf<String>()
+    for (i in 0 until length()) {
+        val value = optString(i)
+        if (value.isNotBlank()) out.add(value)
+    }
+    return out
+}
+
+/** Search hit from /api/books/search (signed-out catalogue lookups). */
 data class SearchHit(
     val title: String,
     val author: String,
@@ -153,19 +456,10 @@ data class SearchHit(
             title = json.optString("title", "Untitled"),
             author = json.optString("author", "Unknown"),
             isbn = json.optString("isbn"),
-            pageCount = json.optInt("page_count", 0).takeIf { it > 0 } ?: 300,
+            pageCount = json.optInt("page_count", 240),
             genre = json.optJSONArray("genre").toStringList().ifEmpty { listOf("general_nonfiction") },
-            difficulty = json.optInt("difficulty_band", 3).coerceIn(1, 5),
+            difficulty = json.optInt("difficulty_band", 3),
             description = json.optString("description")
         )
     }
-}
-
-data class FeedEntry(val username: String, val summary: String, val whenLabel: String)
-
-private fun JSONArray?.toStringList(): List<String> {
-    if (this == null) return emptyList()
-    val out = mutableListOf<String>()
-    for (i in 0 until length()) out.add(optString(i))
-    return out.filter { it.isNotBlank() }
 }

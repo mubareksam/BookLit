@@ -8,8 +8,18 @@ import com.booklit.reader.data.Book
 import com.booklit.reader.data.BooklitRepository
 import com.booklit.reader.data.FeedEntry
 import com.booklit.reader.data.Reader
+import com.booklit.reader.data.ChallengeRow
+import com.booklit.reader.data.Note
+import com.booklit.reader.data.PublicProfile
+import com.booklit.reader.data.ReadingSession
+import com.booklit.reader.data.ScoredSession
 import com.booklit.reader.data.SearchHit
+import com.booklit.reader.data.SessionVerdict
 import com.booklit.reader.data.Snapshot
+import java.time.Instant
+import java.util.UUID
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,10 +44,45 @@ data class UiState(
     val authOpen: Boolean = false,
     /** Whether the configured server answered the last time we asked. */
     val connection: Connection = Connection.Unknown,
-    val testingServer: Boolean = false
+    val testingServer: Boolean = false,
+    /** system | light | dark, chosen on the device and kept across launches. */
+    val appearance: String = "system",
+    val notes: List<Note> = emptyList(),
+    val profile: PublicProfile? = null,
+    val profileLoading: Boolean = false,
+    val challenges: List<ChallengeRow> = emptyList(),
+    /** A session in progress: the clock, the pages and the evidence. */
+    val session: LiveSession? = null,
+    val verdict: SessionVerdict? = null,
+    val moreOpen: Boolean = false
 ) {
     /** Browsing without an account: everything is readable, nothing is saved. */
     val guest: Boolean get() = reader == null
+
+    val isDark: Boolean get() = appearance == "dark"
+
+    /** Today's minutes, from the same session rows the website reads. */
+    val todayMinutes: Int
+        get() {
+            val today = java.time.LocalDate.now().toString()
+            return snapshot.sessions.filter { it.endedAt.take(10) == today }.sumOf { it.minutes }.toInt()
+        }
+}
+
+/** The three steps of an honest log: open the book, read, close it. */
+data class LiveSession(
+    val book: Book,
+    val step: Int = 0,
+    val startPage: Int,
+    val startLine: String = "",
+    val endPage: String = "",
+    val endLine: String = "",
+    val startedAtIso: String = "",
+    val elapsedSeconds: Long = 0L,
+    val running: Boolean = false,
+    val saving: Boolean = false
+) {
+    val minutes: Double get() = Math.round(elapsedSeconds / 6.0) / 10.0
 }
 
 class BooklitViewModel(application: Application) : AndroidViewModel(application) {
@@ -45,7 +90,13 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
     private val repository: BooklitRepository =
         (application as BooklitApplication).repository
 
-    private val _state = MutableStateFlow(UiState(serverUrl = repository.baseUrl))
+    private val _state = MutableStateFlow(
+        UiState(
+            serverUrl = repository.baseUrl,
+            appearance = repository.appearance,
+            notes = repository.localNotes()
+        )
+    )
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
@@ -74,6 +125,210 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
         repository.baseUrl = cleaned
         _state.value = _state.value.copy(serverUrl = repository.baseUrl, connection = Connection.Unknown)
         probeServer()
+    }
+
+    fun setAppearance(mode: String) {
+        repository.appearance = mode
+        _state.value = _state.value.copy(appearance = mode)
+    }
+
+    fun setMoreOpen(open: Boolean) {
+        _state.value = _state.value.copy(moreOpen = open)
+    }
+
+    fun openProfile(username: String) {
+        if (!repository.hasSession) {
+            openAuth()
+            return
+        }
+        _state.value = _state.value.copy(profileLoading = true, profile = null)
+        viewModelScope.launch {
+            val profile = runCatching { repository.profile(username) }.getOrNull()
+            _state.value = _state.value.copy(
+                profileLoading = false,
+                profile = profile,
+                error = if (profile == null) "Could not open that reader." else _state.value.error
+            )
+        }
+    }
+
+    fun closeProfile() {
+        _state.value = _state.value.copy(profile = null, profileLoading = false)
+    }
+
+    /** Tether / untether the reader in the open profile sheet. */
+    fun toggleTether(targetUserId: String) {
+        if (!requireAccount()) return
+        viewModelScope.launch {
+            val following = runCatching { repository.tether(targetUserId) }.getOrDefault(false)
+            _state.value = _state.value.copy(
+                profile = _state.value.profile?.copy(
+                    isFollowing = following,
+                    isTethered = following
+                ),
+                notice = if (following) "Tether request sent." else "Tether removed."
+            )
+            refreshFeed()
+        }
+    }
+
+    /** Spark an activity: an endorsement the author sees on their profile. */
+    fun spark(eventId: String) {
+        if (!requireAccount()) return
+        viewModelScope.launch {
+            val sparked = runCatching { repository.spark(eventId) }.getOrDefault(false)
+            _state.value = _state.value.copy(
+                feed = _state.value.feed.map {
+                    if (it.id == eventId) {
+                        it.copy(
+                            sparkedByMe = sparked,
+                            sparkCount = (it.sparkCount + if (sparked) 1 else -1).coerceAtLeast(0)
+                        )
+                    } else {
+                        it
+                    }
+                }
+            )
+        }
+    }
+
+    fun joinChallenge(id: String) {
+        if (!requireAccount()) return
+        viewModelScope.launch {
+            val joined = runCatching { repository.joinChallenge(id) }.getOrDefault(false)
+            _state.value = _state.value.copy(
+                notice = if (joined) "You are in." else "Could not join that challenge."
+            )
+            loadChallenges()
+        }
+    }
+
+    // ---- notes ------------------------------------------------------------
+
+    fun saveNote(note: Note) {
+        viewModelScope.launch {
+            val notes = repository.saveNote(note)
+            _state.value = _state.value.copy(
+                notes = notes,
+                notice = if (repository.hasSession) "Note saved." else "Note kept on this device."
+            )
+        }
+    }
+
+    fun deleteNote(id: String) {
+        viewModelScope.launch {
+            val notes = repository.deleteNote(id)
+            _state.value = _state.value.copy(notes = notes)
+        }
+    }
+
+    // ---- the session flow -------------------------------------------------
+
+    fun beginSession(book: Book) {
+        if (!requireAccount()) return
+        _state.value = _state.value.copy(
+            session = LiveSession(book = book, startPage = book.currentPage.coerceAtLeast(1)),
+            verdict = null
+        )
+    }
+
+    fun updateSession(transform: (LiveSession) -> LiveSession) {
+        val current = _state.value.session ?: return
+        _state.value = _state.value.copy(session = transform(current))
+    }
+
+    private var clock: Job? = null
+
+    /** Starts the monotonic clock. Elapsed time is measured, never typed in. */
+    fun startClock() {
+        val current = _state.value.session ?: return
+        if (current.running) return
+        _state.value = _state.value.copy(
+            session = current.copy(
+                step = 1,
+                running = true,
+                startedAtIso = if (current.startedAtIso.isBlank()) Instant.now().toString() else current.startedAtIso
+            )
+        )
+        clock?.cancel()
+        clock = viewModelScope.launch {
+            while (true) {
+                delay(1000)
+                val live = _state.value.session ?: break
+                if (!live.running) break
+                _state.value = _state.value.copy(
+                    session = live.copy(elapsedSeconds = live.elapsedSeconds + 1)
+                )
+            }
+        }
+    }
+
+    fun pauseClock() {
+        clock?.cancel()
+        updateSession { it.copy(running = false) }
+    }
+
+    fun finishReading() {
+        clock?.cancel()
+        updateSession { it.copy(step = 2, running = false) }
+    }
+
+    fun cancelSession() {
+        clock?.cancel()
+        _state.value = _state.value.copy(session = null)
+    }
+
+    /** Submit to the server, show the verdict, and put the shelf back in sync. */
+    fun submitSession() {
+        val live = _state.value.session ?: return
+        val endPage = live.endPage.toIntOrNull()
+        if (endPage == null) {
+            _state.value = _state.value.copy(error = "Enter the page you stopped on.")
+            return
+        }
+        if (endPage <= live.startPage) {
+            _state.value = _state.value.copy(error = "The end page has to be past the start page.")
+            return
+        }
+        if (live.elapsedSeconds < 60) {
+            _state.value = _state.value.copy(
+                error = "Under a minute is not a reading session. Read a little longer."
+            )
+            return
+        }
+        viewModelScope.launch {
+            updateSession { it.copy(saving = true) }
+            try {
+                val scored: ScoredSession = repository.scoreAndSaveSession(
+                    book = live.book,
+                    startPage = live.startPage,
+                    endPage = endPage,
+                    startLine = live.startLine,
+                    endLine = live.endLine,
+                    startedAtIso = live.startedAtIso.ifBlank { Instant.now().toString() },
+                    monotonicSeconds = live.elapsedSeconds,
+                    notes = ""
+                )
+                val snapshot = repository.snapshot()
+                _state.value = _state.value.copy(
+                    session = null,
+                    verdict = scored.verdict,
+                    snapshot = snapshot,
+                    reader = snapshot.reader ?: _state.value.reader,
+                    connection = Connection.Online
+                )
+                refreshFeed()
+            } catch (err: Exception) {
+                _state.value = _state.value.copy(
+                    session = _state.value.session?.copy(saving = false),
+                    error = err.message ?: "The server could not score that session."
+                )
+            }
+        }
+    }
+
+    fun dismissVerdict() {
+        _state.value = _state.value.copy(verdict = null)
     }
 
     fun setTab(index: Int) {
@@ -159,7 +414,9 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
                     snapshot = snapshot,
                     reader = snapshot.reader ?: _state.value.reader
                 )
+                _state.value = _state.value.copy(notes = repository.mergeNotes(snapshot.notes))
                 refreshFeed()
+                loadChallenges()
             } catch (err: ApiException) {
                 if (err.status == 401) {
                     repository.signOut()
@@ -217,27 +474,6 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun logSession(book: Book, startPage: Int, endPage: Int, minutes: Double, onDone: () -> Unit) {
-        if (!requireAccount()) return
-        viewModelScope.launch {
-            _state.value = _state.value.copy(busy = true, error = null)
-            try {
-                val snapshot = repository.logSession(book, startPage, endPage, minutes)
-                _state.value = _state.value.copy(
-                    busy = false,
-                    snapshot = snapshot,
-                    notice = "Session logged. Unverified sessions never count for duels."
-                )
-                onDone()
-            } catch (err: Exception) {
-                _state.value = _state.value.copy(
-                    busy = false,
-                    error = err.message ?: "Could not save that session."
-                )
-            }
-        }
-    }
-
     fun mintRecoveryCode() {
         if (!requireAccount()) return
         viewModelScope.launch {
@@ -255,8 +491,18 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
         _state.value = UiState(
             booting = false,
             serverUrl = repository.baseUrl,
+            appearance = repository.appearance,
+            notes = repository.localNotes(),
             notice = "Signed out. You can keep looking around."
         )
+    }
+
+    private fun loadChallenges() {
+        if (!repository.hasSession) return
+        viewModelScope.launch {
+            val rows = repository.challenges()
+            _state.value = _state.value.copy(challenges = rows)
+        }
     }
 
     private fun refreshFeed() {

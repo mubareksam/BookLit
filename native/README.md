@@ -29,21 +29,45 @@ it arrives.
 ## What the native clients can do today
 
 Sign in · create account · reset with a recovery code · mint a new recovery code
-· Today (goal, streak, honesty stamp, active book, log) · Library (list, filter,
-add from the fuzzy catalog search) · log a session · Feed · sign out · switch the
+· Today (goal, streak, honesty stamp, active book) · Library (list, filter, add
+from the fuzzy catalog search) · a timed session flow · the pile · notes · Feed
+with sparks and reader profiles (Android) · dark stock · sign out · switch the
 server address.
 
-Sessions written from a native client are **honest about themselves**: no live
-page scan means `verified: false`, tier `none`, 740/1000 honesty and no challenge
-credit — exactly what the website writes for a self-reported session. Duels and
-live verification stay web-only until the camera pipeline is ported.
+### Sessions are scored by the server, not by the app
 
-## First run: point the app at your server
+Both native clients submit *evidence* to `POST /api/sessions/score`: the start and
+end page, the first and last line typed from those pages, and a monotonic stopwatch
+the reader cannot edit (Android counts seconds while reading; Windows keeps a
+`Stopwatch` and shows it in the title bar). The server runs the same verification
+engine the website runs and returns the tier, the flags, any strike, and the Honest
+Rate before and after. Neither client writes a trust score of its own, and neither
+marks a session read the moment a button is pressed.
 
-No deployment URL is baked in. A fresh install probes the stored address; if
-nothing answers it shows **No answer from <host>** with a *Fix* action, and the
-address can be changed and tested from Profile → Server (Android) or the sign-in
-page (Windows). Connection failures name the host instead of hiding behind a spinner.
+Typed page lines are recorded as `scan_start`/`scan_end` events marked
+`inconclusive`. They are creditable evidence, never a camera scan: such a session
+is clean and counts toward streaks, but stays `verified: false`, tier `none`, and
+cannot settle a duel. The receipt says so in as many words.
+
+### Where the two clients differ
+
+| | Android | Windows |
+| --- | --- | --- |
+| Timed session flow | yes (3 steps, 1 Hz clock) | yes (title-bar stopwatch) |
+| Notes (sticky + page) | yes | yes |
+| The pile / TBR | dedicated screen | dedicated screen |
+| Reader profiles, sparks, tethers | yes | feed only |
+| Arena (challenges) | yes | not yet |
+| Analytics | yes | not yet |
+| Dark stock | system / paper / dark | system / paper / dark |
+
+## First run
+
+The live server is baked in: `https://booklit-ozp0.onrender.com`. A fresh install
+probes it; if nothing answers it shows **No answer from <host>** with a *Fix*
+action, and the address can still be changed and tested from Profile → Server
+(Android) or the sign-in page (Windows). Connection failures name the host instead
+of hiding behind a spinner.
 
 ## Type, texture and icons
 
