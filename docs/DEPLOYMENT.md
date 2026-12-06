@@ -9,7 +9,7 @@ This is the configuration that costs nothing at 200 readers:
 | Piece | Service | Free tier | Why this one |
 | --- | --- | --- | --- |
 | Website + API | Render, free web service | 512 MB RAM, cold start after idle | Zero config from this repo (`render.yaml`) |
-| Durable data | Supabase Postgres, free | 500 MB database | Survives redeploys; Render's free disk does not |
+| Durable data | Supabase Postgres, free | 500 MB database | Survives restarts; Render's free disk does not |
 | Android build | GitHub Actions | 2,000 minutes/month | Already wired in `native-apps.yml` |
 | Release hosting | GitHub Releases | — | APK, portable zip, installer |
 | iOS | Safari → Add to Home Screen | — | No Apple account, no App Store review |
@@ -18,34 +18,70 @@ Nothing here needs a credit card. The honest trade-offs are listed at the end.
 
 ## 1. Create the database
 
-In Supabase: **New project → SQL editor → run this once.**
+The free Render instance **recycles its container whenever it sleeps**, and any
+file on that container goes with it. That is why accounts disappeared after a
+session of inactivity: nothing was wrong with the accounts, the disk had been
+erased. A database is not an optimisation here, it is the difference between a
+product and a demo.
 
-```sql
-create table if not exists booklit_store (
-  id text primary key,
-  document jsonb not null,
-  updated_at timestamptz not null default now()
-);
+In Supabase: **New project → Project settings → Database → Connection string →
+URI**. Copy it, and put it in Render as `BOOKLIT_DATABASE_URL`. Nothing else is
+needed: on first boot Booklit creates its own tables.
 
--- Only the service role touches this table; RLS stays on and no policies are
--- added, so an anonymous key can never read a reader's shelf.
-alter table booklit_store enable row level security;
+```text
+BOOKLIT_DATABASE_URL = postgresql://postgres.PROJECT:PASSWORD@aws-0-REGION.pooler.supabase.com:6543/postgres
 ```
 
-Then copy two values from **Project settings → API**:
+What the server creates, and why:
 
-- `SUPABASE_URL` — the project URL
-- `SUPABASE_SERVICE_ROLE_KEY` — the **service role** key, not the anon key
+| Table | Row | Effect |
+| --- | --- | --- |
+| `booklit_accounts` | one per account | a reader's profile and credentials |
+| `booklit_user_data` | one per reader | their books, sessions, notes, TBR, totals |
+| `booklit_shared` | one | the feed, tethers, sparks, duels, challenges |
+| `booklit_store_archive` | a snapshot | the old single document, kept after migration |
+
+Lookup indexes are rebuilt from the account rows, so sign-in works even if a
+secondary index is empty. Writes are transactional and diffed: only the rows that
+changed are sent, and a shelf write only lands if its timestamp is not older than
+what the database already holds.
+
+**If you would rather stay on Supabase's REST API** (no connection string), run
+the SQL in `README.md → Option B` once and set `SUPABASE_URL` +
+`SUPABASE_SERVICE_ROLE_KEY`. The app detects which layout exists at runtime, so
+an existing `booklit_store` document keeps working until the tables are in place —
+and is then imported into rows and archived, never deleted.
 
 ## 2. Put the server on Render
 
 1. **New → Blueprint**, point it at this repository. `render.yaml` creates the
    service with `BOOKLIT_AUTH_SECRET` generated once and kept stable.
-2. In the service's **Environment**, paste `SUPABASE_URL`,
-   `SUPABASE_SERVICE_ROLE_KEY`, and leave `BOOKLIT_SUPABASE_TABLE=booklit_store`.
-3. Deploy. The first boot finds an empty document and writes the first account.
-4. Check `https://<service>.onrender.com/api/health` — it reports storage mode,
-   account count, and the last durable write.
+2. In the service's **Environment**, paste `BOOKLIT_DATABASE_URL`.
+3. Deploy. The boot log says what it found:
+   `[booklit] database ready (accounts, shelves)` or, if the environment is
+   missing, a warning that accounts will not survive a restart.
+4. Check `https://<service>.onrender.com/api/health`:
+
+```json
+{
+  "status": "ok",
+  "storage": {
+    "layout": "postgres",
+    "database": "postgres:aws-0-….pooler.supabase.com",
+    "durable": true,
+    "dataLossRisk": false,
+    "writesBlocked": false,
+    "restoredAccounts": 0
+  },
+  "accounts": 200
+}
+```
+
+`dataLossRisk: true` means no database is configured. `writesBlocked: true` means
+the database exists but this process could not read it — it is serving the last
+known copy and refusing to overwrite anything, which is the safe failure.
+`restoredAccounts` counts deletions the guard refused; a number above zero means
+it saved a reader from a bad write.
 
 Optional, only if you want them:
 
@@ -68,54 +104,53 @@ plainly when it cannot reach the server.
 
 ## 4. How the data is shaped, and what it costs
 
-The server keeps one JSON document holding accounts, tethers, sparks, duels,
-challenges, and a per-user bucket (books, sessions, verification events, TBR,
-daily aggregates). Supabase stores it as a single `jsonb` row.
+Rows, one per reader — not a single document. That matters for more than tidiness:
 
-What that buys: one row to back up, no migrations for the first 200 readers,
-and reads that never need a join.
+- **Writes are small.** Adding a session rewrites one reader's row (tens of KB),
+  not the whole database, so cost does not grow with the number of readers.
+- **Writes cannot cross readers.** Two people syncing at the same time touch two
+  rows. Under the old document, the second write silently erased the first.
+- **A cold process cannot empty it.** The guard refuses a write that would delete
+  an account or shrink a shelf, so the free tier's sleep/wake cycle can no longer
+  take data with it.
 
-What it costs: **every mutation rewrites the document.** Remote writes are
-already coalesced, and the document is small — measure it rather than guess:
+Measure it rather than guess:
 
 ```bash
 npm run db:report                 # local working copy
 npx tsx scripts/db-report.ts dump.json
 ```
 
-At the time of writing, an active reader with a full shelf and a year of
-sessions is a few hundred kilobytes; 200 such readers land in the low tens of
-megabytes, well inside the free 500 MB. The report prints the projection and
-flags the moment it stops being comfortable.
+An active reader with a full shelf and a year of sessions is a few hundred
+kilobytes; 200 of them land in the low tens of megabytes, well inside the free
+500 MB. `verify-db.ts` proves the round trip: it writes 200 accounts and shelves,
+deletes the working directory to simulate a recycled container, and asserts that
+all 200 accounts and shelves come back, with sign-in working for the last one.
 
 Keeping it lean is deliberate:
 
 - the activity feed is capped at 120 events;
 - a boot-time hygiene pass drops sparks whose events have rotated out of the
-  feed, caps spark lists, and removes tethers to deleted accounts
-  (`compactServerStore` in `src/lib/server/store.ts`);
+  feed, caps spark lists, and removes tethers to deleted accounts — and it is
+  **skipped entirely when the view of the database is empty or blind**, because
+  that is exactly when it used to do damage;
 - sessions store their verification trail but not audio — recordings are only
   kept locally, and only when `retainAudioForDebug` is on.
 
-When the document stops being cheap (roughly: >100 MB, or write latency you can
-feel), the next step is not a rewrite of the app: the per-user buckets are
-already keyed by user id, so they move into a `booklit_user_data` table one
-`user_id` at a time while `accountsById` and the social graph stay in the
-document.
-
 ## 5. Operating it
 
-- **Backups**: Supabase's free tier keeps daily backups for 7 days. For a copy
-  you own, hit `GET /api/sync` while signed in as a reader (per-reader export),
-  or download the document from the Supabase table editor.
+- **Backups**: Supabase's free tier keeps daily backups for 7 days; the tables are
+  ordinary Postgres, so `pg_dump` works. The pre-migration document is kept in
+  `booklit_store_archive`.
 - **Cold starts**: Render's free service sleeps after idle. The first request
-  after a sleep takes 10–30 s; the clients show a connection state rather than
-  a blank screen.
-- **Two instances**: the free tier runs one. Do not scale to two until the
-  document store is replaced — each instance would keep its own in-memory copy.
-- **Health**: `GET /api/health` returns storage mode (`supabase`, `disk`, or
-  `memory`), account count, last durable write, and last error. `memory` means
-  nothing will be saved — that is the one state to alert on.
+  after a sleep takes 10–30 s; the clients show a connection state rather than a
+  blank screen. Nothing is lost, because nothing lived in that container.
+- **Two instances**: row-level writes make it safe to run more than one, and the
+  row timestamp means a stale copy loses to a newer one. A single instance is
+  still what 200 readers need.
+- **A database you cannot reach** does not break browsing: the process serves its
+  last known copy and marks writes blocked. Sign-ups and deletions answer 503 with
+  the reason instead of pretending to have saved.
 
 ## 6. Limits worth stating plainly
 
@@ -133,3 +168,6 @@ document.
   keys above. Recovery codes work with no third-party service.
 - Free hosting is free because it sleeps and shares CPU. It is the right answer
   for 200 readers and the wrong answer for 20,000.
+- A free Render service **must** have a database behind it. If
+  `storage.dataLossRisk` is true, accounts will be lost on the next restart — the
+  free tier is honest about this, and `/api/health` says it in one field.

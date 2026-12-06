@@ -7,15 +7,22 @@ import {
 } from '../types';
 import fs from 'fs';
 import {
-  flushRemoteSave,
   isRemoteConfigured,
-  queueRemoteSave,
   readLocalJson,
-  readRemoteJson,
   resolveStorageLocation,
   storageDiagnostics,
   writeLocalJson,
 } from './storage';
+import {
+  durableBaseline,
+  durableDiagnostics,
+  flushDurable,
+  queueDurableWrite,
+  readDurable,
+  rememberDurableBaseline,
+  type DurableWriteOptions,
+} from './durable';
+import { joinStore, mergeStores, splitStore } from './partitions';
 
 export interface StoredAccountRecord {
   user: UserProfile;
@@ -127,6 +134,11 @@ let cacheFileMtimeMs = 0;
 // `durableHydrated` = the document has been reconciled with the durable source
 // (remote database / disk). A plain in-memory read must never satisfy it.
 let durableHydrated = false;
+// `durableReadOk` = this process has seen the database at least once. Writes are
+// refused while it is false, because the only thing worse than a stale copy is
+// a blind copy overwriting the real one.
+let durableReadOk = false;
+let durableBlockedReason: string | null = null;
 let hydrationPromise: Promise<void> | null = null;
 let lastSavedAt: string | null = null;
 let lastSaveError: string | null = null;
@@ -162,31 +174,65 @@ export async function ensureStoreHydrated(): Promise<void> {
       let chosen = local;
 
       if (isRemoteConfigured()) {
-        const remote = normalizeStore((await readRemoteJson()) as Partial<ServerDataShape> | null);
-        const remoteHasData = accountCount(remote) > 0;
-        const localHasData = accountCount(local) > 0;
-
-        if (remoteHasData && (!localHasData || updatedAtMs(remote) >= updatedAtMs(local))) {
-          chosen = remote;
-        } else if (remoteHasData && accountCount(remote) >= accountCount(local)) {
-          chosen = remote;
-        } else if (localHasData && !remoteHasData) {
-          // Local copy is richer (e.g. first boot with a blank database): push it up.
-          queueRemoteSave(local);
+        const durable = await readDurable();
+        if (durable.ok && durable.partitions) {
+          // The database is the truth; the local file is a cache that may be
+          // older, newer, or from a container that has since been recycled.
+          // Merge both so neither side can subtract a reader.
+          const durableStore = normalizeStore(joinStore(durable.partitions, local));
+          rememberDurableBaseline(durable.partitions);
+          chosen = mergeStores(local, durableStore);
+          durableReadOk = true;
+          // Anything the merge recovered that the database lacks is pushed now.
+          queueDurableWrite(chosen);
+        } else {
+          // Could not read the database. Serve what we have — and refuse to
+          // write over a database we cannot see. This one rule is what stops a
+          // cold start from deleting every account.
+          durableReadOk = false;
+          durableBlockedReason = durable.error ?? 'Database unreachable.';
+          lastSaveError = `Database unreachable: ${durableBlockedReason}`;
         }
       }
 
-      // One hygiene pass per boot: trim sparks whose events have rotated out of
-      // the feed and tethers pointing at deleted accounts. Cheap here, and it
-      // keeps the single document from bloating over months of use.
-      const compacted = compactServerStore(chosen);
-      if (compacted.changed) {
-        chosen.updatedAt = new Date().toISOString();
-        queueRemoteSave(chosen);
+      // One hygiene pass per boot. Skipped when the view is empty or blind:
+      // trimming tethers and sparks against a partial view is how a healthy
+      // store gets quietly emptied.
+      if (accountCount(chosen) > 0 && (durableReadOk || !isRemoteConfigured())) {
+        const compacted = compactServerStore(chosen);
+        if (compacted.changed) {
+          chosen.updatedAt = new Date().toISOString();
+          queueDurableWrite(chosen);
+        }
       }
 
       cache = chosen;
       durableHydrated = true;
+
+      // Say it once, at boot, where the platform's logs will keep it.
+      if (isRemoteConfigured() && !durableReadOk) {
+        console.error(
+          `[booklit] database unreachable (${durableBlockedReason ?? 'unknown error'}). ` +
+            'Serving the last known copy and refusing to write over a database this process cannot see.'
+        );
+      } else if (!isRemoteConfigured() && process.env.NODE_ENV === 'production') {
+        console.warn(
+          '[booklit] no database configured: accounts and shelves live in a container-local file ' +
+            'and will be lost when this service restarts. Set BOOKLIT_DATABASE_URL (Postgres connection ' +
+            'string) or SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY. GET /api/health reports the risk.'
+        );
+      } else if (durableReadOk) {
+        const summary = (() => {
+          try {
+            const parts = splitStore(chosen);
+            return `${Object.keys(parts.accounts).length} accounts, ${Object.keys(parts.buckets).length} shelves`;
+          } catch {
+            return 'unknown';
+          }
+        })();
+        console.log(`[booklit] database ready (${summary}).`);
+      }
+
       // Seed the local working copy from the durable copy when needed.
       if (accountCount(chosen) > 0 && writeLocalJson(chosen)) {
         cacheFileMtimeMs = dataFileMtimeMs();
@@ -196,6 +242,21 @@ export async function ensureStoreHydrated(): Promise<void> {
     });
   }
   await hydrationPromise;
+}
+
+/**
+ * Tests only: forget the hydrated document so a "cold start" can be simulated
+ * without spawning a second process. Never called from application code.
+ */
+export function resetStoreForTests(): void {
+  cache = null;
+  cacheFileMtimeMs = 0;
+  durableHydrated = false;
+  hydrationPromise = null;
+  durableReadOk = false;
+  durableBlockedReason = null;
+  lastSavedAt = null;
+  lastSaveError = null;
 }
 
 export function readServerStore(): ServerDataShape {
@@ -220,35 +281,52 @@ export function readServerStore(): ServerDataShape {
   return cache;
 }
 
-export function writeServerStore(data: ServerDataShape): boolean {
+export function writeServerStore(data: ServerDataShape, options: DurableWriteOptions = {}): boolean {
   data.schemaVersion = STORE_SCHEMA_VERSION;
   data.updatedAt = new Date().toISOString();
   cache = data;
 
   const localOk = writeLocalJson(data);
-  queueRemoteSave(data);
+  queueDurableWrite(data, options);
 
   if (localOk) {
     cacheFileMtimeMs = dataFileMtimeMs();
     lastSavedAt = data.updatedAt;
     lastSaveError = null;
-  } else {
+  } else if (!isRemoteConfigured()) {
     lastSaveError = 'Local data directory is not writable.';
   }
-  return localOk || isRemoteConfigured();
+
+  // With a database configured, "accepted" means the database has a copy: a
+  // local file on a container that may be recycled in fifteen minutes is not
+  // a place to tell a reader their account is safe.
+  if (isRemoteConfigured()) return !durableBlockedReason;
+  return localOk;
 }
 
-/** Await the durable write — used on signup/login-critical mutations. */
-export async function persistStoreNow(data: ServerDataShape): Promise<boolean> {
-  const accepted = writeServerStore(data);
+/**
+ * Await the durable write — used on signup, sign-in recovery and account
+ * deletion, where silently failing would be a lie.
+ */
+export async function persistStoreNow(
+  data: ServerDataShape,
+  options: DurableWriteOptions = {}
+): Promise<boolean> {
+  const accepted = writeServerStore(data, options);
   if (!isRemoteConfigured()) return accepted;
-  const remoteOk = await flushRemoteSave();
-  return remoteOk;
+  const flushed = await flushDurable();
+  if (!flushed.ok) lastSaveError = flushed.error ?? 'Database write failed.';
+  return accepted && flushed.ok;
 }
 
 export function getStoreDiagnostics(): Record<string, unknown> {
   const store = readServerStore();
+  const durable = durableDiagnostics();
   return storageDiagnostics({
+    // Named `durableDetail` so the flat `durable` boolean stays a boolean.
+    durableDetail: durable,
+    durableReadOk,
+    durableBlockedReason,
     accounts: Object.keys(store.accountsById ?? {}).length,
     tethers: Object.values(store.followsByUserId ?? {}).reduce(
       (acc, list) => acc + (Array.isArray(list) ? list.length : 0),

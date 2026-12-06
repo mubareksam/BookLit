@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            'Account could not be saved durably on this server. Configure SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY (or a persistent disk) and try again.',
+            'Your account could not be saved to the database, so it was not created. Set BOOKLIT_DATABASE_URL (recommended) or SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY on the server, then try again.',
           code: 'STORAGE_UNWRITABLE',
           storage: diagnostics,
         },

@@ -3,26 +3,49 @@ import { getAuthenticatedUser } from '@/lib/server/auth';
 import { ensureStoreHydrated, getStoreDiagnostics } from '@/lib/server/store';
 
 /**
- * Storage health. Tells the client (and you) whether accounts, tethers, sparks
- * and cloud snapshots are being saved durably or only in temporary storage.
+ * Storage health, stated plainly.
+ *
+ * `durable: false` on a host that recycles containers means every account will
+ * eventually disappear — which is exactly what happened on the free tier. The
+ * endpoint now says so, names the database layout in use, and separates "the
+ * database is unreachable" from "there is no database", because the fix is
+ * different for each.
  */
 export async function GET(req: NextRequest) {
   await ensureStoreHydrated();
   const diagnostics = getStoreDiagnostics();
   const viewer = getAuthenticatedUser(req);
+  const durable = diagnostics.durableDetail as Record<string, unknown> | undefined;
+
+  const layout = (durable?.layout as string | undefined) ?? 'disk';
+  const blocked = Boolean(durable?.blocked);
+  const accountCount = Number(diagnostics.accounts ?? 0);
 
   const publicInfo = {
-    status: 'ok',
+    status: blocked ? 'degraded' : 'ok',
     storage: {
       backend: diagnostics.backend,
+      layout,
+      database: durable?.describe ?? null,
       durable: diagnostics.durable,
+      /** True when a recycled container would take accounts with it. */
+      dataLossRisk: !diagnostics.durable,
+      writesBlocked: blocked,
+      blockedReason: durable?.blockReason ?? null,
       remoteConfigured: diagnostics.remoteConfigured,
       writable: diagnostics.writable,
       dataDir: diagnostics.dataDir,
       lastSavedAt: diagnostics.lastSavedAt,
       lastSaveError: diagnostics.lastSaveError,
-      lastRemoteError: diagnostics.lastRemoteError,
+      lastDurableWriteAt: durable?.lastWriteAt ?? null,
+      pendingChanges: durable?.pendingChanges ?? 0,
+      /** Accounts the guard refused to delete. Non-zero means it saved a reader. */
+      restoredAccounts: durable?.restoredAccounts ?? 0,
+      note: diagnostics.durable
+        ? null
+        : 'No database is configured. Accounts live in a container-local file and will be lost when this service restarts. Set BOOKLIT_DATABASE_URL (or SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY).',
     },
+    accounts: accountCount,
   };
 
   if (!viewer) {

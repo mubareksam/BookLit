@@ -2,6 +2,9 @@
 const nextConfig = {
   allowedDevOrigins: ['*.e2b.app', '*.e2b.dev', 'localhost', '127.0.0.1'],
   reactStrictMode: true,
+  // `pg` is a Node module with optional native bindings: keep it out of the
+  // bundle so the database connection is a runtime dependency, not a build one.
+  serverExternalPackages: ['pg', 'pg-native'],
   images: {
     unoptimized: true,
   },

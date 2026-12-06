@@ -1,13 +1,13 @@
 {
   "name": "booklit",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "scripts": {
     "dev": "next dev --hostname 0.0.0.0 --port 3000",
     "build": "next build",
     "start": "next start --hostname 0.0.0.0",
     "lint": "next lint",
-    "test": "npx tsx scripts/verify-domain.ts && npx tsx scripts/verify-storage.ts && npx tsx scripts/verify-auth.ts && npx tsx scripts/verify-native-apps.ts",
+    "test": "npx tsx scripts/verify-domain.ts && npx tsx scripts/verify-storage.ts && npx tsx scripts/verify-db.ts && npx tsx scripts/verify-auth.ts && npx tsx scripts/verify-native-apps.ts",
     "test:ui": "tsx --tsconfig tsconfig.scripts.json scripts/verify-ui.tsx",
     "db:report": "tsx scripts/db-report.ts"
   },
@@ -26,6 +26,7 @@
     "framer-motion": "^12.4.7",
     "lucide-react": "^0.475.0",
     "next": "^15.5.9",
+    "pg": "^8.23.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "recharts": "^2.15.1",
@@ -36,11 +37,13 @@
   "devDependencies": {
     "@types/jsdom": "^30.0.0",
     "@types/node": "^22.13.5",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "autoprefixer": "^10.4.20",
     "fake-indexeddb": "^6.2.8",
     "jsdom": "^31.0.1",
+    "pg-mem": "^3.0.14",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.19.3",

@@ -99,7 +99,7 @@ export async function GET(req: NextRequest) {
         delete store.accountIdByUsername[account.user.username];
         delete store.accountIdByGoogleSub[identity.subject];
         delete store.usersData[accountId];
-        await persistStoreNow(store).catch(() => false);
+        await persistStoreNow(store, { allowAccountRemoval: true }).catch(() => false);
       }
       return finish(NextResponse.redirect(back(origin, '/', 'storage_unwritable')));
     }

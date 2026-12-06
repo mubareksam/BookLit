@@ -20,14 +20,21 @@ services:
       # survives every future deploy.
       - key: BOOKLIT_AUTH_SECRET
         generateValue: true
-      # Optional but recommended: durable account + social data store.
-      # Fill these in the Render dashboard (create the table with the SQL in README).
+      # REQUIRED for anything real: a free Render container is recycled when it
+      # sleeps, so a local file is not storage. Paste a Postgres connection
+      # string (Supabase → Project settings → Database → Connection string).
+      # The tables are created on first boot.
+      - key: BOOKLIT_DATABASE_URL
+        sync: false
+      # Optional, only for a local/self-hosted Postgres without TLS.
+      - key: BOOKLIT_DB_SSL
+        sync: false
+      # Alternative to BOOKLIT_DATABASE_URL: Supabase's REST API.
+      # Run the schema in README.md → "Option B" first.
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
-      - key: BOOKLIT_SUPABASE_TABLE
-        value: booklit_store
       # Set this when using a Render persistent disk (e.g. /var/data/booklit).
       - key: BOOKLIT_DATA_DIR
         sync: false

@@ -47,8 +47,8 @@ assert.ok(
   'the recovery-code path must be reachable from the sign-in screen'
 );
 assert.ok(
-  kotlin.includes('verified') && kotlin.includes('740'),
-  'self-logged sessions must be written as unverified, like the website does'
+  kotlin.includes('verified') && kotlin.includes('scoreSession'),
+  'native sessions must carry the verdict the server returned, not a self-awarded one'
 );
 assert.match(kotlin, /verification_tier/, 'sessions must carry a verification tier');
 
