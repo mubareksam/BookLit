@@ -36,6 +36,8 @@ jobs:
           gradle assembleDebug --no-daemon --stacktrace --console=plain \
             -PbooklitBaseUrl="${{ vars.BOOKLIT_APP_URL || 'https://booklit.app' }}" 2>&1 | tee gradle-build.log
 
+      # The runner's log download is not always reachable from every environment,
+      # so the build output is also turned into annotations and kept as an artifact.
       - name: Surface Kotlin errors as annotations
         if: failure()
         working-directory: native/android
@@ -63,6 +65,11 @@ jobs:
   windows:
     name: Windows (C# · WinUI 3)
     runs-on: windows-latest
+    defaults:
+      run:
+        # global.json pins the .NET 8 SDK: the runner's default SDK 11 cannot load
+        # WindowsAppSDK 1.6's PRI build tasks.
+        working-directory: native/windows
     steps:
       - uses: actions/checkout@v4
 
@@ -73,9 +80,9 @@ jobs:
       - name: Publish self-contained x64 app
         shell: pwsh
         run: |
-          dotnet publish native/windows/Booklit.Windows/Booklit.Windows.csproj `
+          dotnet publish Booklit.Windows/Booklit.Windows.csproj `
             -c Release -r win-x64 -p:Platform=x64 -p:PublishReadyToRun=false `
-            -o out/windows 2>&1 | Tee-Object -FilePath dotnet-build.log
+            -o ../../out/windows 2>&1 | Tee-Object -FilePath dotnet-build.log
 
       - name: Surface C# errors as annotations
         if: failure()
@@ -90,14 +97,16 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-build-log
-          path: dotnet-build.log
+          path: native/windows/dotnet-build.log
           if-no-files-found: ignore
 
       - name: Zip the app folder
+        if: success()
         shell: pwsh
-        run: Compress-Archive -Path out/windows/* -DestinationPath booklit-windows-x64.zip
+        run: Compress-Archive -Path ../../out/windows/* -DestinationPath ../../booklit-windows-x64.zip
 
       - name: Upload Windows app
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: booklit-windows
