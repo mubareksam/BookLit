@@ -111,6 +111,25 @@ const SCHEMA_STATEMENTS = [
    )`,
 ];
 
+/**
+ * Supabase and Render hand out URLs with driver-specific query parameters
+ * (`pgbouncer=true`, `supabase=…`, `sslmode=…`). node-postgres rejects options it
+ * does not know, so keep the ones it understands and drop the rest — the
+ * connection itself is unaffected, and a copied string works either way.
+ */
+export function sanitizeConnectionString(raw: string): string {
+  try {
+    const url = new URL(raw);
+    const drop = ['pgbouncer', 'supabase', 'connection_limit', 'schema', 'sslmode', 'ssl'];
+    for (const key of drop) url.searchParams.delete(key);
+    const keep = url.searchParams.toString();
+    url.search = keep ? `?${keep}` : '';
+    return url.toString();
+  } catch {
+    return raw;
+  }
+}
+
 function sslFor(connectionString: string): { rejectUnauthorized: boolean } | undefined {
   if (process.env.BOOKLIT_DB_SSL === '0' || process.env.BOOKLIT_DB_SSL === 'false') return undefined;
   if (/localhost|127\.0\.0\.1|::1/.test(connectionString)) return undefined;
@@ -190,7 +209,8 @@ export class PostgresProvider implements DurableProvider {
     this.describe = describe;
   }
 
-  static fromConnectionString(connectionString: string): PostgresProvider {
+  static fromConnectionString(rawConnectionString: string): PostgresProvider {
+    const connectionString = sanitizeConnectionString(rawConnectionString);
     const pool = new Pool({
       connectionString,
       ssl: sslFor(connectionString),

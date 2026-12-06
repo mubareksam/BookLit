@@ -29,6 +29,9 @@ URI**. Copy it, and put it in Render as `BOOKLIT_DATABASE_URL`. Nothing else is
 needed: on first boot Booklit creates its own tables.
 
 ```text
+# either the direct connection (port 5432) …
+BOOKLIT_DATABASE_URL = postgresql://postgres:PASSWORD@db.PROJECT.supabase.co:5432/postgres
+# … or the pooler (port 6543); both work, with or without ?pgbouncer=true
 BOOKLIT_DATABASE_URL = postgresql://postgres.PROJECT:PASSWORD@aws-0-REGION.pooler.supabase.com:6543/postgres
 ```
 
