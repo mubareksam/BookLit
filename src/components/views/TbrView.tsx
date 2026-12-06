@@ -64,7 +64,7 @@ export function TbrView() {
         <button
           type="button"
           onClick={() => setAddBookModalOpen(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold shrink-0"
+          className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-xs font-semibold shrink-0"
         >
           <Plus className="w-4 h-4" />
           Add to TBR
@@ -90,7 +90,7 @@ export function TbrView() {
             return (
               <div
                 key={item.id}
-                className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 min-w-0"
+                className="rounded-2xl card-paper p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 min-w-0"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <div className="flex flex-col gap-0.5 shrink-0">
@@ -144,7 +144,7 @@ export function TbrView() {
                       await promoteTbrToReading(item.id);
                       if (book) openSessionFlow(book.id);
                     }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+                    className="btn-ink inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 text-xs font-semibold"
                   >
                     <Play className="w-3 h-3 fill-current" />
                     Start

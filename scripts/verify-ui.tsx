@@ -97,6 +97,7 @@ async function main() {
   const { AddBookModal } = await import('../src/components/AddBookModal');
   const { SocialView } = await import('../src/components/views/SocialView');
   const { ToastHost } = await import('../src/components/ToastHost');
+  const { RecoveryCodeHost } = await import('../src/components/RecoveryCodeHost');
 
   const consoleErrors: string[] = [];
   const originalError = console.error;
@@ -122,6 +123,7 @@ async function main() {
       c.ready && c.user ? React.createElement(SocialView) : null,
       React.createElement(AddBookModal),
       React.createElement(ToastHost),
+      React.createElement(RecoveryCodeHost),
       React.createElement(Probe)
     );
   }
@@ -149,9 +151,10 @@ async function main() {
     );
 
   // 1. Auth screen renders (with the Google entry point)
-  await waitFor(() => Boolean(byText('Sign In')), 'auth screen');
+  await waitFor(() => Boolean(byText('Sign in')), 'auth screen');
   assert.ok(byText('Continue with Google'), 'Google button must be on the sign-in card');
   assert.ok(byText('Forgot password?'), 'Forgot password link must be present');
+  assert.ok(byText('Create account'), 'the sign-up tab must be reachable');
 
   // 1b. Google on an unconfigured deployment explains itself instead of leaving
   //     the reader on a broken redirect.
@@ -185,11 +188,32 @@ async function main() {
     byText('Back to sign in')!.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     await new Promise((resolve) => setTimeout(resolve, 200));
   });
-  await waitFor(() => Boolean(byText('Sign In')), 'back to sign-in');
+  await waitFor(() => Boolean(byText('Sign in')), 'back to sign-in');
+
+  // 1d. The recovery-code tab is a first-class reset path, not hidden text
+  await act(async () => {
+    byText('Forgot password?')!.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  });
+  await waitFor(() => Boolean(byText('Recovery code')), 'recovery-code tab');
+  await act(async () => {
+    byText('Recovery code')!.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  });
+  assert.ok(
+    window.document.querySelector('input[placeholder="BLIT-XXXXX-XXXXX-XXXXX"]'),
+    'the recovery-code field must show the code format'
+  );
+  await act(async () => {
+    byText('Back to sign in')!.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  });
+  await waitFor(() => Boolean(byText('Sign in')), 'back to sign-in again');
 
   // 2. Create an account through the real context (signup → session → dashboard)
   const email = `ui_test_${Date.now()}@example.com`;
   let registered = false;
+  let recoveryCode: string | undefined;
   await act(async () => {
     const res = await ctx!.registerAccount({
       email,
@@ -201,11 +225,43 @@ async function main() {
       preferredGenres: ['literary_fiction'],
     });
     registered = res.ok;
+    recoveryCode = res.recoveryCode;
     if (!res.ok) console.log('register failed:', res.error);
   });
   assert.equal(registered, true, 'create account must succeed');
+  assert.match(
+    recoveryCode ?? '',
+    /^BLIT(-[0-9A-HJKMNP-TV-Z]{5}){3}$/,
+    'creating an account must hand the reader a recovery code'
+  );
   await waitFor(() => Boolean(ctx?.user), 'signed-in user');
-  await waitFor(() => !byText('Sign In'), 'auth screen to unmount');
+  await waitFor(() => !byText('Sign in'), 'auth screen to unmount');
+
+  // 2a. The code is shown once, above the app, and cannot be skipped silently
+  await waitFor(
+    () => (window.document.body.textContent || '').includes('Save your recovery code'),
+    'recovery-code sheet'
+  );
+  assert.ok(
+    (window.document.body.textContent || '').includes(recoveryCode!),
+    'the sheet must show the real code'
+  );
+  const startReading = byText('Start reading');
+  assert.ok(startReading && startReading.disabled, 'acknowledging the code is required');
+  await act(async () => {
+    const box = window.document.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+    assert.ok(box, 'acknowledgement checkbox must exist');
+    box!.click();
+    await new Promise((resolve) => setTimeout(resolve, 120));
+  });
+  await act(async () => {
+    byText('Start reading')!.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  });
+  await waitFor(
+    () => !(window.document.body.textContent || '').includes('Save your recovery code'),
+    'sheet to close'
+  );
 
   // 2b. The social surface is a first-class destination with nested tabs
   await waitFor(() => Boolean(byText('Activity')) && Boolean(byText('Readers')), 'social tabs');
@@ -298,7 +354,7 @@ async function main() {
   assert.deepEqual(fatal, [], `unexpected runtime errors: ${fatal.join(' | ')}`);
 
   console.log(
-    '✓ UI smoke test passed (auth, create account, Feed/Readers tabs, Add Book, fuzzy search, saved to server).'
+    '✓ UI smoke test passed (auth, password/recovery reset paths, one-time recovery code, create account, Feed/Readers tabs, Add Book, fuzzy search, saved to server).'
   );
   console.error = originalError;
   process.exit(0);

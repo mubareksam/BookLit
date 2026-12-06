@@ -23,6 +23,10 @@ async function runAuthTests() {
     resolveAccountId,
     uniqueUsername,
     consumePasswordReset,
+    issueRecoveryCode,
+    normalizePassword,
+    passwordCandidates,
+    verifyRecoveryCode,
   } = await import('../src/lib/server/accounts');
   const { createOAuthState, verifyOAuthState, sanitizeNext } = await import('../src/lib/server/google');
 
@@ -113,8 +117,54 @@ async function runAuthTests() {
   assert.deepEqual(verifyOAuthState(createOAuthState('https://evil.example')), { next: '/' });
   assert.equal(sanitizeNext('//evil.example'), '/');
 
+  // 13. Passwords are unicode-normalised, never trimmed, and a blank password
+  //     can never match a stored hash (the "incorrect password" bug class).
+  assert.equal(normalizePassword(' pass with spaces '), ' pass with spaces ');
+  assert.equal(
+    normalizePassword('Cafe\u0301#2026'),
+    normalizePassword('Caf\u00e9#2026'),
+    'NFC and decomposed spellings are the same password'
+  );
+  assert.ok(passwordCandidates('  ReaderPass123!  ').includes('ReaderPass123!'), 'legacy trimmed hash still works');
+  assert.ok(passwordCandidates(' ReaderPass123!').includes(' ReaderPass123!'), 'the typed password is always tried first');
+  assert.deepEqual(passwordCandidates('   '), [], 'whitespace never resolves to a password');
+
+  // 14. Recovery codes: printed once, stored only as scrypt+salt, tolerant of
+  //     handwriting (case, spacing, missing dashes, I/1, O/0, L/1).
+  const recoveryCode = issueRecoveryCode(store, a.userId);
+  assert.match(recoveryCode, /^BLIT(-[0-9A-HJKMNP-TV-Z]{5}){3}$/);
+  assert.ok(!JSON.stringify(store).includes(recoveryCode), 'plaintext code must never be persisted');
+  assert.equal(store.accountsById[a.userId]?.recoveryHash?.length, 128, '64-byte scrypt digest');
+  assert.equal(verifyRecoveryCode(store.accountsById[a.userId], recoveryCode), true);
+  assert.equal(
+    verifyRecoveryCode(store.accountsById[a.userId], `  ${recoveryCode.toLowerCase().replace(/-/g, ' ')}  `),
+    true,
+    'lowercase, spaced and dashless spellings still work'
+  );
+  assert.equal(verifyRecoveryCode(store.accountsById[a.userId], 'BLIT-00000-00000-00000'), false);
+  assert.equal(verifyRecoveryCode(store.accountsById[a.userId], 'BLIT'), false, 'too short to be compared');
+  assert.equal(verifyRecoveryCode(undefined, recoveryCode), false, 'unknown account never matches');
+
+  // 15. A fresh code replaces the old one, so a leaked code can be retired.
+  const rotated = issueRecoveryCode(store, a.userId);
+  assert.notEqual(rotated, recoveryCode);
+  assert.equal(verifyRecoveryCode(store.accountsById[a.userId], recoveryCode), false, 'old code is dead');
+  assert.equal(verifyRecoveryCode(store.accountsById[a.userId], rotated), true);
+
+  // 16. No account can exist without an email to recover it.
+  assert.throws(
+    () => createAccount(store, { email: '', displayName: 'No Mail', password: 'ReaderPass123!' }),
+    /email/i
+  );
+  assert.throws(
+    () => createAccount(store, { email: 'not-an-email', displayName: 'Bad Mail', password: 'ReaderPass123!' }),
+    /email/i
+  );
+
   fs.rmSync(tempDir, { recursive: true, force: true });
-  console.log('✓ Sign-in invariants verified (email/@username lookup, Google linking, single-use resets).');
+  console.log(
+    '✓ Sign-in invariants verified (email/@username lookup, Google linking, single-use resets, recovery codes).'
+  );
 }
 
 runAuthTests().catch((err) => {

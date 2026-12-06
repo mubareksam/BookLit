@@ -104,7 +104,7 @@ export function SettingsAndPrivacyView() {
         <button
           type="button"
           onClick={() => signOutAccount()}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 shrink-0"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl card-paper text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 shrink-0"
         >
           <LogOut className="w-3.5 h-3.5" />
           Sign Out
@@ -114,7 +114,7 @@ export function SettingsAndPrivacyView() {
       {/* Account & Reading Goal */}
       <form
         onSubmit={saveAccountGoals}
-        className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 sm:p-5 space-y-4 min-w-0"
+        className="rounded-2xl card-paper p-4 sm:p-5 space-y-4 min-w-0"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -241,7 +241,7 @@ export function SettingsAndPrivacyView() {
       </form>
 
       {/* App & Appearance */}
-      <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 sm:p-5 space-y-3 min-w-0">
+      <div className="rounded-2xl card-paper p-4 sm:p-5 space-y-3 min-w-0">
         <div className="flex items-center gap-2 text-xs font-semibold">
           <Smartphone className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>App & Appearance</span>
@@ -269,7 +269,7 @@ export function SettingsAndPrivacyView() {
       </div>
 
       {/* Verification & Privacy Toggles */}
-      <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 sm:p-5 space-y-4 min-w-0">
+      <div className="rounded-2xl card-paper p-4 sm:p-5 space-y-4 min-w-0">
         <div className="flex items-center gap-2 text-xs font-semibold text-zinc-900 dark:text-zinc-100">
           <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>Verification & Privacy</span>
@@ -333,7 +333,7 @@ export function SettingsAndPrivacyView() {
       </div>
 
       {/* Sign-in & password */}
-      <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 sm:p-5 space-y-2 min-w-0">
+      <div className="rounded-2xl card-paper p-4 sm:p-5 space-y-2 min-w-0">
         <div className="flex items-center gap-2 text-xs font-semibold">
           <KeyRound className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>Sign-in & Password</span>
@@ -375,7 +375,7 @@ export function SettingsAndPrivacyView() {
       </div>
 
       {/* Data durability */}
-      <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 sm:p-5 space-y-2 min-w-0">
+      <div className="rounded-2xl card-paper p-4 sm:p-5 space-y-2 min-w-0">
         <div className="flex items-center gap-2 text-xs font-semibold">
           <Database className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>Account & Data Storage</span>
@@ -413,7 +413,7 @@ export function SettingsAndPrivacyView() {
       </div>
 
       {/* Data Export */}
-      <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-w-0">
+      <div className="rounded-2xl card-paper p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-w-0">
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-xs font-semibold">
             <Lock className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -459,7 +459,7 @@ export function SettingsAndPrivacyView() {
             value={confirmDeleteText}
             onChange={(e) => setConfirmDeleteText(e.target.value)}
             placeholder="Type DELETE to confirm"
-            className="flex-1 min-w-0 rounded-xl border border-rose-300 dark:border-rose-800 bg-white dark:bg-zinc-900 px-3 py-2 text-xs font-mono"
+            className="flex-1 min-w-0 rounded-xl border border-signal-danger/40 bg-[color:var(--surface)] px-3 py-2 text-xs font-mono"
           />
           <button
             type="button"

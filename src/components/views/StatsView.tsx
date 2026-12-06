@@ -64,19 +64,19 @@ export function StatsView() {
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+        <div className="rounded-2xl card-paper p-4">
           <div className="text-[11px] text-zinc-500">Hours Read</div>
           <div className="font-mono text-xl font-bold mt-0.5">{totalHours}h</div>
         </div>
-        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+        <div className="rounded-2xl card-paper p-4">
           <div className="text-[11px] text-zinc-500">Pages Read</div>
           <div className="font-mono text-xl font-bold mt-0.5">{totalPages}</div>
         </div>
-        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+        <div className="rounded-2xl card-paper p-4">
           <div className="text-[11px] text-zinc-500">Finished</div>
           <div className="font-mono text-xl font-bold mt-0.5">{finishedBooks}</div>
         </div>
-        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+        <div className="rounded-2xl card-paper p-4">
           <div className="text-[11px] text-zinc-500">Verified</div>
           <div className="font-mono text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
             {verifiedSessions.length}
@@ -85,7 +85,7 @@ export function StatsView() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-3 min-w-0">
+        <div className="rounded-2xl card-paper p-5 space-y-3 min-w-0">
           <h3 className="text-xs font-semibold">Last 7 Days (Minutes)</h3>
           <div className="h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -99,7 +99,7 @@ export function StatsView() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-3 min-w-0">
+        <div className="rounded-2xl card-paper p-5 space-y-3 min-w-0">
           <h3 className="text-xs font-semibold">Calibrated Speed by Genre (WPM)</h3>
           <div className="h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">

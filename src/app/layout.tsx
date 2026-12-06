@@ -1,13 +1,18 @@
 import type { Metadata, Viewport } from 'next';
+// Bundled locally (no third-party font requests): display serif, UI sans, hand.
+import '@fontsource-variable/fraunces';
+import '@fontsource-variable/instrument-sans';
+import '@fontsource-variable/caveat';
 import './globals.css';
 import { BooklitProvider } from '@/context/BooklitContext';
 import { THEME_BOOTSTRAP_SCRIPT } from '@/lib/theme';
 import { ToastHost } from '@/components/ToastHost';
+import { RecoveryCodeHost } from '@/components/RecoveryCodeHost';
 
 export const metadata: Metadata = {
-  title: 'Booklit — Verified Cross-Platform Reading Habit System',
+  title: 'Booklit — read for real',
   description:
-    'Offline-first verified reading coach supporting physical book scan boundaries, e-reader progress, probabilistic voice checks, Bayesian finish-time prediction, and privacy-first accountability.',
+    'A verified reading desk: log real pages, keep an honest streak, tether with other readers, and compete in live reading challenges — with proof, not screenshots.',
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
@@ -27,8 +32,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#F5F7F4' },
-    { media: '(prefers-color-scheme: dark)', color: '#090A0D' },
+    { media: '(prefers-color-scheme: light)', color: '#FBF7EF' },
+    { media: '(prefers-color-scheme: dark)', color: '#12100C' },
   ],
   width: 'device-width',
   initialScale: 1,
@@ -50,6 +55,7 @@ export default function RootLayout({
         <BooklitProvider>
           {children}
           <ToastHost />
+          <RecoveryCodeHost />
         </BooklitProvider>
       </body>
     </html>

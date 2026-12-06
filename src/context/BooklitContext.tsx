@@ -112,6 +112,9 @@ interface BooklitContextValue {
   isNativeShell: boolean;
   /** Non-blocking feedback shown above the tab bar. */
   toasts: BooklitToast[];
+  /** A freshly minted recovery code waiting to be acknowledged (shown once). */
+  recoveryCodeNotice: { code: string; username: string } | null;
+  dismissRecoveryCodeNotice: () => void;
   notify: (message: string, tone?: BooklitToast['tone']) => void;
   dismissToast: (id: string) => void;
   globalSearchQuery: string;
@@ -149,11 +152,19 @@ interface BooklitContextValue {
     goalType: ReadingGoalType;
     goalTarget: number;
     preferredGenres: BookGenre[];
-  }) => Promise<{ ok: boolean; error?: string }>;
+  }) => Promise<{ ok: boolean; error?: string; recoveryCode?: string }>;
   signInAccount: (params: {
     identifier: string;
     password: string;
+  }) => Promise<{ ok: boolean; error?: string; code?: string; recoveryCode?: string }>;
+  /** Reset with a saved recovery code (works without any email provider). */
+  recoverWithCode: (params: {
+    email: string;
+    code: string;
+    password: string;
   }) => Promise<{ ok: boolean; error?: string; code?: string }>;
+  /** Mint a fresh recovery code for the signed-in reader. */
+  createRecoveryCode: () => Promise<{ ok: boolean; code?: string; error?: string }>;
   signOutAccount: () => Promise<void>;
   /** Ask the server to email a one-time password-reset link. */
   requestPasswordReset: (email: string) => Promise<{
@@ -290,6 +301,12 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
   const [isNativeShell, setIsNativeShell] = useState(false);
 
   const [toasts, setToasts] = useState<BooklitToast[]>([]);
+  const [recoveryCodeNotice, setRecoveryCodeNotice] = useState<{
+    code: string;
+    username: string;
+  } | null>(null);
+
+  const dismissRecoveryCodeNotice = useCallback(() => setRecoveryCodeNotice(null), []);
   const toastTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   const dismissToast = useCallback((id: string) => {
@@ -684,7 +701,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
       goalType: ReadingGoalType;
       goalTarget: number;
       preferredGenres: BookGenre[];
-    }): Promise<{ ok: boolean; error?: string }> => {
+    }): Promise<{ ok: boolean; error?: string; recoveryCode?: string }> => {
       try {
         const tz =
           typeof Intl !== 'undefined'
@@ -702,7 +719,10 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         window.localStorage.setItem('booklit_last_auth_uid', data.user.id);
         setActiveUserId(data.user.id);
         setActiveView('dashboard');
-        return { ok: true };
+        if (data.recoveryCode) {
+          setRecoveryCodeNotice({ code: data.recoveryCode, username: data.user.username });
+        }
+        return { ok: true, recoveryCode: data.recoveryCode };
       } catch {
         return { ok: false, error: 'Network error while creating account.' };
       }
@@ -714,7 +734,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
     async (params: {
       identifier: string;
       password: string;
-    }): Promise<{ ok: boolean; error?: string; code?: string }> => {
+    }): Promise<{ ok: boolean; error?: string; code?: string; recoveryCode?: string }> => {
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
@@ -734,7 +754,10 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         window.localStorage.setItem('booklit_last_auth_uid', data.user.id);
         setActiveUserId(data.user.id);
         setActiveView('dashboard');
-        return { ok: true };
+        if (data.recoveryCode) {
+          setRecoveryCodeNotice({ code: data.recoveryCode, username: data.user.username });
+        }
+        return { ok: true, recoveryCode: data.recoveryCode };
       } catch {
         return { ok: false, error: 'Network error while signing in.' };
       }
@@ -839,6 +862,57 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
     },
     []
   );
+
+  const recoverWithCode = useCallback(
+    async (params: { email: string; code: string; password: string }): Promise<{
+      ok: boolean;
+      error?: string;
+      code?: string;
+    }> => {
+      try {
+        const res = await fetch('/api/auth/password/recover-code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(params),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return { ok: false, error: data.error || 'Could not recover this account.', code: data.code };
+        }
+
+        await hydrateUserSnapshotIntoDexie(data.user, data.snapshot);
+        window.localStorage.setItem('booklit_last_auth_uid', data.user.id);
+        setActiveUserId(data.user.id);
+        setActiveView('dashboard');
+        notify('Password reset — you are signed back in.', 'success');
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error while recovering the account.' };
+      }
+    },
+    [notify]
+  );
+
+  const createRecoveryCode = useCallback(async (): Promise<{
+    ok: boolean;
+    code?: string;
+    error?: string;
+  }> => {
+    try {
+      const res = await fetch('/api/auth/recovery-code', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) return { ok: false, error: data.error || 'Could not create a recovery code.' };
+      if (data.recoveryCode) {
+        setRecoveryCodeNotice({
+          code: data.recoveryCode,
+          username: user?.username ?? '',
+        });
+      }
+      return { ok: true, code: data.recoveryCode };
+    } catch {
+      return { ok: false, error: 'Network error while creating a recovery code.' };
+    }
+  }, [user?.username]);
 
   const signOutAccount = useCallback(async () => {
     await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
@@ -1759,6 +1833,8 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
     toasts,
     notify,
     dismissToast,
+    recoveryCodeNotice,
+    dismissRecoveryCodeNotice,
     globalSearchQuery,
     setGlobalSearchQuery,
     searchInputRef,
@@ -1782,6 +1858,8 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
 
     registerAccount,
     signInAccount,
+    recoverWithCode,
+    createRecoveryCode,
     signOutAccount,
     requestPasswordReset,
     resetPassword,

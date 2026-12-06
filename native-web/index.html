@@ -1,40 +1,53 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Booklit</title>
+    <title>Booklit — offline</title>
     <style>
-      :root { color-scheme: dark; }
+      :root { color-scheme: light dark; }
       html, body { height: 100%; margin: 0; }
       body {
         display: flex; align-items: center; justify-content: center;
         padding: 28px; box-sizing: border-box;
-        background: #090B0E; color: #e4e4e7;
+        background: #FBF7EF; color: #1B1712;
         font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        body { background: #12100C; color: #F3EDE3; }
+        .mark { background: #6FB79C; color: #12100C; }
+        p { color: #B7AD9C; }
+        button { background: #6FB79C; color: #12100C; box-shadow: 0 2px 0 #4E8A73; }
       }
       .card { max-width: 340px; text-align: center; }
       .mark {
-        width: 64px; height: 64px; margin: 0 auto 18px; border-radius: 20px;
-        background: linear-gradient(135deg, #065f46, #10b981);
+        width: 60px; height: 60px; margin: 0 auto 20px;
         display: flex; align-items: center; justify-content: center;
-        font-weight: 800; font-size: 26px; color: #fff; letter-spacing: -1px;
+        background: #2F6B57; color: #FBF7EF; border-radius: 14px;
+        font-family: Georgia, 'Times New Roman', serif;
+        font-weight: 700; font-size: 30px; letter-spacing: -1px;
+        box-shadow: 0 2px 0 #204738;
       }
-      h1 { font-size: 17px; margin: 0 0 8px; }
-      p { font-size: 13px; line-height: 1.6; color: #a1a1aa; margin: 0 0 20px; }
+      h1 {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 21px; font-weight: 600; margin: 0 0 10px; letter-spacing: -0.01em;
+      }
+      p { font-size: 13px; line-height: 1.65; color: #5B5347; margin: 0 0 22px; }
       button {
-        padding: 11px 20px; border-radius: 12px; border: 0; cursor: pointer;
-        background: #059669; color: #fff; font-size: 13px; font-weight: 600;
+        padding: 11px 22px; border-radius: 12px; border: 0; cursor: pointer;
+        background: #2F6B57; color: #FBF7EF; font-size: 13px; font-weight: 600;
+        box-shadow: 0 2px 0 #204738; transition: transform 120ms ease;
       }
+      button:active { transform: translateY(1px); box-shadow: none; }
     </style>
   </head>
   <body>
     <main class="card">
       <div class="mark">B</div>
-      <h1>Booklit needs a connection</h1>
+      <h1>Booklit can’t reach the network</h1>
       <p>
-        Your books and reading history are saved on this device. Reconnect to load the
-        verified feed, tethers and live sessions.
+        Your books and reading history are still on this device. Reconnect to load the
+        verified feed, sparks and live rooms.
       </p>
       <button onclick="location.reload()">Try again</button>
     </main>

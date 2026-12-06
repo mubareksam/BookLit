@@ -61,7 +61,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
         onClick={cycle}
         aria-label={`${label}. Tap to switch theme.`}
         title={label}
-        className="p-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition"
+        className="p-2 rounded-xl card-paper text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition"
       >
         <Icon className="w-4 h-4" />
       </button>
@@ -72,7 +72,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
     <button
       type="button"
       onClick={cycle}
-      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition"
+      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl card-paper text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition"
     >
       <Icon className="w-3.5 h-3.5" />
       {label}

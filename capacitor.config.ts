@@ -16,7 +16,7 @@ const config: CapacitorConfig = {
   appId: 'com.booklit.reader',
   appName: 'Booklit',
   webDir: 'native-web',
-  backgroundColor: '#090B0E',
+  backgroundColor: '#FBF7EF',
   android: {
     allowMixedContent: false,
     captureInput: true,

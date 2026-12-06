@@ -7,7 +7,7 @@ import { useBooklit } from '@/context/BooklitContext';
 const TONE_STYLES: Record<string, string> = {
   success: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
   error: 'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-300',
-  info: 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200',
+  info: 'card-paper text-[color:var(--ink)]',
 };
 
 /**

@@ -86,7 +86,7 @@ export function LiveWatchView() {
         <button
           type="button"
           onClick={() => setCreateOpen(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold shrink-0"
+          className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-xs font-semibold shrink-0"
         >
           <Plus className="w-4 h-4" />
           Host Room
@@ -99,7 +99,7 @@ export function LiveWatchView() {
           e.preventDefault();
           joinRoomByCode(joinCode);
         }}
-        className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3.5 py-2.5 flex items-center gap-2 max-w-md"
+        className="rounded-2xl card-paper px-3.5 py-2.5 flex items-center gap-2 max-w-md"
       >
         <KeyRound className="w-4 h-4 text-zinc-400 shrink-0" />
         <input
@@ -121,7 +121,7 @@ export function LiveWatchView() {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <form
             onSubmit={createRoom}
-            className="w-full max-w-sm rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 space-y-3.5 shadow-2xl"
+            className="w-full max-w-sm rounded-3xl card-paper p-5 space-y-3.5 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">Host Silent Reading Room</h2>
@@ -161,7 +161,7 @@ export function LiveWatchView() {
 
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+              className="btn-ink w-full py-2.5 rounded-xl bg-emerald-600 text-xs font-semibold"
             >
               Start Room
             </button>
@@ -187,7 +187,7 @@ export function LiveWatchView() {
             return (
               <div
                 key={rm.id}
-                className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-3.5 min-w-0"
+                className="rounded-2xl card-paper p-5 space-y-3.5 min-w-0"
               >
                 <div className="flex items-start justify-between gap-2 min-w-0">
                   <div className="min-w-0">
@@ -241,7 +241,7 @@ export function LiveWatchView() {
                       <button
                         type="button"
                         onClick={() => openSessionFlow()}
-                        className="flex-1 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+                        className="btn-ink flex-1 py-2 rounded-xl bg-emerald-600 text-xs font-semibold"
                       >
                         Start Session
                       </button>

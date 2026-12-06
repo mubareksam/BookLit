@@ -62,7 +62,7 @@ function createWindow() {
     height: state.height,
     minWidth: 960,
     minHeight: 640,
-    backgroundColor: '#0b0d10',
+    backgroundColor: '#FBF7EF',
     show: false,
     autoHideMenuBar: true,
     title: 'Booklit',

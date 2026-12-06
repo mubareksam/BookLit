@@ -9,6 +9,30 @@ import { ServerDataShape, StoredAccountRecord } from './store';
  * makes "the account I just created" always signable-in afterwards.
  */
 
+/**
+ * Passwords are compared byte-for-byte, so the only safe transformations are
+ * Unicode ones that both sides perform identically. Never trim a password:
+ * " hunter2 " is a different password from "hunter2" and silently trimming it is
+ * what made correct credentials look wrong.
+ */
+export function normalizePassword(raw: string): string {
+  return (raw ?? '').normalize('NFC');
+}
+
+/** Candidate spellings to check against a stored hash (legacy + keyboard paste). */
+export function passwordCandidates(raw: string): string[] {
+  const value = raw ?? '';
+  const candidates = [value, value.normalize('NFC'), value.normalize('NFKC')];
+  // Older builds trimmed the password before hashing — keep those readers able
+  // to sign in without ever weakening the comparison.
+  if (value !== value.trim()) {
+    candidates.push(value.trim(), value.trim().normalize('NFKC'));
+  }
+  // A blank or whitespace-only entry can never be a real password, and letting
+  // one through is how "empty password logs you in" bugs happen.
+  return Array.from(new Set(candidates)).filter((candidate) => candidate.trim().length > 0);
+}
+
 export function normalizeIdentifier(raw: string): string {
   return (raw ?? '').trim().replace(/^@+/, '').replace(/\s+/g, '').toLowerCase();
 }
@@ -131,14 +155,22 @@ export function createAccount(
   store: ServerDataShape,
   params: CreateAccountParams
 ): { userId: string; user: UserProfile } {
-  const email = params.email.trim().toLowerCase();
+  const email = (params.email ?? '').trim().toLowerCase();
+  // Every account must carry a reachable email: it is the anchor for password
+  // reset and account recovery. An account without one is unrecoverable.
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error('An account needs a valid email address for password recovery.');
+  }
+
   const username = params.username
     ? uniqueUsername(store, params.username)
     : deriveUsername(store, email, params.displayName);
 
   const userId = `usr_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
   const nowIso = new Date().toISOString();
-  const credentials = params.password ? hashPassword(params.password) : { salt: '', hash: '' };
+  const credentials = params.password
+    ? hashPassword(normalizePassword(params.password))
+    : { salt: '', hash: '' };
 
   const user: UserProfile = {
     id: userId,
@@ -205,6 +237,56 @@ export function linkGoogleAccount(
   }
 }
 
+// ---- Recovery codes ---------------------------------------------------------
+
+// Crockford-style alphabet: no I, L, O, U → nothing to confuse when written down.
+const RECOVERY_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+export function normalizeRecoveryCode(raw: string): string {
+  return (raw ?? '')
+    .toUpperCase()
+    .replace(/[^0-9A-Z]/g, '')
+    .replace(/I/g, '1')
+    .replace(/L/g, '1')
+    .replace(/O/g, '0')
+    .replace(/U/g, 'V');
+}
+
+/** 15 characters in three groups: BLIT-4K7QM-9WX2T-8NHJP. */
+export function generateRecoveryCode(): string {
+  let body = '';
+  for (let i = 0; i < 15; i++) {
+    body += RECOVERY_ALPHABET[crypto.randomInt(RECOVERY_ALPHABET.length)];
+  }
+  return `BLIT-${body.slice(0, 5)}-${body.slice(5, 10)}-${body.slice(10, 15)}`;
+}
+
+function recoveryDigest(code: string, salt: string): string {
+  return crypto.scryptSync(normalizeRecoveryCode(code), salt, 64).toString('hex');
+}
+
+/** Issues a fresh code and returns it in plain text exactly once. */
+export function issueRecoveryCode(store: ServerDataShape, accountId: string): string {
+  const account = store.accountsById[accountId];
+  if (!account) throw new Error('Account not found');
+
+  const code = generateRecoveryCode();
+  const salt = crypto.randomBytes(16).toString('hex');
+  account.recoverySalt = salt;
+  account.recoveryHash = recoveryDigest(code, salt);
+  account.recoveryIssuedAt = new Date().toISOString();
+  return code;
+}
+
+export function verifyRecoveryCode(account: StoredAccountRecord | undefined, code: string): boolean {
+  if (!account?.recoveryHash || !account.recoverySalt) return false;
+  if (normalizeRecoveryCode(code).length < 12) return false;
+  const expected = Buffer.from(account.recoveryHash, 'hex');
+  const actual = Buffer.from(recoveryDigest(code, account.recoverySalt), 'hex');
+  if (expected.length !== actual.length) return false;
+  return crypto.timingSafeEqual(expected, actual);
+}
+
 // ---- Password resets --------------------------------------------------------
 
 const RESET_TTL_MINUTES = 60;
@@ -266,7 +348,7 @@ export function consumePasswordReset(
   if (!found) return null;
 
   const account = store.accountsById[found.record.accountId];
-  const credentials = hashPassword(newPassword);
+  const credentials = hashPassword(normalizePassword(newPassword));
   account.passwordSalt = credentials.salt;
   account.passwordHash = credentials.hash;
 
@@ -283,7 +365,7 @@ export function consumePasswordReset(
 export function setPassword(store: ServerDataShape, accountId: string, newPassword: string): void {
   const account = store.accountsById[accountId];
   if (!account) return;
-  const credentials = hashPassword(newPassword);
+  const credentials = hashPassword(normalizePassword(newPassword));
   account.passwordSalt = credentials.salt;
   account.passwordHash = credentials.hash;
 }
