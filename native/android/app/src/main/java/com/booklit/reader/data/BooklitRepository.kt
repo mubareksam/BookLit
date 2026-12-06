@@ -26,6 +26,9 @@ class BooklitRepository(context: Context) {
 
     val hasSession: Boolean get() = !store.token.isNullOrBlank()
 
+    /** True when something answers at the configured address. */
+    suspend fun probe(): Boolean = api.probe(baseUrl)
+
     suspend fun signIn(identifier: String, password: String): AuthPayload = api.signIn(baseUrl, identifier, password).also { remember(it) }
 
     suspend fun register(email: String, username: String, displayName: String, password: String): AuthPayload =

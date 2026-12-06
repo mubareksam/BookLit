@@ -145,6 +145,28 @@ class ApiClient {
     private fun postJson(url: String, body: JSONObject, token: String? = null): JSONObject =
         request("POST", url, body.toString(), token)
 
+    /**
+     * Is there a Booklit server at this address? Any HTTP answer counts — even a
+     * 404 means something is listening, which is what the reader needs to know.
+     */
+    suspend fun probe(baseUrl: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val connection = (URL("$baseUrl/api/auth/providers").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 6_000
+                readTimeout = 6_000
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                connection.responseCode in 200..499
+            } finally {
+                connection.disconnect()
+            }
+        } catch (err: Exception) {
+            false
+        }
+    }
+
     private fun request(method: String, url: String, body: String?, token: String?): JSONObject {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
@@ -178,9 +200,25 @@ class ApiClient {
                 )
             }
             return if (text.isBlank()) JSONObject() else JSONObject(text)
+        } catch (err: ApiException) {
+            throw err
+        } catch (err: Exception) {
+            // A dead host used to surface as "UnknownHostException" or a blank
+            // screen. Say what went wrong and where, because the fix is the
+            // server address on the sign-in sheet.
+            throw ApiException(
+                status = 0,
+                code = "UNREACHABLE",
+                message = unreachableMessage(url)
+            )
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun unreachableMessage(url: String): String {
+        val host = runCatching { java.net.URI(url).host }.getOrNull() ?: url
+        return "Can't reach $host. Check the server address, or your connection."
     }
 
     private fun encode(value: String): String =

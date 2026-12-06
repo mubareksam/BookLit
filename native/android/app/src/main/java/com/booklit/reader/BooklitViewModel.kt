@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+enum class Connection { Unknown, Online, Offline }
+
 data class UiState(
     val booting: Boolean = true,
     val reader: Reader? = null,
@@ -29,7 +31,10 @@ data class UiState(
     val serverUrl: String = "",
     val tab: Int = 0,
     /** True while the sign-in sheet is open over the guest shelf. */
-    val authOpen: Boolean = false
+    val authOpen: Boolean = false,
+    /** Whether the configured server answered the last time we asked. */
+    val connection: Connection = Connection.Unknown,
+    val testingServer: Boolean = false
 ) {
     /** Browsing without an account: everything is readable, nothing is saved. */
     val guest: Boolean get() = reader == null
@@ -48,7 +53,27 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
             refresh(initial = true)
         } else {
             _state.value = _state.value.copy(booting = false)
+            probeServer()
         }
+    }
+
+    /** Ask the configured address whether Booklit is there. */
+    fun probeServer() {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(testingServer = true)
+            val reachable = runCatching { repository.probe() }.getOrDefault(false)
+            _state.value = _state.value.copy(
+                testingServer = false,
+                connection = if (reachable) Connection.Online else Connection.Offline
+            )
+        }
+    }
+
+    fun saveServerUrl(url: String) {
+        val cleaned = url.trim().trimEnd('/').let { if (it.startsWith("http")) it else "https://$it" }
+        repository.baseUrl = cleaned
+        _state.value = _state.value.copy(serverUrl = repository.baseUrl, connection = Connection.Unknown)
+        probeServer()
     }
 
     fun setTab(index: Int) {
@@ -130,6 +155,7 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
                 _state.value = _state.value.copy(
                     booting = false,
                     busy = false,
+                    connection = Connection.Online,
                     snapshot = snapshot,
                     reader = snapshot.reader ?: _state.value.reader
                 )
@@ -155,7 +181,8 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
                 _state.value = _state.value.copy(
                     booting = false,
                     busy = false,
-                    notice = "You are offline. Showing the last page you opened."
+                    connection = Connection.Offline,
+                    notice = "Can't reach ${repository.baseUrl}. Showing the last page you opened."
                 )
             }
         }
@@ -249,7 +276,8 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
             recoveryCode = recoveryCode,
             error = null,
             tab = 0,
-            authOpen = false
+            authOpen = false,
+            connection = Connection.Online
         )
     }
 
@@ -259,7 +287,12 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
             try {
                 block()
             } catch (err: ApiException) {
-                _state.value = _state.value.copy(busy = false, notice = null, error = err.message)
+                _state.value = _state.value.copy(
+                    busy = false,
+                    notice = null,
+                    error = err.message,
+                    connection = if (err.status == 0) Connection.Offline else _state.value.connection
+                )
             } catch (err: Exception) {
                 _state.value = _state.value.copy(
                     busy = false,

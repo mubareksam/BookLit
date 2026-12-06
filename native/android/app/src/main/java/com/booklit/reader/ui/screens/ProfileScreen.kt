@@ -8,35 +8,48 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.booklit.reader.Connection
 import com.booklit.reader.UiState
 import com.booklit.reader.ui.components.Chip
 import com.booklit.reader.ui.components.GhostButton
+import com.booklit.reader.ui.components.HandNote
 import com.booklit.reader.ui.components.HonestyStamp
 import com.booklit.reader.ui.components.InitialSeal
 import com.booklit.reader.ui.components.InkDivider
+import com.booklit.reader.ui.components.InkField
+import com.booklit.reader.ui.components.InkGlyph
+import com.booklit.reader.ui.components.InkIcon
 import com.booklit.reader.ui.components.LetterpressButton
+import com.booklit.reader.ui.components.OpenBookMark
 import com.booklit.reader.ui.components.PaperCard
+import com.booklit.reader.ui.components.Reveal
 import com.booklit.reader.ui.components.SectionLabel
 import com.booklit.reader.ui.components.SpacerH
-import com.booklit.reader.ui.theme.BooklitSerif
+import com.booklit.reader.ui.components.SpacerW
+import com.booklit.reader.ui.components.TextAction
+import com.booklit.reader.ui.theme.BooklitType
+import com.booklit.reader.ui.theme.Radius
+import com.booklit.reader.ui.theme.Space
 import com.booklit.reader.ui.theme.paperInk
 
 @Composable
@@ -45,165 +58,233 @@ fun ProfileScreen(
     onCreateRecoveryCode: () -> Unit,
     onSignOut: () -> Unit,
     onRefresh: () -> Unit,
-    onOpenAuth: () -> Unit = {}
+    onOpenAuth: () -> Unit = {},
+    onTestServer: () -> Unit = {},
+    onServerUrlChange: (String) -> Unit = {}
 ) {
     val colors = paperInk
     val reader = state.reader
-
-    if (reader == null) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        ) {
-            InitialSeal(initials = "?", size = 52.dp)
-            SpacerH(14.dp)
-            Text(
-                text = "No account yet",
-                color = colors.ink,
-                fontSize = 20.sp,
-                fontFamily = BooklitSerif,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = "You can read everything on this app without signing in. Creating an account is what keeps a shelf, a streak and your place in a book — on every device you own.",
-                color = colors.inkSoft,
-                fontSize = 12.sp,
-                lineHeight = 18.sp
-            )
-            SpacerH(16.dp)
-            LetterpressButton(label = "Create an account", onClick = onOpenAuth)
-            SpacerH(8.dp)
-            GhostButton(label = "I already have one", onClick = onOpenAuth)
-            SpacerH(18.dp)
-            PaperCard {
-                SectionLabel("Server")
-                SpacerH(4.dp)
-                Text(
-                    text = state.serverUrl,
-                    color = colors.inkSoft,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace
-                )
-                SpacerH(4.dp)
-                Text(
-                    text = "Change it from the sign-in sheet if you run your own Booklit.",
-                    color = colors.inkMute,
-                    fontSize = 10.sp
-                )
-            }
-        }
-        return
-    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = Space.gutter)
+            .padding(top = Space.sm, bottom = Space.xxl),
+        verticalArrangement = Arrangement.spacedBy(Space.sm)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            InitialSeal(initials = reader?.displayName ?: "R", size = 52.dp)
-            Column(modifier = Modifier.padding(start = 14.dp)) {
-                Text(
-                    text = reader?.displayName ?: "Reader",
-                    color = colors.ink,
-                    fontSize = 20.sp,
-                    fontFamily = BooklitSerif,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "@${reader?.username ?: "reader"} · ${reader?.email ?: ""}",
-                    color = colors.inkMute,
-                    fontSize = 11.sp
-                )
+        Reveal {
+            Column(Modifier.padding(top = Space.xs, bottom = Space.xs)) {
+                SectionLabel("Your page")
+                SpacerH(Space.xs)
+                if (reader == null) {
+                    Text("No account yet", style = BooklitType.display, color = colors.ink)
+                    SpacerH(2.dp)
+                    HandNote("the shelf starts with one")
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        InitialSeal(initials = reader.displayName, size = 56.dp)
+                        SpacerW(Space.md)
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = reader.displayName,
+                                style = BooklitType.title.copy(fontSize = 26.sp),
+                                color = colors.ink
+                            )
+                            Text(
+                                text = "@${reader.username}" + if (reader.email.isNotBlank()) " · ${reader.email}" else "",
+                                style = BooklitType.small,
+                                color = colors.inkMute
+                            )
+                        }
+                    }
+                }
             }
         }
 
-        SpacerH(16.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HonestyStamp(state.snapshot.averageHonesty)
-            Chip("${reader?.streakCount ?: 0}-day streak")
-            Chip("${state.snapshot.books.size} books")
+        if (reader == null) {
+            Reveal(index = 1) {
+                PaperCard(padding = Space.lg) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OpenBookMark(modifier = Modifier.padding(0.dp))
+                        SpacerW(Space.sm)
+                        Column {
+                            Text("Read first, sign up second", style = BooklitType.heading, color = colors.ink)
+                            Text(
+                                text = "Everything here is readable without an account.",
+                                style = BooklitType.small,
+                                color = colors.inkMute
+                            )
+                        }
+                    }
+                    SpacerH(Space.md)
+                    Text(
+                        text = "An account is what keeps a shelf, a streak and your place in a book — on this phone and on the web.",
+                        style = BooklitType.prose,
+                        color = colors.inkSoft
+                    )
+                    SpacerH(Space.md)
+                    LetterpressButton(label = "Create an account", onClick = onOpenAuth, glyph = InkGlyph.Plus)
+                    SpacerH(Space.xs)
+                    GhostButton(label = "I already have one", onClick = onOpenAuth, glyph = InkGlyph.Profile)
+                }
+            }
+        } else {
+            Reveal(index = 1) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    HonestyStamp(state.snapshot.averageHonesty)
+                    Chip("${reader.streakCount}-day streak", accent = reader.streakCount > 0)
+                    Chip("${state.snapshot.books.size} books")
+                }
+            }
+
+            Reveal(index = 2) {
+                PaperCard(padding = Space.md) {
+                    SectionLabel("Recovery")
+                    SpacerH(Space.xs)
+                    Text(
+                        text = "A recovery code resets your password without email. It is shown once, then only its hash is kept on the server.",
+                        style = BooklitType.small,
+                        color = colors.inkSoft
+                    )
+                    SpacerH(Space.sm)
+                    GhostButton(label = "Make a new code", onClick = onCreateRecoveryCode, glyph = InkGlyph.Lock)
+                }
+            }
+
+            Reveal(index = 3) {
+                PaperCard(padding = Space.md) {
+                    SectionLabel("This account")
+                    SpacerH(Space.xs)
+                    InfoRow("Books", "${state.snapshot.books.size}")
+                    InfoRow("Sessions", "${state.snapshot.sessions.size}")
+                    InfoRow("Honesty", "${state.snapshot.averageHonesty}/1000")
+                    SpacerH(Space.sm)
+                    TextAction("Sync now", onClick = onRefresh, glyph = InkGlyph.Refresh)
+                }
+            }
         }
 
-        SpacerH(18.dp)
-        PaperCard {
-            SectionLabel("Recovery")
-            SpacerH(6.dp)
-            Text(
-                text = "A recovery code resets your password without email. It is shown once, then only its hash is kept on the server — so save it somewhere off this phone.",
-                color = colors.inkSoft,
-                fontSize = 12.sp,
-                lineHeight = 18.sp
+        Reveal(index = 4) {
+            ServerCard(
+                state = state,
+                onTest = onTestServer,
+                onSave = onServerUrlChange
             )
-            SpacerH(12.dp)
-            LetterpressButton(label = "Create a new recovery code", onClick = onCreateRecoveryCode)
         }
 
-        SpacerH(12.dp)
-        PaperCard {
-            SectionLabel("This build")
-            SpacerH(6.dp)
-            InfoRow("App", "Booklit for Android")
-            InfoRow("Server", state.serverUrl)
-            InfoRow("Session", if (state.reader != null) "signed in" else "signed out")
-            InfoRow("Sync", "${state.snapshot.books.size} books · ${state.snapshot.sessions.size} sessions")
-            SpacerH(10.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GhostButton(label = "Sync now", onClick = onRefresh, modifier = Modifier.width(130.dp))
+        if (reader != null) {
+            Reveal(index = 5) {
+                PaperCard(padding = Space.md) {
+                    SectionLabel("Account")
+                    SpacerH(Space.xs)
+                    Text(
+                        text = "Signing out never deletes anything: books, sessions and sparks stay on your account.",
+                        style = BooklitType.small,
+                        color = colors.inkMute
+                    )
+                    SpacerH(Space.sm)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(Radius.control))
+                            .border(1.dp, colors.danger.copy(alpha = 0.4f), RoundedCornerShape(Radius.control))
+                            .clickable(onClick = onSignOut)
+                            .padding(vertical = 13.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Sign out", style = BooklitType.button, color = colors.danger)
+                    }
+                }
             }
         }
 
-        SpacerH(12.dp)
-        PaperCard {
-            SectionLabel("Account")
-            SpacerH(8.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, colors.lineStrong, RoundedCornerShape(12.dp))
-                    .clickable(onClick = onSignOut)
-                    .padding(vertical = 12.dp),
-                horizontalArrangement = Arrangement.Center
-            ) {
+        Reveal(index = 6) {
+            Column {
+                InkDivider()
+                SpacerH(Space.sm)
                 Text(
-                    text = "Sign out",
-                    color = colors.danger,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+                    text = "Booklit 1.1 · paper, ink, spruce · native Android, no embedded browser",
+                    style = BooklitType.small,
+                    color = colors.inkMute
                 )
             }
-            SpacerH(8.dp)
-            Text(
-                text = "Signing out never deletes anything: your books, sessions and sparks stay on your account.",
-                color = colors.inkMute,
-                fontSize = 10.sp,
-                lineHeight = 15.sp
-            )
         }
+    }
+}
 
-        SpacerH(22.dp)
-        InkDivider()
-        SpacerH(10.dp)
-        Text(
-            text = "Booklit · paper, ink, spruce. Verified reading, no screenshots.",
-            color = colors.inkMute,
-            fontSize = 10.sp
-        )
-        SpacerH(24.dp)
+/**
+ * The server address is not an advanced setting: a build is useless until it
+ * points at a live Booklit, so it lives here with a visible status line.
+ */
+@Composable
+private fun ServerCard(
+    state: UiState,
+    onTest: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    val colors = paperInk
+    var open by remember { mutableStateOf(state.connection == Connection.Offline) }
+    var value by remember { mutableStateOf(state.serverUrl) }
+
+    val statusColor = when (state.connection) {
+        Connection.Online -> colors.accentDeep
+        Connection.Offline -> colors.danger
+        Connection.Unknown -> colors.inkMute
+    }
+    val status = when {
+        state.testingServer -> "checking…"
+        state.connection == Connection.Online -> "server answered"
+        state.connection == Connection.Offline -> "no answer"
+        else -> "not checked"
     }
 
+    PaperCard(padding = Space.md) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            InkIcon(InkGlyph.Server, size = 17.dp, tint = colors.inkSoft)
+            SpacerW(Space.xs)
+            Column(Modifier.weight(1f)) {
+                SectionLabel("Server")
+                Text(
+                    text = state.serverUrl.removePrefix("https://").removePrefix("http://"),
+                    style = BooklitType.body,
+                    color = colors.ink,
+                    maxLines = 1
+                )
+            }
+            Text(status, style = BooklitType.small, color = statusColor)
+        }
+        SpacerH(Space.xs)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextAction(
+                label = if (open) "Close" else "Change address",
+                onClick = { open = !open },
+                glyph = if (open) InkGlyph.Close else InkGlyph.Chevron
+            )
+            SpacerW(Space.xs)
+            TextAction("Test", onClick = onTest, glyph = InkGlyph.Refresh)
+        }
+        if (open) {
+            SpacerH(Space.sm)
+            InkField(
+                value = value,
+                onValueChange = { value = it },
+                label = "Booklit address",
+                placeholder = "https://your-booklit.example",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+            )
+            SpacerH(Space.xs)
+            GhostButton(label = "Use this server", onClick = { onSave(value) }, glyph = InkGlyph.Check)
+        }
+    }
 }
 
 @Composable
 private fun InfoRow(label: String, value: String) {
     val colors = paperInk
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(text = label, color = colors.inkMute, fontSize = 11.sp, modifier = Modifier.width(70.dp))
-        Text(text = value, color = colors.ink, fontSize = 11.sp)
+    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Text(text = label, style = BooklitType.small, color = colors.inkMute, modifier = Modifier.weight(1f))
+        Text(text = value, style = BooklitType.small, color = colors.ink)
     }
 }
 
@@ -215,58 +296,48 @@ fun RecoveryCodeDialog(code: String, onDismiss: () -> Unit = {}) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(Radius.sheet))
                 .background(colors.surface)
-                .border(1.dp, colors.line, RoundedCornerShape(18.dp))
-                .padding(18.dp)
+                .border(1.dp, colors.line, RoundedCornerShape(Radius.sheet))
+                .padding(Space.lg)
         ) {
+            SectionLabel("Shown once")
+            SpacerH(Space.xs)
+            Text("Your recovery code", style = BooklitType.heading, color = colors.ink)
+            SpacerH(4.dp)
             Text(
-                text = "Your recovery code",
-                color = colors.ink,
-                fontSize = 18.sp,
-                fontFamily = BooklitSerif,
-                fontWeight = FontWeight.SemiBold
+                text = "Write it on paper, not in a screenshot. Without it, a forgotten password needs an admin reset.",
+                style = BooklitType.small,
+                color = colors.inkMute
             )
-            SpacerH(6.dp)
-            Text(
-                text = "Shown once. Write it on paper, not in a screenshot.",
-                color = colors.inkMute,
-                fontSize = 11.sp
-            )
-            SpacerH(14.dp)
+            SpacerH(Space.md)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(Radius.control))
+                    .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(Radius.control))
                     .background(colors.accentSoft)
-                    .padding(vertical = 16.dp),
+                    .padding(vertical = Space.md),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
                     text = code,
-                    color = colors.accent,
-                    fontSize = 16.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.5.sp
+                    style = BooklitType.body.copy(
+                        fontSize = 16.sp,
+                        letterSpacing = 1.4.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                    ),
+                    color = colors.accentDeep
                 )
             }
-            SpacerH(14.dp)
+            SpacerH(Space.md)
             LetterpressButton(
                 label = "Copy code",
-                onClick = { clipboard.setText(AnnotatedString(code)) }
+                onClick = { clipboard.setText(AnnotatedString(code)) },
+                glyph = InkGlyph.Check
             )
-            SpacerH(8.dp)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(40.dp)
-                    .clickable(onClick = onDismiss),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(text = "I saved it", color = colors.inkMute, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            }
+            SpacerH(Space.xs)
+            GhostButton(label = "I saved it", onClick = onDismiss)
         }
     }
 }
