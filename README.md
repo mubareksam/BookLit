@@ -122,7 +122,8 @@ Copy the connection string from Supabase → **Project settings → Database →
 Connection string (URI)**, then set:
 
 ```
-BOOKLIT_DATABASE_URL=postgresql://postgres.xxxx:PASSWORD@aws-0-eu-central-1.pooler.supabase.com:6543/postgres
+# direct (5432) or pooled (6543) both work; extra driver params are ignored
+BOOKLIT_DATABASE_URL=postgresql://postgres:PASSWORD@db.PROJECT.supabase.co:5432/postgres
 BOOKLIT_AUTH_SECRET=<long random string, keep it stable>
 ```
 
