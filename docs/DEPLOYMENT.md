@@ -18,6 +18,10 @@ Nothing here needs a credit card. The honest trade-offs are listed at the end.
 
 ## 1. Create the database
 
+> First time? [`SETUP.md`](SETUP.md) is the same thing as a numbered walk-through
+> with the exact screens and the exact values to look for. This section is the
+> reference version.
+
 The free Render instance **recycles its container whenever it sleeps**, and any
 file on that container goes with it. That is why accounts disappeared after a
 session of inactivity: nothing was wrong with the accounts, the disk had been
