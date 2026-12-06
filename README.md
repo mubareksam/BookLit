@@ -131,7 +131,7 @@ email delivery is not configured. Signed-in readers can trigger the same link fr
 
 ```bash
 npx tsc --noEmit          # types
-npm test                  # domain, storage and sign-in invariants (headless)
+npm test                  # domain, storage, sign-in and native-client invariants
 npm run build             # production build
 npm run dev               # in one terminal…
 npm run test:ui           # …then in another: jsdom smoke test
@@ -144,79 +144,81 @@ reset form, account creation signs in, Add Book opens and its fuzzy search saves
 book to both IndexedDB *and* the server store. It fails loudly on React errors
 such as a changed hook order.
 
-## Native apps (Windows + Android)
+## Four targets, one server
 
-Booklit ships three faces over one backend: the **website** (`next start`), an
-installable **PWA**, and two thin native shells that keep accounts, tethers,
-sparks and reading history identical because they talk to the same server.
+Booklit ships the same product four ways. Every one signs in through the same HTTP
+API and reads the same accounts, so a shelf added on the phone shows up on the
+laptop with unchanged trust scores, streaks and verification tiers.
 
-| Target | Shell | Artifact |
+| Target | Built with | Artifact |
 | --- | --- | --- |
-| Windows | Electron 33 + electron-builder | NSIS installer + portable `.exe` |
-| Android | Capacitor 6 (WebView) | `.apk` / `.aab` |
-| iOS (optional) | Capacitor (same project) | `.ipa` via Xcode |
+| Android | Kotlin + Jetpack Compose (`native/android`) | `app-debug.apk` from Gradle |
+| Windows | C# + WinUI 3 / .NET 8 (`native/windows`) | self-contained `win-x64` folder + zip |
+| Website | Next.js (`next start`) | the deployed app |
+| iOS / iPadOS | the website, installed to the Home Screen | icon + splash, full-screen |
 
-### How the shells work
+There are no wrappers and no embedded browser: the Android and Windows screens
+are drawn with their own toolkits. `native/README.md` has the per-app detail.
 
-Both wrappers render the deployed app, so there is nothing to re-deploy when the
-web app changes:
+### Authentication for the native apps
 
-```bash
-# Desktop (dev): start the web app, then open the shell against it
-npm run dev
-npm run desktop                       # BOOKLIT_APP_URL defaults to localhost:3000
+Browsers keep the httpOnly session cookie. Native clients call
+`POST /api/auth/token` (and `/api/auth/token/recover` for a recovery code) and get
+back an HMAC session token they send as `Authorization: Bearer …` on every
+request — the same token the cookie carries, so one code path serves all four.
+The token lives in the OS keystore, never in a web page:
 
-# Point a packaged build at production
-BOOKLIT_APP_URL=https://your-app.onrender.com npm run desktop:dist:win
-```
+- **Android** — app-private `SharedPreferences("booklit_session")`, excluded from
+  cloud backup and device transfer by `data_extraction_rules.xml`.
+- **Windows** — DPAPI (`ProtectedData`, current user) over
+  `%LOCALAPPDATA%\Booklit\session.bin`.
 
-The Android shell embeds the same URL rather than a stale export:
-
-```bash
-BOOKLIT_APP_URL=https://your-app.onrender.com npx cap sync android
-npm run android:open      # opens Android Studio
-npm run android:build     # ./gradlew assembleDebug  (needs JDK 17 + Android SDK)
-```
-
-Without `BOOKLIT_APP_URL` the shell loads the bundled offline card in
-`native-web/`, so an installed app never shows a blank screen.
-
-### What the native layer adds
-
-- **Windows**: remembered window size, single-instance lock, external links open
-  in the default browser, native menu with zoom/fullscreen, camera + microphone
-  permission handling, and a branded installer with desktop/Start-menu shortcuts.
-- **Android**: adaptive launcher icons and a branded splash generated from the
-  Booklit mark, dark launch theme (no white flash), runtime **camera + microphone**
-  permissions so the live scan and voice checks work inside the WebView, haptic
-  feedback, safe-area insets, and the PWA navigation automatically (the shells are
-  detected as `standalone`, so tablets get the thumb-first layout, not the sidebar).
-- **Both**: the app renders the PWA interface, never the desktop sidebar, because
-  `Capacitor.isNativePlatform()` / `window.booklitDesktop` force the standalone
-  profile.
+Release builds refuse cleartext HTTP, and both apps let the reader point at a
+different server from the sign-in screen.
 
 ### Building the binaries
 
-The installers need their platform toolchains, which is what CI is for:
-
-`.github/workflows/native-builds.yml` runs on GitHub Actions and uploads two
-artifacts — `booklit-windows` (installer + portable exe) and `booklit-android-apk`.
-Trigger it from **Actions → Native builds → Run workflow** (or push a `v*` tag),
-after setting the repository variable `BOOKLIT_APP_URL`.
+`.github/workflows/native-apps.yml` builds both native apps on every push to
+`main`, every `v*` tag, and every pull request that touches `native/` or `src/`.
+It uploads `booklit-android-apk` and `booklit-windows`, and keeps the compiler
+logs as separate artifacts when a build fails. Set the repository variable
+`BOOKLIT_APP_URL` to the server the apps should default to.
 
 Local equivalents:
 
 ```bash
-npm run desktop:dist        # current OS
-npm run desktop:dist:win    # Windows target (build on Windows or with wine)
-npm run android:build       # APK, requires Android SDK + JDK 17
+cd native/android && gradle assembleDebug -PbooklitBaseUrl=https://your-app.example
+dotnet publish native/windows/Booklit.Windows/Booklit.Windows.csproj \
+  -c Release -r win-x64 -p:Platform=x64 -o out/windows
 ```
 
-`npm test` includes `scripts/verify-native.ts`, which fails the build if the
-Electron shell loses `contextIsolation`/`sandbox`, if the Windows target or
-Android application id drifts, if a camera/microphone permission disappears, or
-if the CI packaging steps go missing.
+Both need their platform toolchain (JDK 17 + Android SDK; .NET 8 SDK with the
+Windows App SDK tooling that `EnableMsixTooling` turns on). Build the Windows app
+with the .NET 8 SDK — `native/windows/global.json` pins it, because
+WindowsAppSDK 1.6's PRI tasks cannot load from newer SDKs.
+
+### What the native apps cover
+
+Sign in, create an account, reset with a recovery code, mint a fresh code; Today
+(streak, session, trust), Library (search + add books), Feed, and Profile. The
+duel arena and live camera verification stay web-only for now — the native
+session record is written with `verification_tier: 'none'`, so a native client can
+never award itself a verified tier, a strike or duel credit.
+
+### iPhone and iPad
+
+The web app is the iOS app. Safari → **Share → Add to Home Screen** installs it
+with the Booklit icon; `layout.tsx` and `IosSplashLinks` supply the standalone meta
+tags and ten launch images, and `globals.css` hardens the iOS details (`dvh`
+sizing, 16px inputs so focusing a field never zooms, no long-press callout).
+There is no App Store build, no native iOS binary and no signing to configure.
+
+`npm test` runs `scripts/verify-native-apps.ts`, which fails the build if a wrapper
+or embedded browser reappears, if the apps stop using bearer auth, if the palette
+drifts off Paper & Ink, if a native screen calls an `/api/...` route the server
+does not serve, if the iOS metadata or launch images go missing, or if the CI jobs
+stop producing artifacts.
 
 > Store publishing (Microsoft Store / Play Store) is intentionally left out of
-> the repo: it needs your signing certificates and a Play Console listing. The
-> APK/AAB and installer produced above are ready to be signed with your keys.
+> the repo: it needs your signing certificates and a Play Console listing. The APK
+> and Windows zip produced above are ready to be signed with your keys.

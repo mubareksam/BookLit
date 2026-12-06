@@ -404,11 +404,9 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
 
       const coarseMq = window.matchMedia('(pointer: coarse)');
       const standaloneMq = window.matchMedia('(display-mode: standalone)');
-      const capacitor = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
-        .Capacitor;
-      const native =
-        Boolean(capacitor?.isNativePlatform?.()) ||
-        Boolean((window as unknown as { booklitDesktop?: { isDesktop?: boolean } }).booklitDesktop?.isDesktop);
+      // The Android and Windows apps are native screens, not web views, so the
+      // only "looks like an app" case in a browser is an installed PWA.
+      const native = false;
       setIsNativeShell(native);
 
       const updateEnv = () => {

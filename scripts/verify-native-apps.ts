@@ -52,6 +52,26 @@ assert.ok(
 );
 assert.match(kotlin, /verification_tier/, 'sessions must carry a verification tier');
 
+// The wrappers are gone for good: every native target is a real toolkit app, and
+// nothing may quietly reintroduce an embedded browser shell.
+for (const wrapper of [
+  'electron',
+  'capacitor.config.ts',
+  'electron-builder.yml',
+  'native-web',
+  'android/app/src/main',
+  '.github/workflows/native-builds.yml',
+]) {
+  assert.ok(
+    !exists(wrapper),
+    `the ${wrapper} wrapper must stay deleted — native clients replace it`
+  );
+}
+assert.ok(
+  !read('package.json').includes('capacitor') && !read('package.json').includes('electron'),
+  'no wrapper dependency may come back into package.json'
+);
+
 const androidManifest = read('native/android/app/src/main/AndroidManifest.xml');
 assert.match(androidManifest, /android\.permission\.INTERNET/);
 assert.match(androidManifest, /android\.permission\.CAMERA/, 'live page scans need the camera permission');
