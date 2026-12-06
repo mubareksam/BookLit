@@ -72,6 +72,65 @@ assert.ok(
   'no wrapper dependency may come back into package.json'
 );
 
+// Craft: real faces and real textures, not system fallbacks on flat colour.
+for (const font of [
+  'fraunces_display',
+  'fraunces_regular',
+  'fraunces_semibold',
+  'fraunces_italic',
+  'instrument_regular',
+  'instrument_semibold',
+  'caveat_regular',
+]) {
+  assert.ok(
+    exists(`native/android/app/src/main/res/font/${font}.ttf`),
+    `Android must ship ${font} (run scripts/build-fonts.py)`
+  );
+  assert.ok(
+    exists(`native/windows/Booklit.Windows/Assets/Fonts/${font}.ttf`),
+    `Windows must ship ${font} (run scripts/build-fonts.py)`
+  );
+}
+const themeKt = read('native/android/app/src/main/java/com/booklit/reader/ui/theme/Theme.kt');
+assert.ok(themeKt.includes('R.font.fraunces_display'), 'the Android theme must bind the real display face');
+assert.ok(
+  !themeKt.includes('FontFamily.Serif') && !themeKt.includes('FontFamily.SansSerif'),
+  'the platform serif and sans stand-ins must be gone'
+);
+assert.ok(
+  exists('native/android/app/src/main/res/drawable-nodpi/paper_grain.png') &&
+    exists('native/android/app/src/main/res/drawable-nodpi/paper_fibre.png'),
+  'Android must carry the paper textures (run scripts/build-textures.py)'
+);
+assert.ok(
+  exists('native/windows/Booklit.Windows/Assets/Textures/paper_surface.png'),
+  'Windows must carry the composited paper surface'
+);
+const windowsTheme = read('native/windows/Booklit.Windows/Theme.xaml');
+assert.ok(
+  windowsTheme.includes('ms-appx:///Assets/Fonts/fraunces_display.ttf'),
+  'WinUI must load the bundled display face'
+);
+assert.ok(
+  windowsTheme.includes('PaperTexture'),
+  'the Windows shell must paint the paper surface'
+);
+
+// Reachability: a build pointed at a dead host must say so and offer the fix.
+const androidApi = read('native/android/app/src/main/java/com/booklit/reader/data/ApiClient.kt');
+assert.ok(androidApi.includes('UNREACHABLE') && androidApi.includes('fun probe('), 'Android must probe the server and name the failure');
+const viewModelKt = read('native/android/app/src/main/java/com/booklit/reader/BooklitViewModel.kt');
+assert.ok(
+  viewModelKt.includes('probeServer') && viewModelKt.includes('saveServerUrl'),
+  'the reader must be able to change and test the server from inside the app'
+);
+const windowsApi = read('native/windows/Booklit.Windows/Services/ApiClient.cs');
+assert.ok(windowsApi.includes('ProbeAsync') && windowsApi.includes("Can't reach"), 'Windows must probe the server and name the failure');
+assert.ok(
+  read('native/windows/Booklit.Windows/MainWindow.xaml').includes('OfflineBanner'),
+  'the Windows shell must show the no-answer banner'
+);
+
 // Browsing without an account: the apps open onto the shelf, and the sign-in door
 // sits inside them. A startup gate is what we are specifically avoiding.
 const shellKt = read('native/android/app/src/main/java/com/booklit/reader/ui/NativeShell.kt');
@@ -91,7 +150,7 @@ assert.ok(
 const mainWindow = read('native/windows/Booklit.Windows/MainWindow.xaml.cs');
 const windowCtor = mainWindow.slice(
   mainWindow.indexOf('public MainWindow()'),
-  mainWindow.indexOf('public void ShowAuth')
+  mainWindow.indexOf('public async Task CheckServerAsync')
 );
 assert.ok(
   windowCtor.includes('ShowApp();') && !windowCtor.includes('ShowAuth();'),

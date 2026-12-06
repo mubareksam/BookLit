@@ -38,6 +38,22 @@ page scan means `verified: false`, tier `none`, 740/1000 honesty and no challeng
 credit — exactly what the website writes for a self-reported session. Duels and
 live verification stay web-only until the camera pipeline is ported.
 
+## First run: point the app at your server
+
+No deployment URL is baked in. A fresh install probes the stored address; if
+nothing answers it shows **No answer from <host>** with a *Fix* action, and the
+address can be changed and tested from Profile → Server (Android) or the sign-in
+page (Windows). Connection failures name the host instead of hiding behind a spinner.
+
+## Type, texture and icons
+
+- `python3 scripts/build-fonts.py` — Fraunces (display + text + italic), Instrument
+  Sans and Caveat, cut to static TTFs into `res/font` and `Assets/Fonts`.
+- `python3 scripts/build-textures.py` — tiled grain and fibre for Android, one
+  composited sheet for WinUI, plus the same tiles for the website.
+- Icons are drawn, not imported: `InkGlyph` in `ui/components/Paper.kt` and matching
+  Paths in `MainWindow.xaml`.
+
 ## Signing in from anywhere
 
 Both apps open onto the shelf without a session. Sign-in, account creation, the
