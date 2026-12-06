@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Booklit</title>
+    <style>
+      :root { color-scheme: dark; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: flex; align-items: center; justify-content: center;
+        padding: 28px; box-sizing: border-box;
+        background: #090B0E; color: #e4e4e7;
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+      }
+      .card { max-width: 340px; text-align: center; }
+      .mark {
+        width: 64px; height: 64px; margin: 0 auto 18px; border-radius: 20px;
+        background: linear-gradient(135deg, #065f46, #10b981);
+        display: flex; align-items: center; justify-content: center;
+        font-weight: 800; font-size: 26px; color: #fff; letter-spacing: -1px;
+      }
+      h1 { font-size: 17px; margin: 0 0 8px; }
+      p { font-size: 13px; line-height: 1.6; color: #a1a1aa; margin: 0 0 20px; }
+      button {
+        padding: 11px 20px; border-radius: 12px; border: 0; cursor: pointer;
+        background: #059669; color: #fff; font-size: 13px; font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="mark">B</div>
+      <h1>Booklit needs a connection</h1>
+      <p>
+        Your books and reading history are saved on this device. Reconnect to load the
+        verified feed, tethers and live sessions.
+      </p>
+      <button onclick="location.reload()">Try again</button>
+    </main>
+  </body>
+</html>

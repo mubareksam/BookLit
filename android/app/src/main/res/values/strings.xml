@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Booklit</string>
+    <string name="title_activity_main">Booklit</string>
+    <string name="package_name">com.booklit.reader</string>
+    <string name="custom_url_scheme">com.booklit.reader</string>
+</resources>

@@ -96,6 +96,7 @@ async function main() {
   const { AuthLandingScreen } = await import('../src/components/AuthLandingScreen');
   const { AddBookModal } = await import('../src/components/AddBookModal');
   const { SocialView } = await import('../src/components/views/SocialView');
+  const { ToastHost } = await import('../src/components/ToastHost');
 
   const consoleErrors: string[] = [];
   const originalError = console.error;
@@ -120,6 +121,7 @@ async function main() {
       c.ready && !c.user ? React.createElement(AuthLandingScreen) : null,
       c.ready && c.user ? React.createElement(SocialView) : null,
       React.createElement(AddBookModal),
+      React.createElement(ToastHost),
       React.createElement(Probe)
     );
   }
@@ -282,6 +284,12 @@ async function main() {
     if (serverBooks.length === 0) await new Promise((resolve) => setTimeout(resolve, 150));
   }
   assert.deepEqual(serverBooks, ['dune'], 'the added book must be stored on the server');
+
+  // 4c. …and the reader gets instant, non-blocking confirmation.
+  await waitFor(
+    () => (window.document.body.textContent || '').includes('added to your library'),
+    'toast confirmation'
+  );
 
   // 5. No React errors or unhandled warnings during the whole flow
   const fatal = consoleErrors.filter((line) =>

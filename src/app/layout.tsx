@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { BooklitProvider } from '@/context/BooklitContext';
 import { THEME_BOOTSTRAP_SCRIPT } from '@/lib/theme';
+import { ToastHost } from '@/components/ToastHost';
 
 export const metadata: Metadata = {
   title: 'Booklit — Verified Cross-Platform Reading Habit System',
@@ -46,7 +47,10 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
       </head>
       <body>
-        <BooklitProvider>{children}</BooklitProvider>
+        <BooklitProvider>
+          {children}
+          <ToastHost />
+        </BooklitProvider>
       </body>
     </html>
   );

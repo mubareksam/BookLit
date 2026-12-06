@@ -1,0 +1,45 @@
+appId: com.booklit.reader
+productName: Booklit
+copyright: Copyright © Booklit
+
+directories:
+  buildResources: electron-resources
+  output: release
+
+files:
+  - electron/**/*
+  - electron-resources/icon.png
+  - package.json
+
+extraMetadata:
+  main: electron/main.cjs
+
+# Windows: NSIS installer + a portable single-file build.
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  icon: electron-resources/icon.png
+  artifactName: Booklit-${version}-${arch}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Booklit
+
+mac:
+  target: [dmg]
+  category: public.app-category.books
+  icon: electron-resources/icon.png
+
+linux:
+  target: [AppImage]
+  category: Office
+  icon: electron-resources/icon.png
+
+publish: null

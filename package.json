@@ -7,8 +7,15 @@
     "build": "next build",
     "start": "next start --hostname 0.0.0.0",
     "lint": "next lint",
-    "test": "npx tsx scripts/verify-domain.ts && npx tsx scripts/verify-storage.ts && npx tsx scripts/verify-auth.ts",
-    "test:ui": "tsx --tsconfig tsconfig.scripts.json scripts/verify-ui.tsx"
+    "test": "npx tsx scripts/verify-domain.ts && npx tsx scripts/verify-storage.ts && npx tsx scripts/verify-auth.ts && npx tsx scripts/verify-native.ts",
+    "test:ui": "tsx --tsconfig tsconfig.scripts.json scripts/verify-ui.tsx",
+    "desktop": "electron electron/main.cjs",
+    "desktop:dist": "electron-builder --publish never",
+    "desktop:dist:win": "electron-builder --win --publish never",
+    "android:sync": "cap sync android",
+    "android:open": "cap open android",
+    "android:build": "cd android && ./gradlew assembleDebug",
+    "native:check": "tsx scripts/verify-native.ts"
   },
   "engines": {
     "node": ">=20.0.0"
@@ -30,6 +37,9 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/cli": "^6.2.4",
+    "@capacitor/core": "^6.2.4",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^22.13.5",
     "@types/react": "^19.0.10",
@@ -41,5 +51,10 @@
     "tailwindcss": "^3.4.17",
     "tsx": "^4.19.3",
     "typescript": "^5.7.3"
+  },
+  "main": "electron/main.cjs",
+  "optionalDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
   }
 }

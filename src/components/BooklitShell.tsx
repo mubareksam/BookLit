@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
   BarChart3,
   BookOpen,
@@ -26,14 +27,7 @@ import { AuthLandingScreen } from '@/components/AuthLandingScreen';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { InstallAppButton } from '@/components/InstallAppButton';
 import { DashboardView } from '@/components/views/DashboardView';
-import { ChallengesView } from '@/components/views/ChallengesView';
 import { LibraryView } from '@/components/views/LibraryView';
-import { TbrView } from '@/components/views/TbrView';
-import { SessionsAndVerificationView } from '@/components/views/SessionsAndVerificationView';
-import { StatsView } from '@/components/views/StatsView';
-import { RecommendationsAndRecapView } from '@/components/views/RecommendationsAndRecapView';
-import { LiveWatchView } from '@/components/views/LiveWatchView';
-import { SettingsAndPrivacyView } from '@/components/views/SettingsAndPrivacyView';
 import { SocialView } from '@/components/views/SocialView';
 import { SessionRunnerModal } from '@/components/SessionRunnerModal';
 import { AddBookModal } from '@/components/AddBookModal';
@@ -92,6 +86,53 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+/**
+ * Secondary screens are code-split: opening the app no longer downloads the
+ * charts, arena and settings bundles. Each is fetched the first time it is used.
+ */
+const ViewFallback = () => (
+  <div className="space-y-3 pt-2" aria-busy="true" aria-label="Loading view">
+    <div className="h-7 w-40 rounded-lg bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse" />
+    <div className="h-28 rounded-2xl bg-zinc-200/50 dark:bg-zinc-800/50 animate-pulse" />
+    <div className="h-28 rounded-2xl bg-zinc-200/50 dark:bg-zinc-800/50 animate-pulse" />
+  </div>
+);
+
+const ChallengesView = dynamic(
+  () => import('@/components/views/ChallengesView').then((m) => m.ChallengesView),
+  { ssr: false, loading: ViewFallback }
+);
+const TbrView = dynamic(() => import('@/components/views/TbrView').then((m) => m.TbrView), {
+  ssr: false,
+  loading: ViewFallback,
+});
+const SessionsAndVerificationView = dynamic(
+  () =>
+    import('@/components/views/SessionsAndVerificationView').then(
+      (m) => m.SessionsAndVerificationView
+    ),
+  { ssr: false, loading: ViewFallback }
+);
+const StatsView = dynamic(() => import('@/components/views/StatsView').then((m) => m.StatsView), {
+  ssr: false,
+  loading: ViewFallback,
+});
+const RecommendationsAndRecapView = dynamic(
+  () =>
+    import('@/components/views/RecommendationsAndRecapView').then(
+      (m) => m.RecommendationsAndRecapView
+    ),
+  { ssr: false, loading: ViewFallback }
+);
+const LiveWatchView = dynamic(
+  () => import('@/components/views/LiveWatchView').then((m) => m.LiveWatchView),
+  { ssr: false, loading: ViewFallback }
+);
+const SettingsAndPrivacyView = dynamic(
+  () => import('@/components/views/SettingsAndPrivacyView').then((m) => m.SettingsAndPrivacyView),
+  { ssr: false, loading: ViewFallback }
+);
+
 /** Bottom navigation: exactly four thumb-reachable tabs. */
 const BOTTOM_TABS: Array<{ id: ActiveNavView | 'more'; label: string; icon: NavItem['icon'] }> = [
   { id: 'dashboard', label: 'Today', icon: Home },
@@ -133,6 +174,7 @@ export function BooklitShell() {
     openSessionFlow,
     setAddBookModalOpen,
     interactionProfile,
+    notify,
   } = useBooklit();
 
   const [moreOpen, setMoreOpen] = useState(false);
@@ -265,7 +307,7 @@ export function BooklitShell() {
 
       {/* Main column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 backdrop-blur-md bg-zinc-50/92 dark:bg-zinc-950/92 border-b border-zinc-200/80 dark:border-zinc-800/80 px-3 sm:px-6 py-2.5">
+        <header className="sticky top-0 z-30 backdrop-blur-md bg-zinc-50/92 dark:bg-zinc-950/92 border-b border-zinc-200/80 dark:border-zinc-800/80 px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+0.625rem)] pb-2.5">
           <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 min-w-0">
             <button
               type="button"
@@ -300,6 +342,9 @@ export function BooklitShell() {
                     setSyncing(true);
                     try {
                       await triggerManualSync();
+                      notify('Everything is synced', 'success');
+                    } catch {
+                      notify('Sync failed — your changes are still saved on this device.', 'error');
                     } finally {
                       setSyncing(false);
                     }

@@ -143,3 +143,80 @@ sign-in screen renders, Google/setup hints appear, "Forgot password?" opens the
 reset form, account creation signs in, Add Book opens and its fuzzy search saves a
 book to both IndexedDB *and* the server store. It fails loudly on React errors
 such as a changed hook order.
+
+## Native apps (Windows + Android)
+
+Booklit ships three faces over one backend: the **website** (`next start`), an
+installable **PWA**, and two thin native shells that keep accounts, tethers,
+sparks and reading history identical because they talk to the same server.
+
+| Target | Shell | Artifact |
+| --- | --- | --- |
+| Windows | Electron 33 + electron-builder | NSIS installer + portable `.exe` |
+| Android | Capacitor 6 (WebView) | `.apk` / `.aab` |
+| iOS (optional) | Capacitor (same project) | `.ipa` via Xcode |
+
+### How the shells work
+
+Both wrappers render the deployed app, so there is nothing to re-deploy when the
+web app changes:
+
+```bash
+# Desktop (dev): start the web app, then open the shell against it
+npm run dev
+npm run desktop                       # BOOKLIT_APP_URL defaults to localhost:3000
+
+# Point a packaged build at production
+BOOKLIT_APP_URL=https://your-app.onrender.com npm run desktop:dist:win
+```
+
+The Android shell embeds the same URL rather than a stale export:
+
+```bash
+BOOKLIT_APP_URL=https://your-app.onrender.com npx cap sync android
+npm run android:open      # opens Android Studio
+npm run android:build     # ./gradlew assembleDebug  (needs JDK 17 + Android SDK)
+```
+
+Without `BOOKLIT_APP_URL` the shell loads the bundled offline card in
+`native-web/`, so an installed app never shows a blank screen.
+
+### What the native layer adds
+
+- **Windows**: remembered window size, single-instance lock, external links open
+  in the default browser, native menu with zoom/fullscreen, camera + microphone
+  permission handling, and a branded installer with desktop/Start-menu shortcuts.
+- **Android**: adaptive launcher icons and a branded splash generated from the
+  Booklit mark, dark launch theme (no white flash), runtime **camera + microphone**
+  permissions so the live scan and voice checks work inside the WebView, haptic
+  feedback, safe-area insets, and the PWA navigation automatically (the shells are
+  detected as `standalone`, so tablets get the thumb-first layout, not the sidebar).
+- **Both**: the app renders the PWA interface, never the desktop sidebar, because
+  `Capacitor.isNativePlatform()` / `window.booklitDesktop` force the standalone
+  profile.
+
+### Building the binaries
+
+The installers need their platform toolchains, which is what CI is for:
+
+`.github/workflows/native-builds.yml` runs on GitHub Actions and uploads two
+artifacts — `booklit-windows` (installer + portable exe) and `booklit-android-apk`.
+Trigger it from **Actions → Native builds → Run workflow** (or push a `v*` tag),
+after setting the repository variable `BOOKLIT_APP_URL`.
+
+Local equivalents:
+
+```bash
+npm run desktop:dist        # current OS
+npm run desktop:dist:win    # Windows target (build on Windows or with wine)
+npm run android:build       # APK, requires Android SDK + JDK 17
+```
+
+`npm test` includes `scripts/verify-native.ts`, which fails the build if the
+Electron shell loses `contextIsolation`/`sandbox`, if the Windows target or
+Android application id drifts, if a camera/microphone permission disappears, or
+if the CI packaging steps go missing.
+
+> Store publishing (Microsoft Store / Play Store) is intentionally left out of
+> the repo: it needs your signing certificates and a Play Console listing. The
+> APK/AAB and installer produced above are ready to be signed with your keys.

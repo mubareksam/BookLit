@@ -42,6 +42,7 @@ import {
 } from '@/lib/db/dexie';
 import { estimateUserGenreSpeed } from '@/lib/domain/speedModel';
 import { findCurableStrikeSession, scoreReadingSession } from '@/lib/domain/verificationEngine';
+import { haptic } from '@/lib/haptics';
 import {
   applyThemePreference,
   readStoredTheme,
@@ -63,6 +64,12 @@ export type ActiveNavView =
   | 'settings';
 
 export type InteractionProfile = 'desktop' | 'pwa';
+
+export interface BooklitToast {
+  id: string;
+  message: string;
+  tone?: 'success' | 'error' | 'info';
+}
 
 interface CompleteSessionPayload {
   draft: SessionDraft;
@@ -101,6 +108,12 @@ interface BooklitContextValue {
   setActiveView: (v: ActiveNavView) => void;
   interactionProfile: InteractionProfile;
   isStandalonePwa: boolean;
+  /** True inside the Electron desktop shell or the Android/iOS app. */
+  isNativeShell: boolean;
+  /** Non-blocking feedback shown above the tab bar. */
+  toasts: BooklitToast[];
+  notify: (message: string, tone?: BooklitToast['tone']) => void;
+  dismissToast: (id: string) => void;
   globalSearchQuery: string;
   setGlobalSearchQuery: (q: string) => void;
   searchInputRef: React.RefObject<HTMLInputElement | null>;
@@ -274,6 +287,40 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
   const [isOnline, setIsOnline] = useState(true);
   const [isCoarseOrMobile, setIsCoarseOrMobile] = useState(false);
   const [isStandalonePwa, setIsStandalonePwa] = useState(false);
+  const [isNativeShell, setIsNativeShell] = useState(false);
+
+  const [toasts, setToasts] = useState<BooklitToast[]>([]);
+  const toastTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  const dismissToast = useCallback((id: string) => {
+    const timer = toastTimers.current.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      toastTimers.current.delete(id);
+    }
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const notify = useCallback(
+    (message: string, tone: BooklitToast['tone'] = 'info') => {
+      const id = `toast_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
+      const timer = setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+        toastTimers.current.delete(id);
+      }, tone === 'error' ? 6000 : 3200);
+      toastTimers.current.set(id, timer);
+    },
+    []
+  );
+
+  useEffect(() => {
+    const timers = toastTimers.current;
+    return () => {
+      timers.forEach((timer) => clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
 
   const [challenges, setChallenges] = useState<ReadingChallenge[]>([]);
   const [duels, setDuels] = useState<ReadingDuel[]>([]);
@@ -340,11 +387,18 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
 
       const coarseMq = window.matchMedia('(pointer: coarse)');
       const standaloneMq = window.matchMedia('(display-mode: standalone)');
+      const capacitor = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
+        .Capacitor;
+      const native =
+        Boolean(capacitor?.isNativePlatform?.()) ||
+        Boolean((window as unknown as { booklitDesktop?: { isDesktop?: boolean } }).booklitDesktop?.isDesktop);
+      setIsNativeShell(native);
+
       const updateEnv = () => {
         const standalone =
           standaloneMq.matches ||
           Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone) ||
-          window.location.search.includes('pwa=1');
+          native;
         setIsStandalonePwa(standalone);
         setIsCoarseOrMobile(standalone || coarseMq.matches || window.innerWidth < 768);
       };
@@ -895,9 +949,11 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
       await db.books.put(newBook);
       await enqueueSyncItem(activeUserId, 'book', 'upsert', newBook);
       if (isOnline) await flushSyncQueue(activeUserId);
+      notify(`“${newBook.title}” added to your library`, 'success');
+      haptic('success');
       return newBook;
     },
-    [activeUserId, isOnline]
+    [activeUserId, isOnline, notify]
   );
 
   const updateBook = useCallback(
@@ -1448,15 +1504,24 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
   const toggleFollowReader = useCallback(
     async (targetUserId: string): Promise<void> => {
       try {
-        await fetch('/api/social', {
+        const res = await fetch('/api/social', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'toggle_follow', targetUserId }),
         });
+        if (!res.ok) {
+          notify(
+            res.status === 401 ? 'Sign in again to change tethers.' : 'Could not update that tether.',
+            'error'
+          );
+          return;
+        }
         await refreshSocialAndDuels();
-      } catch {}
+      } catch {
+        notify('You look offline — that tether change will retry.', 'error');
+      }
     },
-    [refreshSocialAndDuels]
+    [refreshSocialAndDuels, notify]
   );
 
   const toggleSparkEvent = useCallback(
@@ -1480,6 +1545,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({ action: 'toggle_spark', eventId }),
         });
         if (!res.ok) {
+          notify('That spark was not saved. Check your connection.', 'error');
           await refreshSocialAndDuels();
           return;
         }
@@ -1495,7 +1561,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         // Offline: the optimistic state stays until the next refresh.
       }
     },
-    [refreshSocialAndDuels]
+    [refreshSocialAndDuels, notify]
   );
 
   const addTbrItem = useCallback(
@@ -1689,6 +1755,10 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
     setActiveView,
     interactionProfile,
     isStandalonePwa,
+    isNativeShell,
+    toasts,
+    notify,
+    dismissToast,
     globalSearchQuery,
     setGlobalSearchQuery,
     searchInputRef,
