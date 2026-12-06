@@ -38,6 +38,22 @@ page scan means `verified: false`, tier `none`, 740/1000 honesty and no challeng
 credit — exactly what the website writes for a self-reported session. Duels and
 live verification stay web-only until the camera pipeline is ported.
 
+## Signing in from anywhere
+
+Both apps open onto the shelf without a session. Sign-in, account creation, the
+recovery-code reset and the server address live behind an entry point inside the
+running app: the Windows rail button (`Sign in / create account`, then
+`Account & recovery`), or the Profile tab and the strip above the tab bar on
+Android. Writes — adding a book, logging a session, minting a code — open the
+sign-in sheet rather than failing with a 401.
+
+## Releases
+
+`.github/workflows/native-apps.yml` builds the APK, the portable zip and
+`Booklit-Windows-Setup.exe` (Inno Setup, per-user, `native/windows/installer/booklit.iss`).
+On a `v*` tag the `release` job attaches all three to a GitHub release using
+`.github/release-notes.md`.
+
 ## Build
 
 ```bash

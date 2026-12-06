@@ -72,6 +72,60 @@ assert.ok(
   'no wrapper dependency may come back into package.json'
 );
 
+// Browsing without an account: the apps open onto the shelf, and the sign-in door
+// sits inside them. A startup gate is what we are specifically avoiding.
+const shellKt = read('native/android/app/src/main/java/com/booklit/reader/ui/NativeShell.kt');
+assert.ok(
+  shellKt.includes('state.guest && state.authOpen'),
+  'the Android shell must stay usable without a session'
+);
+assert.ok(
+  shellKt.includes('needsAccount'),
+  'Android actions that write must ask for an account instead of failing'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/BooklitViewModel.kt').includes('fun openAuth'),
+  'the Android app needs a sign-in entry point reachable at any time'
+);
+
+const mainWindow = read('native/windows/Booklit.Windows/MainWindow.xaml.cs');
+const windowCtor = mainWindow.slice(
+  mainWindow.indexOf('public MainWindow()'),
+  mainWindow.indexOf('public void ShowAuth')
+);
+assert.ok(
+  windowCtor.includes('ShowApp();') && !windowCtor.includes('ShowAuth();'),
+  'the Windows window must open onto the app, not a login wall'
+);
+assert.ok(
+  mainWindow.includes('Account_Click'),
+  'Windows needs a sign-in button inside the running app'
+);
+for (const page of ['TodayPage', 'LibraryPage', 'FeedPage', 'ProfilePage']) {
+  assert.ok(
+    read(`native/windows/Booklit.Windows/Pages/${page}.xaml.cs`).includes('IsSignedIn'),
+    `${page} must handle a reader who has not signed in`
+  );
+}
+
+// A release people can actually download: an Android APK, a Windows setup.exe and
+// a portable zip, published from a v* tag.
+const ci = read('.github/workflows/native-apps.yml');
+assert.ok(
+  ci.includes('booklit-windows-setup') && exists('native/windows/installer/booklit.iss'),
+  'a Windows installer must be built from an Inno Setup script'
+);
+assert.match(
+  read('native/windows/installer/booklit.iss'),
+  /DefaultDirName=\{localappdata\}/,
+  'the installer must be per-user so it never needs admin rights'
+);
+assert.ok(
+  ci.includes('gh release create') && ci.includes('Booklit-Android.apk'),
+  'tagging must publish download assets on a GitHub release'
+);
+assert.ok(exists('.github/release-notes.md'), 'the release needs notes a reader can follow');
+
 const androidManifest = read('native/android/app/src/main/AndroidManifest.xml');
 assert.match(androidManifest, /android\.permission\.INTERNET/);
 assert.match(androidManifest, /android\.permission\.CAMERA/, 'live page scans need the camera permission');

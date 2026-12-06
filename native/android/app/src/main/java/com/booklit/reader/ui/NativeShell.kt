@@ -64,15 +64,22 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
         RecoveryCodeDialog(code = state.recoveryCode, onDismiss = viewModel::dismissRecoveryCode)
     }
 
-    if (state.reader == null) {
+    // No gate at startup: the shelf is readable without an account, and the
+    // sign-in sheet opens over it whenever the reader wants one.
+    if (state.guest && state.authOpen) {
         AuthScreen(
             state = state,
             onSignIn = viewModel::signIn,
             onRegister = viewModel::register,
             onRecover = viewModel::recover,
-            onServerUrlChange = viewModel::setServerUrl
+            onServerUrlChange = viewModel::setServerUrl,
+            onClose = viewModel::closeAuth
         )
         return
+    }
+
+    fun needsAccount(action: () -> Unit) {
+        if (state.guest) viewModel.openAuth() else action()
     }
 
     val destination = Destination.entries.getOrElse(state.tab) { Destination.Today }
@@ -88,15 +95,15 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
             when (destination) {
                 Destination.Today -> TodayScreen(
                     state = state,
-                    onStartSession = { sessionBook = it },
-                    onAddBook = { addBookOpen = true },
+                    onStartSession = { book -> needsAccount { sessionBook = book } },
+                    onAddBook = { needsAccount { addBookOpen = true } },
                     onOpenLibrary = { viewModel.setTab(1) }
                 )
 
                 Destination.Library -> LibraryScreen(
                     books = state.snapshot.books,
-                    onAddBook = { addBookOpen = true },
-                    onOpenBook = { sessionBook = it }
+                    onAddBook = { needsAccount { addBookOpen = true } },
+                    onOpenBook = { book -> needsAccount { sessionBook = book } }
                 )
 
                 Destination.Feed -> FeedScreen(feed = state.feed, onRefresh = { viewModel.refresh() })
@@ -105,7 +112,37 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
                     state = state,
                     onCreateRecoveryCode = viewModel::mintRecoveryCode,
                     onSignOut = viewModel::signOut,
-                    onRefresh = { viewModel.refresh() }
+                    onRefresh = { viewModel.refresh() },
+                    onOpenAuth = viewModel::openAuth
+                )
+            }
+        }
+
+        if (state.guest) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.surfaceAlt)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Looking around. Sign in to save your shelf.",
+                    color = colors.inkSoft,
+                    fontSize = 11.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "Sign in",
+                    color = colors.accentDeep,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { viewModel.openAuth() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
         }

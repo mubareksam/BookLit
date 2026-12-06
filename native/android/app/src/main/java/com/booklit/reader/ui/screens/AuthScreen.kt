@@ -50,7 +50,9 @@ fun AuthScreen(
     onSignIn: (String, String) -> Unit,
     onRegister: (String, String, String, String) -> Unit,
     onRecover: (String, String, String) -> Unit,
-    onServerUrlChange: (String) -> Unit
+    onServerUrlChange: (String) -> Unit,
+    /** Supplied when the sheet is opened over a guest shelf rather than at launch. */
+    onClose: (() -> Unit)? = null
 ) {
     val colors = paperInk
     var mode by remember { mutableStateOf(Mode.SignIn) }
@@ -72,6 +74,23 @@ fun AuthScreen(
             .imePadding()
             .padding(horizontal = 22.dp, vertical = 28.dp)
     ) {
+        if (onClose != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Text(
+                    text = "Not now",
+                    color = colors.inkMute,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onClose() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+            Spacer(Modifier.height(2.dp))
+        }
         OpenBookMark()
         Spacer(Modifier.height(18.dp))
         Text(

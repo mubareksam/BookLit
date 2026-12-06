@@ -112,3 +112,59 @@ jobs:
           name: booklit-windows
           path: booklit-windows-x64.zip
           if-no-files-found: error
+
+      # A real Windows setup.exe: Start-menu entry, optional desktop shortcut and
+      # an uninstaller, per-user so it never asks for admin rights.
+      - name: Build the Windows installer
+        if: success()
+        shell: pwsh
+        env:
+          BOOKLIT_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0-dev' }}
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+          }
+          $version = $env:BOOKLIT_VERSION.TrimStart('v')
+          & $iscc "/DMyAppVersion=$version" 'installer\booklit.iss'
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          Get-Item '../../out/installer/Booklit-Windows-Setup.exe' | Select-Object Name, Length
+
+      - name: Upload Windows installer
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: booklit-windows-setup
+          path: out/installer/Booklit-Windows-Setup.exe
+          if-no-files-found: error
+
+  # Tagging a release (v1.2.3) builds both apps and publishes them as downloads.
+  release:
+    name: Publish the release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Name the downloads
+        run: |
+          mkdir -p assets
+          cp dist/booklit-android-apk/app-debug.apk assets/Booklit-Android.apk
+          cp dist/booklit-windows/booklit-windows-x64.zip assets/Booklit-Windows-Portable.zip
+          cp dist/booklit-windows-setup/Booklit-Windows-Setup.exe assets/Booklit-Windows-Setup.exe
+          ls -lh assets
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" assets/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "Booklit ${GITHUB_REF_NAME}" \
+            --notes-file .github/release-notes.md \
+            --verify-tag

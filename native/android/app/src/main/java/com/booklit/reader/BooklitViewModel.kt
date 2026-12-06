@@ -27,8 +27,13 @@ data class UiState(
     val notice: String? = null,
     val recoveryCode: String? = null,
     val serverUrl: String = "",
-    val tab: Int = 0
-)
+    val tab: Int = 0,
+    /** True while the sign-in sheet is open over the guest shelf. */
+    val authOpen: Boolean = false
+) {
+    /** Browsing without an account: everything is readable, nothing is saved. */
+    val guest: Boolean get() = reader == null
+}
 
 class BooklitViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -48,6 +53,25 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
 
     fun setTab(index: Int) {
         _state.value = _state.value.copy(tab = index)
+    }
+
+    /** Open sign-in / create-account from anywhere in the app. */
+    fun openAuth() {
+        _state.value = _state.value.copy(authOpen = true, error = null, notice = null)
+    }
+
+    fun closeAuth() {
+        _state.value = _state.value.copy(authOpen = false)
+    }
+
+    /** Actions that write to the server need an account first. */
+    private fun requireAccount(): Boolean {
+        if (repository.hasSession) return true
+        _state.value = _state.value.copy(
+            authOpen = true,
+            notice = "Create an account or sign in to save this."
+        )
+        return false
     }
 
     fun setServerUrl(url: String) {
@@ -95,6 +119,10 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun refresh(initial: Boolean = false) {
+        if (!repository.hasSession) {
+            _state.value = _state.value.copy(booting = false, busy = false)
+            return
+        }
         viewModelScope.launch {
             _state.value = _state.value.copy(booting = initial, busy = !initial)
             try {
@@ -142,6 +170,7 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun addBook(hit: SearchHit, onDone: () -> Unit) {
+        if (!requireAccount()) return
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true, error = null)
             try {
@@ -162,6 +191,7 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun logSession(book: Book, startPage: Int, endPage: Int, minutes: Double, onDone: () -> Unit) {
+        if (!requireAccount()) return
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true, error = null)
             try {
@@ -182,6 +212,7 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun mintRecoveryCode() {
+        if (!requireAccount()) return
         viewModelScope.launch {
             try {
                 val code = repository.mintRecoveryCode()
@@ -194,10 +225,15 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
 
     fun signOut() {
         repository.signOut()
-        _state.value = UiState(booting = false, serverUrl = repository.baseUrl)
+        _state.value = UiState(
+            booting = false,
+            serverUrl = repository.baseUrl,
+            notice = "Signed out. You can keep looking around."
+        )
     }
 
     private fun refreshFeed() {
+        if (!repository.hasSession) return
         viewModelScope.launch {
             val feed = repository.feed()
             _state.value = _state.value.copy(feed = feed)
@@ -212,7 +248,8 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
             snapshot = snapshot,
             recoveryCode = recoveryCode,
             error = null,
-            tab = 0
+            tab = 0,
+            authOpen = false
         )
     }
 

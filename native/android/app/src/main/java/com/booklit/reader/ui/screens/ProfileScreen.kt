@@ -44,10 +44,58 @@ fun ProfileScreen(
     state: UiState,
     onCreateRecoveryCode: () -> Unit,
     onSignOut: () -> Unit,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    onOpenAuth: () -> Unit = {}
 ) {
     val colors = paperInk
     val reader = state.reader
+
+    if (reader == null) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            InitialSeal(initials = "?", size = 52.dp)
+            SpacerH(14.dp)
+            Text(
+                text = "No account yet",
+                color = colors.ink,
+                fontSize = 20.sp,
+                fontFamily = BooklitSerif,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "You can read everything on this app without signing in. Creating an account is what keeps a shelf, a streak and your place in a book — on every device you own.",
+                color = colors.inkSoft,
+                fontSize = 12.sp,
+                lineHeight = 18.sp
+            )
+            SpacerH(16.dp)
+            LetterpressButton(label = "Create an account", onClick = onOpenAuth)
+            SpacerH(8.dp)
+            GhostButton(label = "I already have one", onClick = onOpenAuth)
+            SpacerH(18.dp)
+            PaperCard {
+                SectionLabel("Server")
+                SpacerH(4.dp)
+                Text(
+                    text = state.serverUrl,
+                    color = colors.inkSoft,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+                SpacerH(4.dp)
+                Text(
+                    text = "Change it from the sign-in sheet if you run your own Booklit.",
+                    color = colors.inkMute,
+                    fontSize = 10.sp
+                )
+            }
+        }
+        return
+    }
 
     Column(
         modifier = Modifier

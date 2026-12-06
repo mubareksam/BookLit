@@ -19,6 +19,16 @@ public sealed partial class ProfilePage : Page
         BuildLabel.Text = "Booklit for Windows · WinUI 3 · native, no embedded browser";
         ServerLabel.Text = $"Server: {App.Api.BaseUrl}";
 
+        if (!App.Api.IsSignedIn)
+        {
+            NameLabel.Text = "Not signed in";
+            HandleLabel.Text = "Create an account to keep a shelf, a streak and your place in a book.";
+            HonestyLabel.Text = "NO ACCOUNT";
+            StatsLabel.Text = "Everything is readable signed out; nothing is saved.";
+            RecoveryLabel.Text = "Sign in to mint a recovery code.";
+            return;
+        }
+
         try
         {
             var snapshot = await App.Api.GetSnapshotAsync();
@@ -51,6 +61,8 @@ public sealed partial class ProfilePage : Page
     {
         App.Sessions.Clear();
         App.Api.UseSession(null, null);
-        MainWindow.Shell?.ShowAuth();
+        MainWindow.Shell?.SetReader(null);
+        // Back to the guest shelf, not to a wall: the app stays open.
+        MainWindow.Shell?.ShowApp();
     }
 }

@@ -14,6 +14,13 @@ public sealed partial class FeedPage : Page
     private async Task LoadAsync()
     {
         FeedPanel.Children.Clear();
+        if (!App.Api.IsSignedIn)
+        {
+            EmptyLabel.Text = "The reading feed is for signed-in readers. Create an account to see who is reading what.";
+            EmptyLabel.Visibility = Visibility.Visible;
+            return;
+        }
+
         IReadOnlyList<FeedEntry> feed;
         try
         {

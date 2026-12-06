@@ -36,14 +36,9 @@ public sealed partial class MainWindow : Window
             width,
             height));
 
-        if (Api().IsSignedIn)
-        {
-            ShowApp();
-        }
-        else
-        {
-            ShowAuth();
-        }
+        // The window always opens onto the app. Without a session it is a guest
+        // shelf: readable, but nothing is saved until the reader signs in.
+        ShowApp();
     }
 
     private static ApiClient Api() => App.Api;
@@ -51,13 +46,34 @@ public sealed partial class MainWindow : Window
     public void ShowAuth()
     {
         StatusLabel.Text = "signed out";
-        ReaderName.Text = "Not signed in";
-        ReaderHandle.Text = "";
         ContentFrame.Navigate(typeof(AuthPage));
+    }
+
+    /// <summary>Keeps the rail in step with the session, sign-in or out.</summary>
+    public void RefreshAccount()
+    {
+        if (Api().IsSignedIn)
+        {
+            AccountButton.Content = "Account & recovery";
+            StatusLabel.Text = "synced";
+        }
+        else
+        {
+            AccountButton.Content = "Sign in / create account";
+            ReaderName.Text = "Not signed in";
+            ReaderHandle.Text = "You can look around without one";
+            StatusLabel.Text = "guest";
+        }
     }
 
     public void ShowApp()
     {
+        RefreshAccount();
+        if (!Api().IsSignedIn)
+        {
+            ContentFrame.Navigate(typeof(TodayPage));
+            return;
+        }
         ReaderName.Text = CurrentReader?.DisplayName ?? "Reader";
         ReaderHandle.Text = CurrentReader is { } reader ? $"@{reader.Username}" : "";
         StatusLabel.Text = "synced";
@@ -89,13 +105,15 @@ public sealed partial class MainWindow : Window
     private void FeedNav_Click(object sender, RoutedEventArgs e) => GuardedNavigate(typeof(FeedPage));
     private void ProfileNav_Click(object sender, RoutedEventArgs e) => GuardedNavigate(typeof(ProfilePage));
 
-    private void GuardedNavigate(Type page)
+    private void GuardedNavigate(Type page) => Navigate(page);
+
+    private void Account_Click(object sender, RoutedEventArgs e)
     {
-        if (!Api().IsSignedIn)
+        if (Api().IsSignedIn)
         {
-            ShowAuth();
+            Navigate(typeof(ProfilePage));
             return;
         }
-        Navigate(page);
+        ShowAuth();
     }
 }

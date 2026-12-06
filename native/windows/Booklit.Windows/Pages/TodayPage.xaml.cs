@@ -21,6 +21,13 @@ public sealed partial class TodayPage : Page
         var now = DateTime.Now;
         TodayLabel.Text = now.ToString("dddd d MMMM").ToUpperInvariant();
         Greeting.Text = $"{Salutation(now.Hour)}, {FirstName(MainWindow.Shell?.CurrentReader?.DisplayName)}.";
+
+        if (!Api.IsSignedIn)
+        {
+            ShowGuestShelf();
+            return;
+        }
+
         try
         {
             _snapshot = await Api.GetSnapshotAsync();
@@ -32,6 +39,26 @@ public sealed partial class TodayPage : Page
             return;
         }
         Render();
+    }
+
+    /// <summary>
+    /// No session yet: the page still opens, with an empty shelf and one honest
+    /// pointer to the sign-in door instead of an error from the API.
+    /// </summary>
+    private void ShowGuestShelf()
+    {
+        HandNote.Text = "Look around first. Sign in when you want a shelf and a streak that follow you.";
+        HonestyText.Text = "NO ACCOUNT";
+        StreakChip.Text = "no streak yet";
+        SyncChip.Text = "0 books · 0 sessions";
+        GoalPercent.Text = "0%";
+        GoalMinutes.Text = "30m goal once you sign in";
+        GoalProgress.Value = 0;
+        ActiveBookPanel.Visibility = Visibility.Collapsed;
+        EmptyShelfPanel.Visibility = Visibility.Visible;
+        LogPanel.Children.Clear();
+        LogEmpty.Visibility = Visibility.Visible;
+        LogEmpty.Text = "Sessions you log will be listed here.";
     }
 
     private void Render()
@@ -133,14 +160,26 @@ public sealed partial class TodayPage : Page
 
     private void StartSession_Click(object sender, RoutedEventArgs e)
     {
+        if (!Api.IsSignedIn)
+        {
+            MainWindow.Shell?.ShowAuth();
+            return;
+        }
         if (_snapshot.ActiveBook is { } book)
         {
             _ = SessionDialog.ShowAsync(XamlRoot, book, onSaved: LoadAsync);
         }
     }
 
-    private void AddBook_Click(object sender, RoutedEventArgs e) =>
+    private void AddBook_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Api.IsSignedIn)
+        {
+            MainWindow.Shell?.ShowAuth();
+            return;
+        }
         _ = AddBookDialog.ShowAsync(XamlRoot, onSaved: LoadAsync);
+    }
 
     private async void Library_Click(object sender, RoutedEventArgs e)
     {

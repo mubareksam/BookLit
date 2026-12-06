@@ -20,6 +20,14 @@ public sealed partial class LibraryPage : Page
 
     private async Task LoadAsync()
     {
+        if (!Api.IsSignedIn)
+        {
+            ShelfPanel.Children.Clear();
+            EmptyLabel.Text = "Sign in to start a shelf — searching the catalog and saving books needs an account.";
+            EmptyLabel.Visibility = Visibility.Visible;
+            return;
+        }
+
         try
         {
             _snapshot = await Api.GetSnapshotAsync();
@@ -129,6 +137,13 @@ public sealed partial class LibraryPage : Page
     private void Finished_Click(object sender, RoutedEventArgs e) { _filter = "finished"; Render(); }
     private void All_Click(object sender, RoutedEventArgs e) { _filter = "all"; Render(); }
 
-    private void AddBook_Click(object sender, RoutedEventArgs e) =>
+    private void AddBook_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Api.IsSignedIn)
+        {
+            MainWindow.Shell?.ShowAuth();
+            return;
+        }
         _ = AddBookDialog.ShowAsync(XamlRoot, onSaved: LoadAsync);
+    }
 }

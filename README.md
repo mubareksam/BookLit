@@ -176,6 +176,19 @@ The token lives in the OS keystore, never in a web page:
 Release builds refuse cleartext HTTP, and both apps let the reader point at a
 different server from the sign-in screen.
 
+### Downloading a build
+
+Tag a release (`v1.0.0`) and the `Native apps` workflow publishes a GitHub release
+with three assets, so nobody needs a toolchain to try Booklit:
+
+| Asset | What it is |
+| --- | --- |
+| `Booklit-Windows-Setup.exe` | Inno Setup installer: Start-menu entry, optional desktop shortcut, uninstaller, per-user (no admin prompt) |
+| `Booklit-Windows-Portable.zip` | the same self-contained folder, unzipped and run |
+| `Booklit-Android.apk` | debug-signed APK for sideloading on Android 8.0+ |
+
+The release body is `.github/release-notes.md`; the notes are plain install steps.
+
 ### Building the binaries
 
 `.github/workflows/native-apps.yml` builds both native apps on every push to
@@ -196,6 +209,15 @@ Both need their platform toolchain (JDK 17 + Android SDK; .NET 8 SDK with the
 Windows App SDK tooling that `EnableMsixTooling` turns on). Build the Windows app
 with the .NET 8 SDK — `native/windows/global.json` pins it, because
 WindowsAppSDK 1.6's PRI tasks cannot load from newer SDKs.
+
+### Reading without an account
+
+Neither app opens on a login wall. The window/screen lands on **Today** as a guest:
+you can walk through Today, Library, Feed and Profile, and the sign-in sheet opens
+from the rail (Windows), the Profile tab or the strip above the tab bar (Android)
+whenever you want it. Anything that would write to the server — adding a book,
+logging a session, minting a code — opens that sheet first instead of failing.
+Sign out and you are back on the guest shelf, not on a wall.
 
 ### What the native apps cover
 
