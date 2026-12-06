@@ -23,8 +23,8 @@ public sealed partial class MainWindow : Window
         if (AppWindowTitleBar.IsCustomizationSupported())
         {
             AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
-            AppWindow.TitleBar.ButtonForegroundColor = Windows.UI.Color.FromArgb(255, 0x1B, 0x17, 0x12);
-            AppWindow.TitleBar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(255, 0xE7, 0xDE, 0xCE);
+            AppWindow.TitleBar.ButtonForegroundColor = global::Windows.UI.Color.FromArgb(255, 0x1B, 0x17, 0x12);
+            AppWindow.TitleBar.ButtonHoverBackgroundColor = global::Windows.UI.Color.FromArgb(255, 0xE7, 0xDE, 0xCE);
         }
 
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
@@ -53,7 +53,7 @@ public sealed partial class MainWindow : Window
         StatusLabel.Text = "signed out";
         ReaderName.Text = "Not signed in";
         ReaderHandle.Text = "";
-        Content.Navigate(typeof(AuthPage));
+        ContentFrame.Navigate(typeof(AuthPage));
     }
 
     public void ShowApp()
@@ -61,7 +61,7 @@ public sealed partial class MainWindow : Window
         ReaderName.Text = CurrentReader?.DisplayName ?? "Reader";
         ReaderHandle.Text = CurrentReader is { } reader ? $"@{reader.Username}" : "";
         StatusLabel.Text = "synced";
-        Content.Navigate(typeof(TodayPage));
+        ContentFrame.Navigate(typeof(TodayPage));
     }
 
     public Reader? CurrentReader { get; private set; }
@@ -78,9 +78,9 @@ public sealed partial class MainWindow : Window
 
     public void Navigate(Type page)
     {
-        if (Content.CurrentSourcePageType != page)
+        if (ContentFrame.CurrentSourcePageType != page)
         {
-            Content.Navigate(page);
+            ContentFrame.Navigate(page);
         }
     }
 

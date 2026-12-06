@@ -32,8 +32,17 @@ jobs:
       - name: Build debug APK
         working-directory: native/android
         run: |
-          gradle assembleDebug --no-daemon --stacktrace \
-            -PbooklitBaseUrl="${{ vars.BOOKLIT_APP_URL || 'https://booklit.app' }}"
+          set -o pipefail
+          gradle assembleDebug --no-daemon --stacktrace --console=plain \
+            -PbooklitBaseUrl="${{ vars.BOOKLIT_APP_URL || 'https://booklit.app' }}" 2>&1 | tee gradle-build.log
+
+      - name: Keep the Gradle log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-build-log
+          path: native/android/gradle-build.log
+          if-no-files-found: ignore
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -53,10 +62,19 @@ jobs:
           dotnet-version: '8.0.x'
 
       - name: Publish self-contained x64 app
-        run: >
-          dotnet publish native/windows/Booklit.Windows/Booklit.Windows.csproj
-          -c Release -r win-x64 -p:Platform=x64 -p:PublishReadyToRun=false
-          -o out/windows
+        shell: pwsh
+        run: |
+          dotnet publish native/windows/Booklit.Windows/Booklit.Windows.csproj `
+            -c Release -r win-x64 -p:Platform=x64 -p:PublishReadyToRun=false `
+            -o out/windows 2>&1 | Tee-Object -FilePath dotnet-build.log
+
+      - name: Keep the dotnet log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-build-log
+          path: dotnet-build.log
+          if-no-files-found: ignore
 
       - name: Zip the app folder
         shell: pwsh
