@@ -10,6 +10,7 @@ import { scoreField } from '@/lib/domain/fuzzySearch';
 import { normalizeTrustScore } from '@/lib/domain/trust';
 import { Book, PublicReaderProfile, ReadingSession, UserProfile } from '@/lib/types';
 import { settleExpiredDuels } from '@/lib/server/duelSettlement';
+import { buildTaste, feedWeight, readerAffinity, ReaderCandidate } from '@/lib/domain/discovery';
 
 function buildPublicProfile(
   store: ServerDataShape,
@@ -106,15 +107,83 @@ function buildPublicProfile(
   };
 }
 
+/**
+ * The feed, ordered by an algorithm fitted to Booklit rather than raw recency:
+ * an event from a reader whose taste matches yours rides higher for longer, and
+ * each item carries the reason it is here. Recency still dominates — a feed
+ * whose order jumps around feels broken — but a 30-hour-old session from your
+ * closest match can outrank a two-hour-old one from a stranger.
+ */
 function decorateFeed(store: ServerDataShape, viewerUserId: string) {
-  return store.activityFeed.slice(0, 40).map((event) => {
-    const sparks = store.sparksByEventId[event.id] ?? [];
-    return {
+  const viewerBucket = store.usersData[viewerUserId];
+  const viewer = store.accountsById[viewerUserId]?.user;
+  const viewerTaste = buildTaste({
+    profile: viewerBucket?.profile ?? viewer,
+    books: Object.values((viewerBucket?.books ?? {}) as Record<string, Book>),
+    sessions: Object.values((viewerBucket?.sessions ?? {}) as Record<string, ReadingSession>),
+  });
+
+  const tasteByUser = new Map<string, ReturnType<typeof buildTaste>>();
+  const tasteOf = (userId: string) => {
+    const cached = tasteByUser.get(userId);
+    if (cached) return cached;
+    const bucket = store.usersData[userId];
+    const taste = buildTaste({
+      profile: bucket?.profile ?? store.accountsById[userId]?.user,
+      books: Object.values((bucket?.books ?? {}) as Record<string, Book>),
+      sessions: Object.values((bucket?.sessions ?? {}) as Record<string, ReadingSession>),
+    });
+    tasteByUser.set(userId, taste);
+    return taste;
+  };
+
+  return store.activityFeed
+    .slice(0, 80)
+    .map((event) => {
+      const sparks = store.sparksByEventId[event.id] ?? [];
+      let affinity = 0;
+      let why: string | null = null;
+
+      if (event.actorUserId !== viewerUserId) {
+        const otherTaste = tasteOf(event.actorUserId);
+        const candidate: ReaderCandidate = {
+          userId: event.actorUserId,
+          username: event.actorUsername,
+          displayName: event.actorDisplayName,
+          taste: otherTaste,
+          isPrivate: false,
+          isFollowing: (store.followsByUserId[viewerUserId] ?? []).includes(event.actorUserId),
+          isTethered:
+            (store.followsByUserId[viewerUserId] ?? []).includes(event.actorUserId) &&
+            (store.followsByUserId[event.actorUserId] ?? []).includes(viewerUserId),
+          verifiedMinutesTotal: 0,
+          streakCount: 0,
+          currentlyReading: [],
+        };
+        const match = readerAffinity(viewerTaste, candidate);
+        affinity = match.score;
+        why = match.sharedGenres.length
+          ? `matches your ${match.sharedGenres[0].replace(/_/g, ' ')} taste`
+          : null;
+      }
+
+      return {
+        event,
+        sparks,
+        weight: feedWeight({ createdAt: event.createdAt, actorScore: affinity }),
+        matchScore: affinity,
+        why,
+      };
+    })
+    .sort((a, b) => b.weight - a.weight)
+    .slice(0, 40)
+    .map(({ event, sparks, why, matchScore }) => ({
       ...event,
       sparkCount: sparks.length,
       sparkedByMe: sparks.includes(viewerUserId),
-    };
-  });
+      why,
+      matchScore,
+    }));
 }
 
 export async function GET(req: NextRequest) {

@@ -7,6 +7,7 @@ import {
   Camera,
   CheckCircle2,
   ChevronLeft,
+  Feather,
   KeyRound,
   Mail,
   ShieldCheck,
@@ -62,8 +63,9 @@ function GoogleIcon({ className = 'w-4 h-4' }: { className?: string }) {
 type AuthMode = 'signin' | 'signup' | 'forgot' | 'reset';
 type ForgotTab = 'email' | 'code';
 
-export function AuthLandingScreen() {
+export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}) {
   const {
+    enterGuestMode,
     signInAccount,
     registerAccount,
     recoverAccount,
@@ -359,6 +361,12 @@ export function AuthLandingScreen() {
       <header className="w-full max-w-6xl mx-auto px-5 pt-[calc(env(safe-area-inset-top)+1.1rem)] pb-4 flex items-center justify-between gap-3">
         <BooklitLogo size="md" />
         <div className="flex items-center gap-2">
+          {onDismiss && (
+            <button type="button" onClick={onDismiss} className="btn-ghost">
+              <ChevronLeft className="w-3.5 h-3.5" />
+              Back to my shelf
+            </button>
+          )}
           <ThemeToggle compact />
           <InstallAppButton variant="icon" />
           <button
@@ -397,6 +405,23 @@ export function AuthLandingScreen() {
             Booklit is a desk, not a feed. Scan the page you are on, keep an honest streak, tether
             with readers who actually finish books, and race them in live challenges.
           </p>
+
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => enterGuestMode()}
+              className="btn-ghost !px-3.5 !py-2 !text-[13px] border border-[color:var(--line)]"
+            >
+              <Feather className="w-3.5 h-3.5" />
+              Read without an account
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <p className="text-[11px] text-zinc-500 leading-snug max-w-sm">
+              Log sessions, add books and keep a TBR on this device. The feed, challenges, streaks
+              and online search need an account — and the shelf you build here moves onto it when
+              you make one.
+            </p>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
             {[

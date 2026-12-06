@@ -49,8 +49,11 @@ page (Windows). Connection failures name the host instead of hiding behind a spi
 
 - `python3 scripts/build-fonts.py` — Fraunces (display + text + italic), Instrument
   Sans and Caveat, cut to static TTFs into `res/font` and `Assets/Fonts`.
-- `python3 scripts/build-textures.py` — tiled grain and fibre for Android, one
-  composited sheet for WinUI, plus the same tiles for the website.
+- `python3 scripts/build-textures.py` — brushed fibre, smoothed tooth and one
+  composited sheet for WinUI (plus the same tiles for the website). Runs in about
+  three seconds because strands are stamped along their length instead of
+  evaluating noise per pixel; the resulting alpha is deliberately low (~7% peak)
+  so the texture multiplies into the paper rather than reading as static.
 - Icons are drawn, not imported: `InkGlyph` in `ui/components/Paper.kt` and matching
   Paths in `MainWindow.xaml`.
 

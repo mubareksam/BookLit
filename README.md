@@ -2,6 +2,15 @@
 
 **Booklit** is an offline-first Next.js App Router PWA reading habit platform designed around a reader-first trust contract: *feel like a coach that occasionally asks “show me you’re still here,” never a proctor waiting to catch you.*
 
+## Start without a name
+
+Booklit is a habit app, so the habit tools do not ask for an email. **Read without
+an account** opens a real shelf on the device: add books, log sessions, keep the
+pile, watch your own numbers. The feed, challenges, streaks and online search need
+an account — they compare you to other people — and each says so in one short card
+rather than failing. When you do make an account, that whole local shelf moves
+onto it and syncs.
+
 ## Before you sign in
 
 Both native apps need to know **your** Booklit server — there is no default
@@ -39,7 +48,24 @@ inside the app when you want to save something.
   - **Tier 3 (Escalation & Cure)**: Strikes require ≥2 independent adverse signals (never a single Tier 2 mismatch), preserve historical verified minutes, and can be cured within 7 days by completing a ≥10-minute verified session.
 - **Bayesian Genre Reading-Speed Model & Finish Forecasts**:
   - Supports Academic, Technical, Religious, Poetry, Philosophy, History, Reference, Children’s, General Nonfiction, and Fiction—blending population priors with personal verified WPM history.
+- **Local-First Guest Shelves**: a reserved local identity (`src/lib/guest.ts`) means every Dexie query, view and session flow works unchanged before signup; a guest's writes never enter the sync queue, and `claimLocalShelf` re-keys the whole shelf onto the account on first sign-in.
+- **Matching That Explains Itself (`/api/discover`)**: a taste vector built from what you finish (status × rating weighted genres, difficulty band, measured pace, short-book preference) drives cosine reader matching — lifted by existing tethers and shared current reads — and catalogue-wide book matching with difficulty, length-against-pace and one-book-per-author diversity. Every result carries its reason.
+- **An Affinity-Ordered Feed**: `feedWeight` mixes a 36-hour recency half-life with the actor's taste affinity, so a reader you match with can outrank a stranger's fresher event; each item states why it is there.
+- **The Pile (TBR)**: not a checklist — a physical stack with one card in front and shoulders behind it. Drag right to open the book, left to bury it, with the gesture labelled on the card and measured finish times on every book.
+- **Paper That Blends**: `scripts/build-textures.py` brushes fibres along their length, builds tooth from smooth value noise, blurs once, and bakes a low warm alpha, so the texture multiplies into the paper instead of sitting on it as static (and builds in seconds, not minutes).
 - **Privacy-Preserving Live Watch, TBR Drag-Reorder, Separate App Foreground Telemetry, Year-in-Books Recap, and Full CSV/JSON Data Export + Account Deletion**.
+
+## Running it for free
+
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) is the whole recipe for ~200 readers at
+zero cost: Render's free web service, Supabase's free Postgres for the shared
+document, GitHub Actions and Releases for the builds, and Safari *Add to Home
+Screen* for iOS. It carries the SQL, the environment variables, the sizing
+evidence and the honest limits.
+
+```bash
+npm run db:report        # bytes per section, per reader, and a 200-reader projection
+```
 
 ## Running Locally
 
@@ -246,7 +272,7 @@ WindowsAppSDK 1.6's PRI tasks cannot load from newer SDKs.
 | --- | --- |
 | Colour + space + type scale | `ui/theme/Theme.kt` (Android), `Theme.xaml` (Windows) |
 | Fonts | `scripts/build-fonts.py` cuts static TTFs from the site's variable fonts into `res/font` and `Assets/Fonts` |
-| Paper texture | `scripts/build-textures.py` bakes grain, fibre and one composited surface into the app assets |
+| Paper texture | `scripts/build-textures.py` brushes the fibres, blurs the tooth and bakes one low warm alpha into the app assets (seconds, not minutes) |
 | Icons | one engraved set on a 24-unit grid (`InkGlyph`), mirrored as Paths in the rail |
 | Motion | 200–280ms easing, entrance stagger, sliding tab indicator, letterpress springs |
 

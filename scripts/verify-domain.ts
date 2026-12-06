@@ -13,6 +13,14 @@ import { searchCatalog } from '../src/lib/domain/catalog';
 import { generateBookRecommendations } from '../src/lib/domain/recommendationEngine';
 import { computeAchievementBadges, computeReaderRank } from '../src/lib/domain/badges';
 import {
+  buildTaste,
+  feedWeight,
+  rankBookMatches,
+  rankReaderMatches,
+  tasteFromGenres,
+  ReaderCandidate,
+} from '../src/lib/domain/discovery';
+import {
   hashPassword,
   signSessionToken,
   verifyPassword,
@@ -441,6 +449,98 @@ function runDomainTests() {
   assert(typoSearch.some((b) => b.title === 'Meditations'));
   assert(searchCatalog('kahneman').some((b) => b.author.includes('Kahneman')));
   assert(searchCatalog('zzzzzz').length === 0);
+
+
+  // 14. Discovery: taste vectors, reader matching, book fit and feed weighting
+  const makeBook = (id: string, genre: Book['genre'], status: Book['status'], pages = 300): Book => ({
+    ...litBook,
+    id,
+    title: `Book ${id}`,
+    author: 'Someone',
+    genre,
+    status,
+    page_count: pages,
+    difficulty_band: 3,
+  });
+
+  const historyShelf = [
+    makeBook('h1', ['history'], 'finished'),
+    makeBook('h2', ['history'], 'finished'),
+    makeBook('h3', ['history', 'general_nonfiction'], 'reading'),
+  ];
+  const poetryShelf = [makeBook('p1', ['poetry'], 'finished'), makeBook('p2', ['poetry'], 'finished')];
+
+  const historyTaste = buildTaste({ books: historyShelf, sessions: [] });
+  const poetryTaste = buildTaste({ books: poetryShelf, sessions: [] });
+
+  assert(historyTaste.genres.history > historyTaste.genres.poetry);
+  assert(poetryTaste.genres.poetry > poetryTaste.genres.history);
+  assert(Math.abs(Object.values(historyTaste.genres).reduce((a, b) => a + b, 0) - 1) < 1e-9);
+  assert.equal(historyTaste.finishedCount, 2);
+  // Confidence rises with shelf evidence but never exceeds 1.
+  assert(historyTaste.confidence > 0 && historyTaste.confidence <= 1);
+  assert.equal(tasteFromGenres(['poetry']).genres.poetry, 1);
+
+  const readerCandidate = (
+    userId: string,
+    taste: typeof historyTaste,
+    extra: Partial<ReaderCandidate> = {}
+  ): ReaderCandidate => ({
+    userId,
+    username: userId,
+    displayName: userId,
+    taste,
+    isPrivate: false,
+    isFollowing: false,
+    isTethered: false,
+    verifiedMinutesTotal: 0,
+    streakCount: 0,
+    currentlyReading: [],
+    ...extra,
+  });
+
+  const rankedReaders = rankReaderMatches(historyTaste, [
+    readerCandidate('poet', poetryTaste),
+    readerCandidate('historian', historyTaste),
+  ]);
+  assert.equal(rankedReaders[0].userId, 'historian');
+  assert(rankedReaders[0].score > rankedReaders[1].score);
+  assert(rankedReaders[0].reasons.length > 0);
+  assert(rankedReaders[0].sharedGenres.includes('history'));
+
+  // Deterministic: the same inputs never reshuffle.
+  const again = rankReaderMatches(historyTaste, [
+    readerCandidate('historian', historyTaste),
+    readerCandidate('poet', poetryTaste),
+  ]);
+  assert.deepEqual(
+    again.map((r) => r.userId),
+    rankReaderMatches(historyTaste, [
+      readerCandidate('historian', historyTaste),
+      readerCandidate('poet', poetryTaste),
+    ]).map((r) => r.userId)
+  );
+
+  const picks = rankBookMatches(historyTaste, { limit: 4 });
+  assert(picks.length > 0);
+  assert(picks.every((p) => p.score >= 0 && p.score <= 100));
+  assert(picks.every((p) => p.reasons.length > 0));
+  // Owned titles never come back as suggestions.
+  const owned = rankBookMatches(historyTaste, { ownedTitles: [picks[0].seed.title], limit: 4 });
+  assert(!owned.some((p) => p.seed.title === picks[0].seed.title));
+  // One book per author by default, so the list is not one writer's shelf.
+  const authors = picks.map((p) => p.seed.author);
+  assert.equal(new Set(authors).size, authors.length);
+
+  // Feed: recency leads, affinity lifts, and both decay over days.
+  const now = new Date('2026-11-24T12:00:00Z');
+  const fresh = feedWeight({ createdAt: '2026-11-24T11:00:00Z', actorScore: 0, now });
+  const stale = feedWeight({ createdAt: '2026-11-20T11:00:00Z', actorScore: 0, now });
+  const matched = feedWeight({ createdAt: '2026-11-24T11:00:00Z', actorScore: 100, now });
+  assert(fresh > stale);
+  assert(matched > fresh);
+
+  console.log('✓ Discovery matching (taste, readers, books, feed ranking) verified.');
 
   console.log('✓ All 13 Booklit v3 social, 1v1 duel, e-reader & anti-cheat invariants verified.');
 }

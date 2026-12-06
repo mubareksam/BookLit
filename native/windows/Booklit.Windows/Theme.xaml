@@ -32,7 +32,7 @@
     <!-- WinUI's ImageBrush cannot tile, so one composited sheet is stretched
          behind the window at low opacity: tooth and fibre, not a flat colour. -->
     <ImageBrush x:Key="PaperTexture" ImageSource="ms-appx:///Assets/Textures/paper_surface.png"
-                Stretch="UniformToFill" Opacity="0.55" />
+                Stretch="UniformToFill" Opacity="0.85" />
 
     <x:Double x:Key="CardRadius">16</x:Double>
 

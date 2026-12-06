@@ -10,6 +10,7 @@ import React, {
   useState,
 } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { GUEST_FLAG_KEY, GUEST_USER_ID, createGuestUser, isGuestUserId } from '@/lib/guest';
 import { format, subDays } from 'date-fns';
 import {
   ActivityFeedEvent,
@@ -284,6 +285,13 @@ interface BooklitContextValue {
   applyStreakInsurance: () => Promise<boolean>;
   exportUserData: (formatType: 'json' | 'csv') => Promise<void>;
   deleteAccount: () => Promise<void>;
+  /** Reading without an account: a device-local shelf keyed to a guest id. */
+  isGuest: boolean;
+  enterGuestMode: () => Promise<void>;
+  /** Ask for an account, from inside the app rather than the front door. */
+  promptForAccount: (reason?: string) => void;
+  accountPromptReason: string | null;
+  dismissAccountPrompt: () => void;
 }
 
 const BooklitContext = createContext<BooklitContextValue | null>(null);
@@ -291,6 +299,8 @@ const BooklitContext = createContext<BooklitContextValue | null>(null);
 export function BooklitProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [activeUserId, setActiveUserId] = useState<string | null>(null);
+  /** True while the shelf lives only on this device (no account yet). */
+  const [isGuest, setIsGuest] = useState(false);
   const [activeView, setActiveView] = useState<ActiveNavView>('dashboard');
   const [globalSearchQuery, setGlobalSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -301,6 +311,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
   const [isNativeShell, setIsNativeShell] = useState(false);
 
   const [toasts, setToasts] = useState<BooklitToast[]>([]);
+  const [accountPromptReason, setAccountPromptReason] = useState<string | null>(null);
   const [recoveryCodeNotice, setRecoveryCodeNotice] = useState<{
     code: string;
     username: string;
@@ -339,6 +350,46 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  /**
+   * Every local write funnels through here. A guest's shelf is device-local by
+   * definition, so nothing is queued until the shelf belongs to an account.
+   */
+  const queueForSync = useCallback(
+    async (
+      entity: Parameters<typeof enqueueSyncItem>[1],
+      operation: Parameters<typeof enqueueSyncItem>[2],
+      payload: unknown
+    ) => {
+      if (!activeUserId || isGuestUserId(activeUserId)) return;
+      await enqueueSyncItem(activeUserId, entity, operation, payload);
+    },
+    [activeUserId]
+  );
+
+  const enterGuestMode = useCallback(async () => {
+    try {
+      if (db) {
+        const existing = await db.users.get(GUEST_USER_ID);
+        if (!existing) await db.users.put(createGuestUser());
+      }
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(GUEST_FLAG_KEY, '1');
+        window.localStorage.removeItem('booklit_last_auth_uid');
+      }
+      setIsGuest(true);
+      setActiveUserId(GUEST_USER_ID);
+      setActiveView('dashboard');
+    } catch {
+      notify('Could not open a local shelf on this device.', 'error');
+    }
+  }, [notify]);
+
+  const promptForAccount = useCallback((reason?: string) => {
+    setAccountPromptReason(reason ?? 'Give your shelf a home and a streak.');
+  }, []);
+
+  const dismissAccountPrompt = useCallback(() => setAccountPromptReason(null), []);
+
   const [challenges, setChallenges] = useState<ReadingChallenge[]>([]);
   const [duels, setDuels] = useState<ReadingDuel[]>([]);
   const [activityFeed, setActivityFeed] = useState<ActivityFeedEvent[]>([]);
@@ -370,13 +421,32 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
             await hydrateUserSnapshotIntoDexie(data.user, data.snapshot);
             if (typeof window !== 'undefined') {
               window.localStorage.setItem('booklit_last_auth_uid', data.user.id);
+              window.localStorage.removeItem(GUEST_FLAG_KEY);
             }
-            if (mounted) setActiveUserId(data.user.id);
+            if (mounted) {
+              setIsGuest(false);
+              setActiveUserId(data.user.id);
+            }
           } else {
             if (typeof window !== 'undefined') {
               window.localStorage.removeItem('booklit_last_auth_uid');
+              // A shelf built without an account survives a reload: the flag and
+              // the local user row are what make it a real, resumable profile.
+              if (window.localStorage.getItem(GUEST_FLAG_KEY) === '1' && db) {
+                if (!(await db.users.get(GUEST_USER_ID))) {
+                  await db.users.put(createGuestUser());
+                }
+                if (mounted) {
+                  setIsGuest(true);
+                  setActiveUserId(GUEST_USER_ID);
+                }
+                return;
+              }
             }
-            if (mounted) setActiveUserId(null);
+            if (mounted) {
+              setIsGuest(false);
+              setActiveUserId(null);
+            }
           }
         }
       } catch {
@@ -386,6 +456,14 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
           if (lastUid && db) {
             const cached = await db.users.get(lastUid);
             if (cached && mounted) setActiveUserId(cached.id);
+            return;
+          }
+          if (window.localStorage.getItem(GUEST_FLAG_KEY) === '1' && db) {
+            const cached = await db.users.get(GUEST_USER_ID);
+            if (cached && mounted) {
+              setIsGuest(true);
+              setActiveUserId(GUEST_USER_ID);
+            }
           }
         }
       } finally {
@@ -527,7 +605,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
   );
 
   const refreshChallenges = useCallback(async () => {
-    if (!activeUserId || !isOnline) return;
+    if (!activeUserId || isGuestUserId(activeUserId) || !isOnline) return;
     try {
       const res = await fetch('/api/challenges');
       if (res.ok) {
@@ -541,7 +619,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
 
   const refreshSocialAndDuels = useCallback(
     async (searchQuery?: string) => {
-      if (!activeUserId || !isOnline) return;
+      if (!activeUserId || isGuestUserId(activeUserId) || !isOnline) return;
       try {
         const qUrl = searchQuery?.trim()
           ? `/api/social?q=${encodeURIComponent(searchQuery.trim())}`
@@ -571,7 +649,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
     if (activeUserId && isOnline) {
       refreshChallenges();
       refreshSocialAndDuels();
-    } else if (!activeUserId) {
+    } else if (!activeUserId || isGuestUserId(activeUserId)) {
       setChallenges([]);
       setDuels([]);
       setActivityFeed([]);
@@ -610,14 +688,60 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
 
   // Auto-flush offline queue
   useEffect(() => {
-    if (!ready || !activeUserId || !isOnline || pendingSyncCount === 0) return;
+    if (!ready || !activeUserId || isGuestUserId(activeUserId) || !isOnline) return;
+    if (pendingSyncCount === 0) return;
     flushSyncQueue(activeUserId).catch(() => {});
   }, [ready, activeUserId, isOnline, pendingSyncCount]);
 
   const triggerManualSync = useCallback(async () => {
-    if (!activeUserId) return;
+    if (!activeUserId || isGuestUserId(activeUserId)) return;
     await flushSyncQueue(activeUserId);
   }, [activeUserId]);
+
+  /**
+   * Move a guest's local shelf onto a real account the moment they create one.
+   * Rows are re-keyed to the account id, re-queued for sync, and the guest copy
+   * is removed so nothing is counted twice. Returns how many rows came along.
+   */
+  const claimLocalShelf = useCallback(async (serverUserId: string): Promise<number> => {
+    if (!db || !serverUserId || isGuestUserId(serverUserId)) return 0;
+    if (typeof window === 'undefined') return 0;
+    if (window.localStorage.getItem(GUEST_FLAG_KEY) !== '1') return 0;
+
+    const plans = [
+      { table: db.books, entity: 'book' as const },
+      { table: db.sessions, entity: 'session' as const },
+      { table: db.tbrItems, entity: 'tbr' as const },
+      { table: db.verificationEvents, entity: 'verification_event' as const },
+      { table: db.dailyAggregates, entity: 'daily_aggregate' as const },
+    ];
+
+    let moved = 0;
+    try {
+      for (const plan of plans) {
+        const rows = (await plan.table
+          .where('user_id')
+          .equals(GUEST_USER_ID)
+          .toArray()) as unknown as Array<Record<string, unknown> & { id: string }>;
+        for (const row of rows) {
+          const next = { ...row, user_id: serverUserId };
+          await plan.table.put(next as never);
+          await enqueueSyncItem(serverUserId, plan.entity, 'upsert', next);
+          moved += 1;
+        }
+        await plan.table.where('user_id').equals(GUEST_USER_ID).delete();
+      }
+      await flushSyncQueue(serverUserId).catch(() => {});
+      window.localStorage.removeItem(GUEST_FLAG_KEY);
+      await db.users.delete(GUEST_USER_ID);
+      setIsGuest(false);
+      return moved;
+    } catch {
+      // The rows stay where they are; the guest flag means the next sign-in
+      // tries again rather than silently dropping a shelf.
+      return 0;
+    }
+  }, []);
 
   // Strict automatic interaction profile: Installed PWA renders PWA UI; Browser renders Web UI
   const interactionProfile: InteractionProfile = useMemo(
@@ -714,8 +838,12 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         if (!res.ok) return { ok: false, error: data.error || 'Registration failed' };
 
         await hydrateUserSnapshotIntoDexie(data.user, data.snapshot);
+        const claimed = await claimLocalShelf(data.user.id);
         window.localStorage.setItem('booklit_last_auth_uid', data.user.id);
         setActiveUserId(data.user.id);
+        if (claimed > 0) {
+          notify(`${claimed} saved ${claimed === 1 ? 'item' : 'items'} moved onto your account.`, 'success');
+        }
         setActiveView('dashboard');
         if (data.recoveryCode) {
           setRecoveryCodeNotice({ code: data.recoveryCode, username: data.user.username });
@@ -749,8 +877,12 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         }
 
         await hydrateUserSnapshotIntoDexie(data.user, data.snapshot);
+        const claimed = await claimLocalShelf(data.user.id);
         window.localStorage.setItem('booklit_last_auth_uid', data.user.id);
         setActiveUserId(data.user.id);
+        if (claimed > 0) {
+          notify(`${claimed} saved ${claimed === 1 ? 'item' : 'items'} moved onto your account.`, 'success');
+        }
         setActiveView('dashboard');
         if (data.recoveryCode) {
           setRecoveryCodeNotice({ code: data.recoveryCode, username: data.user.username });
@@ -785,10 +917,17 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         if (!res.ok) return { ok: false, error: data.error || 'Recovery failed' };
 
         await hydrateUserSnapshotIntoDexie(data.user, data.snapshot);
+        const claimedLocalShelf = await claimLocalShelf(data.user.id);
         if (typeof window !== 'undefined') {
           window.localStorage.setItem('booklit_last_auth_uid', data.user.id);
         }
         setActiveUserId(data.user.id);
+        if (claimedLocalShelf > 0) {
+          notify(
+            `${claimedLocalShelf} saved ${claimedLocalShelf === 1 ? 'item' : 'items'} moved onto your account.`,
+            'success'
+          );
+        }
         setActiveView('dashboard');
         // Push this device's local books/sessions back to the cloud.
         await pushLocalDataToCloud(data.user.id).catch(() => {});
@@ -850,8 +989,12 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         }
 
         await hydrateUserSnapshotIntoDexie(data.user, data.snapshot);
+        const claimed = await claimLocalShelf(data.user.id);
         window.localStorage.setItem('booklit_last_auth_uid', data.user.id);
         setActiveUserId(data.user.id);
+        if (claimed > 0) {
+          notify(`${claimed} saved ${claimed === 1 ? 'item' : 'items'} moved onto your account.`, 'success');
+        }
         setActiveView('dashboard');
         return { ok: true };
       } catch {
@@ -879,8 +1022,12 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         }
 
         await hydrateUserSnapshotIntoDexie(data.user, data.snapshot);
+        const claimed = await claimLocalShelf(data.user.id);
         window.localStorage.setItem('booklit_last_auth_uid', data.user.id);
         setActiveUserId(data.user.id);
+        if (claimed > 0) {
+          notify(`${claimed} saved ${claimed === 1 ? 'item' : 'items'} moved onto your account.`, 'success');
+        }
         setActiveView('dashboard');
         notify('Password reset — you are signed back in.', 'success');
         return { ok: true };
@@ -916,7 +1063,9 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
     await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     if (typeof window !== 'undefined') {
       window.localStorage.removeItem('booklit_last_auth_uid');
+      window.localStorage.removeItem(GUEST_FLAG_KEY);
     }
+    setIsGuest(false);
     setActiveUserId(null);
     setChallenges([]);
   }, []);
@@ -960,8 +1109,10 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
           : user.settings_json,
       };
       await db.users.put(updated);
-      await enqueueSyncItem(user.id, 'profile', 'upsert', updated);
-      if (isOnline) await flushSyncQueue(user.id);
+      if (!isGuestUserId(user.id)) {
+        await enqueueSyncItem(user.id, 'profile', 'upsert', updated);
+        if (isOnline) await flushSyncQueue(user.id);
+      }
     },
     [user, isOnline]
   );
@@ -1019,7 +1170,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
       };
 
       await db.books.put(newBook);
-      await enqueueSyncItem(activeUserId, 'book', 'upsert', newBook);
+      await queueForSync( 'book', 'upsert', newBook);
       if (isOnline) await flushSyncQueue(activeUserId);
       notify(`“${newBook.title}” added to your library`, 'success');
       haptic('success');
@@ -1039,7 +1190,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         updated_at: new Date().toISOString(),
       };
       await db.books.put(updated);
-      await enqueueSyncItem(activeUserId, 'book', 'upsert', updated);
+      await queueForSync( 'book', 'upsert', updated);
       if (isOnline) await flushSyncQueue(activeUserId);
     },
     [activeUserId, isOnline]
@@ -1410,12 +1561,12 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         }
       );
 
-      await enqueueSyncItem(activeUserId, 'session', 'upsert', newSession);
-      await enqueueSyncItem(activeUserId, 'book', 'upsert', updatedBook);
-      await enqueueSyncItem(activeUserId, 'daily_aggregate', 'upsert', updatedAgg);
-      await enqueueSyncItem(activeUserId, 'profile', 'upsert', updatedUser);
+      await queueForSync( 'session', 'upsert', newSession);
+      await queueForSync( 'book', 'upsert', updatedBook);
+      await queueForSync( 'daily_aggregate', 'upsert', updatedAgg);
+      await queueForSync( 'profile', 'upsert', updatedUser);
       for (const ev of createdEvents) {
-        await enqueueSyncItem(activeUserId, 'verification_event', 'upsert', ev);
+        await queueForSync( 'verification_event', 'upsert', ev);
       }
 
       if (isOnline) {
@@ -1663,7 +1814,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         created_at: new Date().toISOString(),
       };
       await db.tbrItems.put(item);
-      await enqueueSyncItem(activeUserId, 'tbr', 'upsert', item);
+      await queueForSync( 'tbr', 'upsert', item);
       if (isOnline) await flushSyncQueue(activeUserId);
     },
     [activeUserId, isOnline, tbrItems]
@@ -1679,7 +1830,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
       });
       await db.tbrItems.bulkPut(updates);
       for (const u of updates) {
-        await enqueueSyncItem(activeUserId, 'tbr', 'upsert', u);
+        await queueForSync( 'tbr', 'upsert', u);
       }
       if (isOnline) await flushSyncQueue(activeUserId);
     },
@@ -1693,7 +1844,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
       if (!existing) return;
       const updated = { ...existing, ...patch };
       await db.tbrItems.put(updated);
-      await enqueueSyncItem(activeUserId, 'tbr', 'upsert', updated);
+      await queueForSync( 'tbr', 'upsert', updated);
       if (isOnline) await flushSyncQueue(activeUserId);
     },
     [activeUserId, isOnline]
@@ -1721,7 +1872,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
 
       const completed = { ...item, completed_at: new Date().toISOString() };
       await db.tbrItems.put(completed);
-      await enqueueSyncItem(activeUserId, 'tbr', 'upsert', completed);
+      await queueForSync( 'tbr', 'upsert', completed);
       if (isOnline) await flushSyncQueue(activeUserId);
     },
     [activeUserId, addBook, isOnline, updateBook]
@@ -1731,7 +1882,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
     async (id: string) => {
       if (!activeUserId) return;
       await db.tbrItems.delete(id);
-      await enqueueSyncItem(activeUserId, 'tbr', 'delete', { id });
+      await queueForSync( 'tbr', 'delete', { id });
       if (isOnline) await flushSyncQueue(activeUserId);
     },
     [activeUserId, isOnline]
@@ -1793,7 +1944,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
   );
 
   const deleteAccount = useCallback(async () => {
-    if (!activeUserId) return;
+    if (!activeUserId || isGuestUserId(activeUserId)) return;
     // Remove the durable server record first (account, snapshots, tethers,
     // sparks, duel/challenge entries) so "delete" is truly permanent.
     await fetch('/api/sync', { method: 'DELETE' }).catch(() => {});
@@ -1890,6 +2041,12 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
     applyStreakInsurance,
     exportUserData,
     deleteAccount,
+
+    isGuest,
+    enterGuestMode,
+    promptForAccount,
+    accountPromptReason,
+    dismissAccountPrompt,
   };
 
   return <BooklitContext.Provider value={value}>{children}</BooklitContext.Provider>;

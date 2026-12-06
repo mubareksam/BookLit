@@ -145,13 +145,15 @@ fun Modifier.paperTexture(textures: PaperTextures, amount: Float): Modifier =
     this.drawWithCache {
         val fibreShader = ImageShader(textures.fibre, TileMode.Repeated, TileMode.Repeated)
         val grainShader = ImageShader(textures.grain, TileMode.Repeated, TileMode.Repeated)
+        // The tiles carry their own low alpha (peak ~18/255), so the paint
+        // alpha does the rest: strong enough to see the tooth, never a haze.
         val fibrePaint = Paint().apply {
             shader = fibreShader
-            alpha = (amount * 2.6f).coerceIn(0f, 1f)
+            alpha = (amount * 10f).coerceIn(0f, 1f)
         }
         val grainPaint = Paint().apply {
             shader = grainShader
-            alpha = (amount * 5.2f).coerceIn(0f, 1f)
+            alpha = (amount * 16f).coerceIn(0f, 1f)
         }
         onDrawBehind {
             drawIntoCanvas { canvas ->

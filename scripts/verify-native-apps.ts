@@ -303,6 +303,64 @@ assert.match(workflow, /assembleDebug/, 'CI must build the APK');
 assert.match(workflow, /dotnet publish/, 'CI must publish the Windows app');
 assert.match(workflow, /upload-artifact/, 'CI must hand back installable artifacts');
 
+
+// ---- Paper texture: blurred material, never per-pixel static ---------------
+
+const textureScript = read('scripts/build-textures.py');
+assert.ok(
+  /def blur\(/.test(textureScript) && textureScript.includes('buf.blur('),
+  'texture generator must blur its buffers so grain reads as tooth, not static'
+);
+assert.ok(
+  textureScript.includes('WARM') && textureScript.includes('max_alpha=18'),
+  'texture generator must bake a low, warm alpha instead of full-strength noise'
+);
+assert.ok(
+  !css.includes('feTurbulence'),
+  'the web must not fall back to SVG fractal noise: it is the static the redesign removed'
+);
+assert.ok(css.includes("/textures/paper_grain.png"), 'web grain must come from the built tile');
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/components/Paper.kt').includes(
+    'amount * 16f'
+  ),
+  'Android grain alpha must match the rebuilt tile'
+);
+
+// ---- Guest mode and the account door --------------------------------------
+
+const guest = read('src/lib/guest.ts');
+assert.ok(guest.includes('GUEST_USER_ID'), 'a guest identity must exist for local shelves');
+const context = read('src/context/BooklitContext.tsx');
+for (const needle of ['enterGuestMode', 'claimLocalShelf', 'queueForSync', 'isGuestUserId']) {
+  assert.ok(context.includes(needle), `guest mode must implement ${needle}`);
+}
+assert.ok(
+  context.includes('isGuestUserId(activeUserId)'),
+  'guest writes must never reach the sync queue'
+);
+const shell = read('src/components/BooklitShell.tsx');
+assert.ok(shell.includes('GuestGate'), 'account-only screens must show a gate, not a blank page');
+const gate = read('src/components/GuestGate.tsx');
+for (const scope of ["'social'", "'challenges'", "'live_watch'", "'search'"]) {
+  assert.ok(gate.includes(scope), `guest gate must explain ${scope}`);
+}
+
+// ---- Discovery API --------------------------------------------------------
+
+const discovery = read('src/lib/domain/discovery.ts');
+for (const needle of ['buildTaste', 'rankReaderMatches', 'rankBookMatches', 'feedWeight']) {
+  assert.ok(discovery.includes(`export function ${needle}`), `discovery must export ${needle}`);
+}
+assert.ok(
+  read('src/app/api/discover/route.ts').includes('rankReaderMatches'),
+  '/api/discover must serve matched readers'
+);
+assert.ok(
+  read('src/app/api/social/route.ts').includes('feedWeight'),
+  'the feed must be ordered by affinity, not insertion order'
+);
+
 console.log(
   '✓ Native client invariants verified (Compose + WinUI 3, bearer auth, shared API routes, iOS PWA metadata, CI artifacts).'
 );
