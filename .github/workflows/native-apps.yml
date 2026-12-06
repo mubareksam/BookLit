@@ -40,9 +40,10 @@ jobs:
         if: failure()
         working-directory: native/android
         run: |
-          grep -E "^e: |^error:|FAILURE:|What went wrong" gradle-build.log | head -40 | while IFS= read -r line; do
-            echo "::error::$line"
-          done
+          grep -E -A 14 "^e: |^error:|FAILURE:|What went wrong|Caused by:" gradle-build.log \
+            | head -60 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
 
       - name: Keep the Gradle log
         if: always()
