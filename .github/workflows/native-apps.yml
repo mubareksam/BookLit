@@ -3,10 +3,15 @@ name: Native apps
 on:
   workflow_dispatch:
   push:
-    tags:
-      - 'v*'
     branches:
       - main
+    tags:
+      - 'v*'
+  pull_request:
+    paths:
+      - 'native/**'
+      - 'src/**'
+      - '.github/workflows/native-apps.yml'
 
 jobs:
   android:
