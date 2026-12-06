@@ -304,14 +304,56 @@ public sealed class ApiClient
         return document.RootElement.Clone();
     }
 
-    private async Task<JsonNode> GetAsync(string path)
+    /// <summary>True when something answers at BaseUrl — even a 500 means a server is there.</summary>
+    public async Task<bool> ProbeAsync()
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, BaseUrl + "/api/auth/providers");
+            Authenticate(request);
+            using var response = await Http.SendAsync(request);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private string Host =>
+        Uri.TryCreate(BaseUrl, UriKind.Absolute, out var uri) ? uri.Host : BaseUrl;
+
+    /// <summary>The host, without scheme or path — what a reader recognises.</summary>
+    public string HostLabel => Host;
+
+    /// <summary>
+    /// A dead host used to surface as a raw HttpRequestException. Say which host
+    /// failed and where to fix it, because that is the only useful next step.
+    /// </summary>
+    private async Task<JsonNode> GuardAsync(Func<Task<JsonNode>> call)
+    {
+        try
+        {
+            return await call();
+        }
+        catch (ApiException)
+        {
+            throw;
+        }
+        catch (Exception err)
+        {
+            throw new ApiException(0, $"Can't reach {Host}. Check the server address, or your connection. ({err.GetType().Name})");
+        }
+    }
+
+    private async Task<JsonNode> GetAsync(string path) => await GuardAsync(async () =>
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, BaseUrl + path);
         Authenticate(request);
         return await SendAsync(request);
-    }
+    });
 
-    private async Task<JsonNode> PostAsync(string path, JsonObject body)
+    private async Task<JsonNode> PostAsync(string path, JsonObject body) => await GuardAsync(async () =>
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, BaseUrl + path)
         {
@@ -319,7 +361,7 @@ public sealed class ApiClient
         };
         Authenticate(request);
         return await SendAsync(request);
-    }
+    });
 
     private void Authenticate(HttpRequestMessage request)
     {

@@ -24,11 +24,9 @@ import struct
 import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUTPUTS = [
-    ROOT / "native" / "android" / "app" / "src" / "main" / "res" / "drawable-nodpi",
-    ROOT / "native" / "windows" / "Booklit.Windows" / "Assets" / "Textures",
-    ROOT / "public" / "textures",
-]
+ANDROID_TILES = ROOT / "native" / "android" / "app" / "src" / "main" / "res" / "drawable-nodpi"
+WINDOWS_TILES = ROOT / "native" / "windows" / "Booklit.Windows" / "Assets" / "Textures"
+WEB_TILES = ROOT / "public" / "textures"
 
 
 def write_png(width: int, height: int, pixels: bytearray) -> bytes:
@@ -141,16 +139,59 @@ def fibre(size: int = 192, seed: int = 11) -> bytes:
     return write_png(size, size, pixels)
 
 
+def surface(size: int = 1024, seed: int = 23) -> bytes:
+    """One composited sheet for WinUI, whose ImageBrush cannot tile.
+
+    Fine tooth over long fibres, kept under alpha 22 so a stretched texture still
+    reads as stock rather than as a picture of sandpaper.
+    """
+    rng = random.Random(seed)
+    pixels = bytearray(size * size * 4)
+
+    strands = []
+    for _ in range(240):
+        x0, y0 = rng.uniform(0, size), rng.uniform(0, size)
+        angle = rng.uniform(-0.05, 0.05)
+        length = rng.uniform(size * 0.3, size * 1.2)
+        strands.append((x0, y0, length, angle, rng.uniform(6, 22), rng.uniform(0.8, 2.4)))
+
+    for y in range(size):
+        for x in range(size):
+            alpha = 14 * rng.random()
+            for x0, y0, length, angle, strength, weight in strands:
+                dx, dy = math.cos(angle), math.sin(angle)
+                for wrap_y in (-size, 0, size):
+                    px, py = x - x0, y - (y0 + wrap_y)
+                    t = max(0.0, min(length, px * dx + py * dy))
+                    qx, qy = px - t * dx, py - t * dy
+                    dist = math.hypot(qx, qy)
+                    if dist < weight:
+                        alpha = max(alpha, strength * (1 - dist / weight))
+            i = (y * size + x) * 4
+            pixels[i] = 60
+            pixels[i + 1] = 50
+            pixels[i + 2] = 38
+            pixels[i + 3] = int(min(22.0, alpha))
+    return write_png(size, size, pixels)
+
+
 def main() -> None:
     assets = {
         "paper_grain.png": grain(),
         "paper_fibre.png": fibre(),
+        "paper_surface.png": surface(),
     }
-    for folder in OUTPUTS:
+    # Android tiles the two small textures; WinUI cannot tile, so it gets one
+    # composited sheet stretched behind the window.
+    for folder, names in (
+        (ANDROID_TILES, ["paper_grain.png", "paper_fibre.png"]),
+        (WINDOWS_TILES, ["paper_grain.png", "paper_fibre.png", "paper_surface.png"]),
+        (WEB_TILES, ["paper_grain.png", "paper_fibre.png", "paper_surface.png"]),
+    ):
         folder.mkdir(parents=True, exist_ok=True)
-        for name, data in assets.items():
-            (folder / name).write_bytes(data)
-        print(f"  {folder.relative_to(ROOT)}  ({', '.join(assets)})")
+        for name in names:
+            (folder / name).write_bytes(assets[name])
+        print(f"  {folder.relative_to(ROOT)}  ({', '.join(names)})")
     print("✓ paper textures written")
 
 

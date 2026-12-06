@@ -19,7 +19,22 @@
     <SolidColorBrush x:Key="OnAccentBrush" Color="#FBF7EF" />
     <SolidColorBrush x:Key="DangerBrush" Color="#A33A2A" />
 
-    <x:Double x:Key="CardRadius">14</x:Double>
+    <!-- The same three faces the website and the phone use, shipped as TTFs and
+         loaded by their internal family names (see scripts/build-fonts.py). -->
+    <FontFamily x:Key="FontDisplay">ms-appx:///Assets/Fonts/fraunces_display.ttf#Booklit Fraunces Display</FontFamily>
+    <FontFamily x:Key="FontSerif">ms-appx:///Assets/Fonts/fraunces_regular.ttf#Booklit Fraunces Text</FontFamily>
+    <FontFamily x:Key="FontSerifBold">ms-appx:///Assets/Fonts/fraunces_semibold.ttf#Booklit Fraunces Text Semibold</FontFamily>
+    <FontFamily x:Key="FontSans">ms-appx:///Assets/Fonts/instrument_regular.ttf#Booklit Instrument Sans Text</FontFamily>
+    <FontFamily x:Key="FontSansMedium">ms-appx:///Assets/Fonts/instrument_medium.ttf#Booklit Instrument Sans Text Medium</FontFamily>
+    <FontFamily x:Key="FontSansBold">ms-appx:///Assets/Fonts/instrument_semibold.ttf#Booklit Instrument Sans Text Semibold</FontFamily>
+    <FontFamily x:Key="FontHand">ms-appx:///Assets/Fonts/caveat_regular.ttf#Booklit Caveat Hand</FontFamily>
+
+    <!-- WinUI's ImageBrush cannot tile, so one composited sheet is stretched
+         behind the window at low opacity: tooth and fibre, not a flat colour. -->
+    <ImageBrush x:Key="PaperTexture" ImageSource="ms-appx:///Assets/Textures/paper_surface.png"
+                Stretch="UniformToFill" Opacity="0.55" />
+
+    <x:Double x:Key="CardRadius">16</x:Double>
 
     <!-- A card is a sheet of paper: hairline border, 1 px lower-edge shadow. -->
     <Style x:Key="PaperCard" TargetType="Border">
@@ -31,23 +46,33 @@
     </Style>
 
     <Style x:Key="DisplayText" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="Georgia" />
-        <Setter Property="FontSize" Value="28" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontFamily" Value="{StaticResource FontDisplay}" />
+        <Setter Property="FontSize" Value="34" />
+        <Setter Property="LineHeight" Value="38" />
+        <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="TextWrapping" Value="Wrap" />
         <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
     </Style>
 
+    <!-- A margin note, the way a reader would pencil one in. -->
+    <Style x:Key="HandText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FontHand}" />
+        <Setter Property="FontSize" Value="17" />
+        <Setter Property="Foreground" Value="{StaticResource InkSoftBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
     <Style x:Key="HeadingText" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="Georgia" />
-        <Setter Property="FontSize" Value="19" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontFamily" Value="{StaticResource FontSerifBold}" />
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="LineHeight" Value="26" />
         <Setter Property="TextWrapping" Value="Wrap" />
         <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
     </Style>
 
     <Style x:Key="LabelText" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="10" />
+        <Setter Property="FontFamily" Value="{StaticResource FontSansBold}" />
+        <Setter Property="FontSize" Value="10.5" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="CharacterSpacing" Value="140" />
         <Setter Property="Foreground" Value="{StaticResource InkMuteBrush}" />
@@ -55,7 +80,18 @@
     </Style>
 
     <Style x:Key="BodyText" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontFamily" Value="{StaticResource FontSans}" />
+        <Setter Property="FontSize" Value="13.5" />
+        <Setter Property="LineHeight" Value="20" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{StaticResource InkSoftBrush}" />
+    </Style>
+
+    <!-- Prose: the serif, for anything longer than a label. -->
+    <Style x:Key="ProseText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FontSerif}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="LineHeight" Value="24" />
         <Setter Property="TextWrapping" Value="Wrap" />
         <Setter Property="Foreground" Value="{StaticResource InkSoftBrush}" />
     </Style>
@@ -65,17 +101,19 @@
         <Setter Property="Background" Value="{StaticResource AccentBrush}" />
         <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="FontSize" Value="13" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontFamily" Value="{StaticResource FontSansBold}" />
+        <Setter Property="FontSize" Value="14" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="MinHeight" Value="48" />
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid x:Name="Root">
-                        <Border x:Name="Edge" Background="{StaticResource AccentDeepBrush}" CornerRadius="12" Margin="0,3,0,0" />
-                        <Border x:Name="Plate" Background="{TemplateBinding Background}" CornerRadius="12"
-                                Margin="0,0,0,3" Padding="14,11">
+                        <Border x:Name="Edge" Background="{StaticResource AccentDeepBrush}" CornerRadius="13" Margin="0,3,0,0" />
+                        <Border x:Name="Plate" Background="{TemplateBinding Background}" CornerRadius="13"
+                                Margin="0,0,0,3" Padding="20,13">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
                                               Foreground="{TemplateBinding Foreground}" />
                         </Border>
@@ -84,12 +122,18 @@
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="Plate.Opacity" Value="0.92" />
+                                        <Setter Target="Plate.Opacity" Value="0.94" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <VisualState.Setters>
                                         <Setter Target="Plate.Margin" Value="0,2,0,1" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Focused">
+                                    <VisualState.Setters>
+                                        <Setter Target="Plate.BorderBrush" Value="{StaticResource InkBrush}" />
+                                        <Setter Target="Plate.BorderThickness" Value="1.5" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
@@ -106,45 +150,59 @@
     </Style>
 
     <Style x:Key="GhostButton" TargetType="Button">
+        <Setter Property="FontFamily" Value="{StaticResource FontSansBold}" />
+        <Setter Property="MinHeight" Value="44" />
         <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
         <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="10" />
-        <Setter Property="FontSize" Value="12" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Padding" Value="14,9" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Padding" Value="18,11" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
 
     <Style x:Key="InkTextBox" TargetType="TextBox">
+        <Setter Property="FontFamily" Value="{StaticResource FontSans}" />
+        <Setter Property="MinHeight" Value="44" />
         <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
         <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="10" />
-        <Setter Property="Padding" Value="12,10" />
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Padding" Value="14,11" />
+        <Setter Property="FontSize" Value="14.5" />
     </Style>
 
     <Style x:Key="InkPasswordBox" TargetType="PasswordBox">
+        <Setter Property="FontFamily" Value="{StaticResource FontSans}" />
+        <Setter Property="MinHeight" Value="44" />
         <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
         <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="10" />
-        <Setter Property="Padding" Value="12,10" />
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Padding" Value="14,11" />
+        <Setter Property="FontSize" Value="14.5" />
     </Style>
 
+    <!-- The rail: an index tab, not a menu item. The glyph is a Path drawn on
+         the same 24-unit grid as the Android icons. -->
     <Style x:Key="RailButton" TargetType="Button">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{StaticResource InkSoftBrush}" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Padding" Value="12,9" />
+        <Setter Property="Padding" Value="10,9" />
+        <Setter Property="MinHeight" Value="40" />
+        <Setter Property="FontFamily" Value="{StaticResource FontSansMedium}" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="13.5" />
+    </Style>
+
+    <!-- Small caps label above a group of controls. -->
+    <Style x:Key="EyebrowText" TargetType="TextBlock" BasedOn="{StaticResource LabelText}">
+        <Setter Property="Margin" Value="10,0,0,6" />
     </Style>
 </ResourceDictionary>

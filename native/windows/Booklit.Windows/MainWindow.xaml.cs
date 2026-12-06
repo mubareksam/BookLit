@@ -39,7 +39,25 @@ public sealed partial class MainWindow : Window
         // The window always opens onto the app. Without a session it is a guest
         // shelf: readable, but nothing is saved until the reader signs in.
         ShowApp();
+        _ = CheckServerAsync();
     }
+
+    /// <summary>
+    /// A build pointed at a dead host cannot sign in, so the first thing the
+    /// window does is ask the address whether it is awake.
+    /// </summary>
+    public async Task CheckServerAsync()
+    {
+        var reachable = await Api().ProbeAsync();
+        OfflineBanner.Visibility = reachable ? Visibility.Collapsed : Visibility.Visible;
+        OfflineText.Text = $"No answer from {Api().HostLabel}. Set the Booklit address to sign in.";
+        if (!reachable)
+        {
+            StatusLabel.Text = "no server";
+        }
+    }
+
+    private void FixServer_Click(object sender, RoutedEventArgs e) => ShowAuth();
 
     private static ApiClient Api() => App.Api;
 
@@ -69,6 +87,7 @@ public sealed partial class MainWindow : Window
     public void ShowApp()
     {
         RefreshAccount();
+        _ = CheckServerAsync();
         if (!Api().IsSignedIn)
         {
             ContentFrame.Navigate(typeof(TodayPage));
