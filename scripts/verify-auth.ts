@@ -151,7 +151,50 @@ async function runAuthTests() {
   assert.equal(verifyRecoveryCode(store.accountsById[a.userId], recoveryCode), false, 'old code is dead');
   assert.equal(verifyRecoveryCode(store.accountsById[a.userId], rotated), true);
 
-  // 16. No account can exist without an email to recover it.
+  // 16. The native session exchange returns a bearer token instead of a cookie,
+  //     under the same rules — this is what the Android and Windows apps use.
+  const { nativeSignIn, nativeRecover } = await import('../src/lib/server/nativeAuth');
+  // The native routes hydrate from disk like a real server does, so the test
+  // fixtures must be durable first.
+  const { persistStoreNow } = await import('../src/lib/server/store');
+  await persistStoreNow(store);
+
+  const wrongPassword = await nativeSignIn({ identifier: 'meron@example.com', password: 'nope' });
+  assert.equal(wrongPassword.status, 401);
+  assert.equal(wrongPassword.body.code, 'WRONG_PASSWORD');
+  assert.equal(wrongPassword.body.token, undefined, 'a failed sign-in must not mint a token');
+
+  const googleOnly = await nativeSignIn({ identifier: 'leul.tesfaye@gmail.com', password: 'anything' });
+  assert.equal(googleOnly.status, 409);
+  assert.equal(googleOnly.body.code, 'USE_GOOGLE', 'Google accounts are told to recover, not rejected');
+
+  const nativeSession = await nativeSignIn({ identifier: 'meron@example.com', password: 'BrandNew#999' });
+  assert.equal(nativeSession.status, 200);
+  assert.equal(typeof nativeSession.body.token, 'string');
+  assert.ok((nativeSession.body.token as string).includes('.'), 'token is payload.signature');
+  assert.equal(nativeSession.body.recoveryCode, undefined, 'an account that owns a code is not re-issued one');
+
+  const nativeReset = await nativeRecover({
+    email: 'meron@example.com',
+    code: rotated,
+    password: 'NativeReset#2026',
+  });
+  assert.equal(nativeReset.status, 200);
+  assert.equal(typeof nativeReset.body.token, 'string');
+  assert.match(nativeReset.body.recoveryCode as string, /^BLIT-/, 'the used code is replaced immediately');
+
+  const replay = await nativeRecover({
+    email: 'meron@example.com',
+    code: rotated,
+    password: 'Another#2026',
+  });
+  assert.equal(replay.status, 400, 'a consumed recovery code cannot be replayed');
+  assert.equal(replay.body.code, 'RECOVERY_MISMATCH');
+
+  const afterReset = await nativeSignIn({ identifier: '@meron_r', password: 'NativeReset#2026' });
+  assert.equal(afterReset.status, 200, 'the new password signs in by @username too');
+
+  // 17. No account can exist without an email to recover it.
   assert.throws(
     () => createAccount(store, { email: '', displayName: 'No Mail', password: 'ReaderPass123!' }),
     /email/i

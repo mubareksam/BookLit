@@ -1,0 +1,62 @@
+# Booklit native clients
+
+The website, the installable web app and the two native apps are **windows onto
+one account**. There is one backend, one account system, one sync queue. Nothing
+here embeds a browser: these are platform UI toolkits talking HTTP to the same
+routes the website uses.
+
+| Client | Stack | Where |
+| --- | --- | --- |
+| Website / PWA (iOS included) | Next.js + React, installable | `src/`, `public/` |
+| Android | Kotlin + Jetpack Compose | `native/android/` |
+| Windows | C# + WinUI 3 (.NET 8) | `native/windows/` |
+
+iOS ships as the **installable web app**: Safari → Share → *Add to Home Screen*.
+It gets the paper launch images, the 180 px home-screen icon, full-screen
+standalone display, safe-area insets and `dvh` layout. A SwiftUI client is the
+next step once a Mac runner is available; nothing about the backend changes when
+it arrives.
+
+## Auth model
+
+- Browsers use the httpOnly `booklit_session` cookie.
+- Native clients call `POST /api/auth/token` (and `/api/auth/token/recover`) and
+  store the returned HMAC token in the OS keystore: Android app-private
+  `SharedPreferences` excluded from backups, Windows DPAPI for the current user.
+- Every later request sends `Authorization: Bearer <token>`; the server accepts
+  either transport from the same signing key and the same 30-day expiry.
+
+## What the native clients can do today
+
+Sign in · create account · reset with a recovery code · mint a new recovery code
+· Today (goal, streak, honesty stamp, active book, log) · Library (list, filter,
+add from the fuzzy catalog search) · log a session · Feed · sign out · switch the
+server address.
+
+Sessions written from a native client are **honest about themselves**: no live
+page scan means `verified: false`, tier `none`, 740/1000 honesty and no challenge
+credit — exactly what the website writes for a self-reported session. Duels and
+live verification stay web-only until the camera pipeline is ported.
+
+## Build
+
+```bash
+# Android APK (debug)
+cd native/android
+gradle assembleDebug -PbooklitBaseUrl=https://your-deployment
+
+# Windows (self-contained x64 folder)
+dotnet publish native/windows/Booklit.Windows/Booklit.Windows.csproj \
+  -c Release -r win-x64 -p:Platform=x64 -o out/windows
+```
+
+CI (`.github/workflows/native-apps.yml`) produces `booklit-android-apk` and
+`booklit-windows` artifacts. Set the repository variable `BOOKLIT_APP_URL` to
+your deployment so builds point at it; both apps also let the reader change the
+server address on the sign-in screen.
+
+## Icons
+
+`python3 scripts/generate-icons.py` regenerates every raster: PWA icons, the iOS
+launch images, the Windows tile/splash art and the `.ico`. One vector description
+(open book + flame, three colours), 17 sizes, no drift.

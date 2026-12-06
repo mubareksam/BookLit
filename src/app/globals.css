@@ -115,6 +115,38 @@
     font-family: inherit;
   }
 
+  /* ---- iOS / Safari hardening -------------------------------------------
+     iOS gives us three specific problems: 100vh taller than the screen, zooming
+     the page when focusing a field smaller than 16px, and a double-tap delay on
+     tappable rows. Each is handled here rather than in twenty components. */
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  @supports (min-height: 100dvh) {
+    .min-h-screen {
+      min-height: 100dvh;
+    }
+    .h-screen {
+      height: 100dvh;
+    }
+  }
+
+  @supports (-webkit-touch-callout: none) {
+    /* Nothing on a paper page should open a "look up / copy" sheet by accident. */
+    body {
+      -webkit-touch-callout: none;
+    }
+  }
+
+  /* Installed on a home screen: the page owns the whole screen, no browser UI. */
+  @media (display-mode: standalone), (display-mode: fullscreen) {
+    body {
+      overscroll-behavior: none;
+    }
+  }
+
   /* Native scrollbar: thin and inked, not a grey slab. */
   * {
     scrollbar-width: thin;
@@ -232,6 +264,18 @@
     outline: none;
     border-color: var(--accent);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  /* iOS Safari zooms the whole page when a focused field is under 16px. This sits
+     after .field so it wins in the components layer, and nowhere else. */
+  @supports (-webkit-touch-callout: none) {
+    .field,
+    .field input,
+    .field select,
+    .field textarea,
+    input.field {
+      font-size: 16px;
+    }
   }
 
   .label-ink {

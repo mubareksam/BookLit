@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Booklit.Windows.TodayPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer Background="{StaticResource PaperBrush}">
+        <StackPanel Padding="32,26,32,36" Spacing="14" MaxWidth="860" HorizontalAlignment="Left">
+
+            <StackPanel Spacing="2">
+                <TextBlock x:Name="TodayLabel" Style="{StaticResource LabelText}" />
+                <TextBlock x:Name="Greeting" Style="{StaticResource DisplayText}" />
+                <TextBlock x:Name="HandNote" Style="{StaticResource BodyText}" FontStyle="Italic" />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Border x:Name="HonestyStamp" CornerRadius="6" BorderBrush="{StaticResource AccentBrush}"
+                        BorderThickness="1" Padding="8,3">
+                    <TextBlock x:Name="HonestyText" FontSize="9" FontWeight="Bold" CharacterSpacing="90"
+                               Foreground="{StaticResource AccentBrush}" />
+                </Border>
+                <Border CornerRadius="999" Background="{StaticResource SurfaceAltBrush}" Padding="9,3">
+                    <TextBlock x:Name="StreakChip" FontSize="10" Foreground="{StaticResource InkSoftBrush}" />
+                </Border>
+                <Border CornerRadius="999" Background="{StaticResource SurfaceAltBrush}" Padding="9,3">
+                    <TextBlock x:Name="SyncChip" FontSize="10" Foreground="{StaticResource InkSoftBrush}" />
+                </Border>
+            </StackPanel>
+
+            <Border Style="{StaticResource PaperCard}">
+                <StackPanel Spacing="10">
+                    <StackPanel x:Name="ActiveBookPanel" Spacing="6">
+                        <TextBlock Text="READING NOW" Style="{StaticResource LabelText}" />
+                        <TextBlock x:Name="ActiveTitle" Style="{StaticResource HeadingText}" />
+                        <TextBlock x:Name="ActiveAuthor" Style="{StaticResource BodyText}" FontStyle="Italic" />
+                        <TextBlock x:Name="ActivePages" FontFamily="Consolas" FontSize="11"
+                                   Foreground="{StaticResource InkSoftBrush}" />
+                        <ProgressBar x:Name="ActiveProgress" Height="6" Minimum="0" Maximum="100"
+                                     Foreground="{StaticResource AccentBrush}"
+                                     Background="{StaticResource SurfaceAltBrush}" />
+                        <Button Content="Start a session" Style="{StaticResource LetterpressButton}"
+                                Margin="0,6,0,0" Click="StartSession_Click" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="EmptyShelfPanel" Spacing="8" Visibility="Collapsed">
+                        <TextBlock Text="The first page is blank" Style="{StaticResource HeadingText}" />
+                        <TextBlock Style="{StaticResource BodyText}"
+                                   Text="Add the book in your hands and Booklit keeps the pace honest." />
+                        <Button Content="Add your first book" Style="{StaticResource LetterpressButton}"
+                                Click="AddBook_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource PaperCard}">
+                <StackPanel Spacing="8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="TODAY'S GOAL" Style="{StaticResource LabelText}" />
+                            <TextBlock x:Name="GoalPercent" FontFamily="Georgia" FontSize="32" FontWeight="SemiBold"
+                                       Foreground="{StaticResource InkBrush}" />
+                        </StackPanel>
+                        <TextBlock x:Name="GoalMinutes" Grid.Column="1" VerticalAlignment="Bottom" FontSize="11"
+                                   Foreground="{StaticResource AccentBrush}" />
+                    </Grid>
+                    <ProgressBar x:Name="GoalProgress" Height="6" Minimum="0" Maximum="100"
+                                 Foreground="{StaticResource AccentBrush}"
+                                 Background="{StaticResource SurfaceAltBrush}" />
+                </StackPanel>
+            </Border>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Open library" Style="{StaticResource GhostButton}" Width="150" Click="Library_Click" />
+                <Button Content="Add a book" Style="{StaticResource GhostButton}" Width="150" Click="AddBook_Click" />
+                <Button Content="Refresh" Style="{StaticResource GhostButton}" Width="110" Click="Refresh_Click" />
+            </StackPanel>
+
+            <TextBlock Text="THE LOG" Style="{StaticResource LabelText}" Margin="0,6,0,0" />
+            <StackPanel x:Name="LogPanel" Spacing="0" />
+            <TextBlock x:Name="LogEmpty" Text="Nothing logged yet — the first entry is always the hardest."
+                       Style="{StaticResource BodyText}" FontStyle="Italic" Visibility="Collapsed" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>
