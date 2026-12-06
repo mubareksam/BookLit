@@ -36,6 +36,14 @@ jobs:
           gradle assembleDebug --no-daemon --stacktrace --console=plain \
             -PbooklitBaseUrl="${{ vars.BOOKLIT_APP_URL || 'https://booklit.app' }}" 2>&1 | tee gradle-build.log
 
+      - name: Surface Kotlin errors as annotations
+        if: failure()
+        working-directory: native/android
+        run: |
+          grep -E "^e: |^error:|FAILURE:|What went wrong" gradle-build.log | head -40 | while IFS= read -r line; do
+            echo "::error::$line"
+          done
+
       - name: Keep the Gradle log
         if: always()
         uses: actions/upload-artifact@v4
@@ -67,6 +75,14 @@ jobs:
           dotnet publish native/windows/Booklit.Windows/Booklit.Windows.csproj `
             -c Release -r win-x64 -p:Platform=x64 -p:PublishReadyToRun=false `
             -o out/windows 2>&1 | Tee-Object -FilePath dotnet-build.log
+
+      - name: Surface C# errors as annotations
+        if: failure()
+        shell: pwsh
+        run: |
+          Select-String -Path dotnet-build.log -Pattern 'error [A-Z]{2,4}|error MSB|error CS|error NETSDK|error XLS|error WMC' |
+            Select-Object -First 40 |
+            ForEach-Object { Write-Host "::error::$($_.Line.Trim())" }
 
       - name: Keep the dotnet log
         if: always()
