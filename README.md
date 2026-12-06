@@ -2,6 +2,22 @@
 
 **Booklit** is an offline-first Next.js App Router PWA reading habit platform designed around a reader-first trust contract: *feel like a coach that occasionally asks “show me you’re still here,” never a proctor waiting to catch you.*
 
+## Download
+
+Every release is a set of ready-to-run downloads — no toolchain, no store account:
+
+| Device | Get |
+| --- | --- |
+| Windows 10/11 (x64) | [`Booklit-Windows-Setup.exe`](https://github.com/mubareksam/BookLit/releases/latest/download/Booklit-Windows-Setup.exe) — per-user installer, no admin prompt |
+| Windows, portable | [`Booklit-Windows-Portable.zip`](https://github.com/mubareksam/BookLit/releases/latest/download/Booklit-Windows-Portable.zip) — unzip and run |
+| Android 8.0+ | [`Booklit-Android.apk`](https://github.com/mubareksam/BookLit/releases/latest/download/Booklit-Android.apk) — sideload it |
+| iPhone / iPad | open the site in Safari → Share → **Add to Home Screen** |
+| Any browser | open the site |
+
+See [Releases](https://github.com/mubareksam/BookLit/releases) for the notes and
+older builds. The apps open without an account: look around, then sign in from
+inside the app when you want to save something.
+
 ## Key Capabilities
 
 - **Two Purpose-Built Interaction Profiles on Shared Domain Logic**:
