@@ -19,7 +19,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <EnableMsixTooling>false</EnableMsixTooling>
+    <!-- Required for dotnet-CLI builds: single-project MSIX packaging ships the
+         MRT/PRI build tasks that are compatible with the .NET SDK. The app stays
+         unpackaged (WindowsPackageType=None) — this only supplies the tooling. -->
+    <EnableMsixTooling>true</EnableMsixTooling>
   </PropertyGroup>
 
   <ItemGroup>

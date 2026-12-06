@@ -109,13 +109,13 @@ data class Snapshot(
             val booksJson = json.optJSONObject("books")
             val sessionsJson = json.optJSONObject("sessions")
             return Snapshot(
-                books = booksJson.records(),
-                sessions = sessionsJson.records().sortedByDescending { it.endedAt },
+                books = booksJson.bookRecords(),
+                sessions = sessionsJson.sessionRecords().sortedByDescending { it.endedAt },
                 reader = Reader.from(json.optJSONObject("profile"))
             )
         }
 
-        private fun JSONObject?.records(): List<Book> {
+        private fun JSONObject?.bookRecords(): List<Book> {
             if (this == null) return emptyList()
             val out = mutableListOf<Book>()
             val keys = keys()
@@ -124,6 +124,17 @@ data class Snapshot(
                 optJSONObject(key)?.let { out.add(Book.from(it)) }
             }
             return out.sortedBy { it.title.lowercase() }
+        }
+
+        private fun JSONObject?.sessionRecords(): List<ReadingSession> {
+            if (this == null) return emptyList()
+            val out = mutableListOf<ReadingSession>()
+            val keys = keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                optJSONObject(key)?.let { out.add(ReadingSession.from(it)) }
+            }
+            return out
         }
     }
 }
