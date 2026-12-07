@@ -138,7 +138,9 @@ public sealed record PageScan(
         // Scale by decoding again at the right size would need a second decoder;
         // sampling the source directly is enough for a profile.
         var source = new byte[frame.PixelWidth * frame.PixelHeight * 4];
-        using (var buffer = new Windows.Storage.Streams.Buffer((uint)source.Length))
+        // `Windows` alone resolves to Booklit.Windows here, so the WinRT buffer is
+        // named in full.
+        using (var buffer = new global::Windows.Storage.Streams.Buffer((uint)source.Length))
         {
             frame.CopyToBuffer(buffer);
             using var reader = DataReader.FromBuffer(buffer);
