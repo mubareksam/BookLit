@@ -181,7 +181,7 @@ public static class SessionDialog
             endScanNote.Text = endScan is null
                 ? PageScan.UnavailableMessage
                 : $"Scanned page {endScan.DetectedPage?.ToString() ?? "—"} · {(endScan.Text.Length > 40 ? endScan.Text[..40] + "…" : endScan.Text)}";
-        };);
+        };
         body.Children.Add(endPage);
         body.Children.Add(lastLine);
         body.Children.Add(endScanButton);
