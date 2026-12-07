@@ -83,7 +83,14 @@ data class LiveSession(
     val saving: Boolean = false,
     /** What the camera read at each end. Numbers and words, never the frame. */
     val startScan: com.booklit.reader.data.PageScanPayload? = null,
-    val endScan: com.booklit.reader.data.PageScanPayload? = null
+    val endScan: com.booklit.reader.data.PageScanPayload? = null,
+    /** The page Booklit wants proved, once the server has named one. */
+    val challengePage: Int? = null,
+    val challengeReady: Boolean = false,
+    val challengeBusy: Boolean = false,
+    /** Signed receipt: this reader answered for an earlier page. */
+    val challengeReceipt: String? = null,
+    val challengeNote: String? = null
 ) {
     val minutes: Double get() = Math.round(elapsedSeconds / 6.0) / 10.0
 }
@@ -281,6 +288,75 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
         _state.value = _state.value.copy(session = null)
     }
 
+    private var challengeToken: String? = null
+
+    /**
+     * Ask the server which earlier page to prove.
+     *
+     * The page is chosen server-side from this reader's own transcript, so the
+     * app cannot pick a page it happens to have open.
+     */
+    fun requestChallenge() {
+        val live = _state.value.session ?: return
+        viewModelScope.launch {
+            updateSession { it.copy(challengeBusy = true, challengeNote = null) }
+            try {
+                val challenge = repository.challengePage(live.book)
+                if (challenge == null) {
+                    updateSession {
+                        it.copy(
+                            challengeBusy = false,
+                            challengeReady = false,
+                            challengeNote = "Read a little further first — there is no recorded page to check yet."
+                        )
+                    }
+                    return@launch
+                }
+                challengeToken = challenge.first
+                updateSession {
+                    it.copy(
+                        challengeBusy = false,
+                        challengeReady = true,
+                        challengePage = challenge.second,
+                        challengeNote = "Photograph page ${challenge.second ?: "you already turned"} — the same page, not a new one."
+                    )
+                }
+            } catch (ex: Exception) {
+                updateSession {
+                    it.copy(challengeBusy = false, challengeNote = ex.message ?: "The challenge could not be asked.")
+                }
+            }
+        }
+    }
+
+    /** The photograph of the challenged page, answered server-side. */
+    fun answerChallenge(payload: com.booklit.reader.data.PageScanPayload) {
+        val token = challengeToken ?: return
+        viewModelScope.launch {
+            updateSession { it.copy(challengeBusy = true) }
+            try {
+                val (passed, note) = repository.answerChallenge(token, payload)
+                updateSession {
+                    it.copy(
+                        challengeBusy = false,
+                        challengeReady = false,
+                        challengeReceipt = if (passed) note else it.challengeReceipt,
+                        challengeNote = if (passed) {
+                            "Challenge answered — this book is provably yours."
+                        } else {
+                            note ?: "That page did not match what you read earlier."
+                        }
+                    )
+                }
+                if (passed) challengeToken = null
+            } catch (ex: Exception) {
+                updateSession {
+                    it.copy(challengeBusy = false, challengeNote = ex.message ?: "The answer could not be checked.")
+                }
+            }
+        }
+    }
+
     /** Submit to the server, show the verdict, and put the shelf back in sync. */
     /** The camera's verdict on the opening page, kept on the session. */
     fun recordStartScan(payload: com.booklit.reader.data.PageScanPayload) {
@@ -327,7 +403,8 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
                     monotonicSeconds = live.elapsedSeconds,
                     notes = "",
                     startScan = live.startScan,
-                    endScan = live.endScan
+                    endScan = live.endScan,
+                    challengeReceipt = live.challengeReceipt
                 )
                 val snapshot = repository.snapshot()
                 _state.value = _state.value.copy(

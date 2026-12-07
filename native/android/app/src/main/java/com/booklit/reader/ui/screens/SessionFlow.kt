@@ -66,6 +66,8 @@ fun SessionFlowSheet(
     onEndPage: (String) -> Unit,
     onEndLine: (String) -> Unit,
     onEndScan: (com.booklit.reader.data.PageScanPayload) -> Unit,
+    onRequestChallenge: () -> Unit,
+    onChallengeScan: (com.booklit.reader.data.PageScanPayload) -> Unit,
     onStartScan: (com.booklit.reader.data.PageScanPayload) -> Unit,
     onStartClock: () -> Unit,
     onPause: () -> Unit,
@@ -179,6 +181,12 @@ fun SessionFlowSheet(
                     )
                 }
                 SpacerH(Space.sm)
+                ChallengeCard(
+                    session = session,
+                    onRequest = onRequestChallenge,
+                    onScan = onChallengeScan
+                )
+                SpacerH(Space.sm)
                 HandNote(
                     if (session.running) "Keep the phone face-down. The timer keeps counting."
                     else "Paused. Resuming continues the same session."
@@ -267,6 +275,74 @@ private fun ScanButton(
                 text = "Pages curve like paper · ${scanned.text.take(48)}…",
                 style = BooklitType.small,
                 color = colors.inkMute
+            )
+        }
+        failure?.let { message ->
+            SpacerH(2.dp)
+            Text(text = message, style = BooklitType.small, color = colors.danger)
+        }
+    }
+}
+
+/**
+ * Possession, asked while the reader is still holding the book.
+ *
+ * Booklit names an earlier page — one it remembers from this reader's own scans —
+ * and asks for a photograph of it. A screenshot of the page in front of you
+ * cannot answer that. Passing is worth five points; failing costs thirty-four,
+ * and both are shown plainly rather than hidden in a score.
+ */
+@Composable
+private fun ChallengeCard(
+    session: LiveSession,
+    onRequest: () -> Unit,
+    onScan: (com.booklit.reader.data.PageScanPayload) -> Unit
+) {
+    val colors = paperInk
+    var failure by remember { mutableStateOf<String?>(null) }
+    val scan = rememberPageScan(
+        onScanned = { payload ->
+            failure = null
+            onScan(payload)
+        },
+        onFailed = { message -> failure = message }
+    )
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (session.challengeReceipt != null) {
+            Text(
+                text = "Possession answered · this book is yours",
+                style = BooklitType.small,
+                color = colors.accentDeep
+            )
+            return@Column
+        }
+
+        Text(
+            text = "Possession challenge",
+            style = BooklitType.small,
+            color = colors.ink
+        )
+        SpacerH(2.dp)
+        Text(
+            text = session.challengeNote
+                ?: "Booklit may ask for a page you already turned. Paper remembers; a borrowed summary does not.",
+            style = BooklitType.small,
+            color = colors.inkMute
+        )
+        SpacerH(Space.xs)
+        if (session.challengeReady) {
+            GhostButton(
+                label = "Scan page ${session.challengePage ?: ""}",
+                onClick = scan,
+                glyph = InkGlyph.Camera
+            )
+        } else {
+            GhostButton(
+                label = if (session.challengeBusy) "Checking…" else "Prove it",
+                onClick = onRequest,
+                glyph = InkGlyph.Camera,
+                enabled = !session.challengeBusy
             )
         }
         failure?.let { message ->

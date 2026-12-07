@@ -155,6 +155,35 @@ class ApiClient {
      * client cannot invent a trust number any more: it submits the evidence and
      * the same rules that grade the website grade the phone.
      */
+    /**
+     * Ask which page to prove, and answer with a photo of it.
+     *
+     * Booklit names the page — never the client — and the name arrives inside a
+     * signed token, so an app cannot choose one it happens to have open.
+     */
+    suspend fun requestScanChallenge(baseUrl: String, token: String, bookId: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            getJson("$baseUrl/api/verify/scan-challenge?bookId=${encode(bookId)}", token)
+        }
+
+    suspend fun answerScanChallenge(
+        baseUrl: String,
+        token: String,
+        challengeToken: String,
+        scan: com.booklit.reader.data.PageScanPayload
+    ): JSONObject = withContext(Dispatchers.IO) {
+        postJson(
+            "$baseUrl/api/verify/scan-challenge",
+            JSONObject()
+                .put("token", challengeToken)
+                .put("detectedPage", scan.detectedPage ?: JSONObject.NULL)
+                .put("observedText", scan.text)
+                .put("ocrConfidence", scan.confidence)
+                .put("geometry", scan.toJson().optJSONObject("geometry")),
+            token
+        )
+    }
+
     suspend fun scoreSession(baseUrl: String, token: String, body: JSONObject): ScoredSession =
         withContext(Dispatchers.IO) {
             val json = postJson("$baseUrl/api/sessions/score", body, token)

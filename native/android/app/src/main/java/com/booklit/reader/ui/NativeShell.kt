@@ -270,6 +270,8 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
                 onEndLine = { text -> viewModel.updateSession { it.copy(endLine = text) } },
                 onStartScan = viewModel::recordStartScan,
                 onEndScan = viewModel::recordEndScan,
+                onRequestChallenge = viewModel::requestChallenge,
+                onChallengeScan = viewModel::answerChallenge,
                 onStartClock = viewModel::startClock,
                 onPause = viewModel::pauseClock,
                 onResume = viewModel::startClock,

@@ -185,7 +185,8 @@ class BooklitRepository(context: Context) {
         monotonicSeconds: Long,
         notes: String,
         startScan: PageScanPayload? = null,
-        endScan: PageScanPayload? = null
+        endScan: PageScanPayload? = null,
+        challengeReceipt: String? = null
     ): ScoredSession {
         val token = requireToken()
         val body = JSONObject()
@@ -205,6 +206,7 @@ class BooklitRepository(context: Context) {
         // session and the same engine that grades the website grades the phone.
         startScan?.let { body.put("startScan", it.toJson()) }
         endScan?.let { body.put("endScan", it.toJson()) }
+        challengeReceipt?.let { body.put("challengeReceipt", it) }
 
         val scored = api.scoreSession(baseUrl, token, body)
         val now = Instant.now().toString()
@@ -218,6 +220,29 @@ class BooklitRepository(context: Context) {
         }
         api.push(baseUrl, token, items)
         return scored
+    }
+
+    /** Which page Booklit wants proved, and the token that names it. */
+    suspend fun challengePage(book: Book): Pair<String, Int?>? {
+        val token = requireToken()
+        val json = api.requestScanChallenge(baseUrl, token, book.id)
+        if (!json.optBoolean("available", false)) return null
+        val challengeToken = json.optString("token")
+        if (challengeToken.isBlank()) return null
+        val page = if (json.has("page") && !json.isNull("page")) json.optInt("page") else null
+        return challengeToken to page
+    }
+
+    suspend fun answerChallenge(
+        challengeToken: String,
+        scan: PageScanPayload
+    ): Pair<Boolean, String?> {
+        val token = requireToken()
+        val json = api.answerScanChallenge(baseUrl, token, challengeToken, scan)
+        val passed = json.optBoolean("passed", false)
+        val receipt = json.optString("receipt").takeIf { it.isNotBlank() }
+        val message = json.optString("message").takeIf { it.isNotBlank() }
+        return passed to (receipt ?: message)
     }
 
     fun signOut() = store.clear()

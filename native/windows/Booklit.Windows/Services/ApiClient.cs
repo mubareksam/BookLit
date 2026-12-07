@@ -212,6 +212,53 @@ public sealed class ApiClient
     }
 
     /// <summary>
+    /// Which earlier page does Booklit want proved?
+    ///
+    /// The page is chosen server-side from this reader's own transcripts, inside a
+    /// signed token, so the app cannot pick a page it happens to have open.
+    /// Returns null when there is nothing to check yet.
+    /// </summary>
+    public async Task<(string Token, int? Page)?> RequestChallengeAsync(Book book)
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in first.");
+        var json = await GetAsync($"/api/verify/scan-challenge?bookId={Uri.EscapeDataString(book.Id)}");
+        if (!(json?["available"]?.GetValue<bool>() ?? false)) return null;
+        var token = json?["token"]?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(token)) return null;
+        int? page = json?["page"] is JsonNode node && int.TryParse(node.ToString(), out var parsed)
+            ? parsed
+            : null;
+        return (token!, page);
+    }
+
+    /// <summary>Send the photograph's numbers as an answer.</summary>
+    public async Task<(bool Passed, string? Message)> AnswerChallengeAsync(
+        string challengeToken,
+        PageScan scan)
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in first.");
+        var json = await PostAsync("/api/verify/scan-challenge", new JsonObject
+        {
+            ["token"] = challengeToken,
+            ["detectedPage"] = scan.DetectedPage is int page ? JsonValue.Create(page) : null,
+            ["observedText"] = scan.Text,
+            ["ocrConfidence"] = scan.Confidence,
+            ["geometry"] = new JsonObject
+            {
+                ["pagePlanes"] = scan.PagePlanes,
+                ["spineCurvature"] = scan.SpineCurvature,
+                ["edgeFlatness"] = scan.EdgeFlatness,
+                ["glareRatio"] = scan.GlareRatio,
+                ["textLineSkew"] = scan.TextLineSkew,
+            },
+        });
+        var passed = json?["passed"]?.GetValue<bool>() ?? false;
+        var message = json?["message"]?.GetValue<string>()
+            ?? json?["receipt"]?.GetValue<string>();
+        return (passed, message);
+    }
+
+    /// <summary>
     /// The scan, as the shared route expects it: a page (or nothing), the words,
     /// and the five measurements of the paper.
     /// </summary>
@@ -249,7 +296,8 @@ public sealed class ApiClient
         DateTimeOffset startedAt,
         long monotonicSeconds,
         PageScan? startScan = null,
-        PageScan? endScan = null)
+        PageScan? endScan = null,
+        string? challengeReceipt = null)
     {
         if (!IsSignedIn) throw new ApiException(401, "Sign in to log a session.");
         if (endPage <= startPage)
@@ -276,6 +324,7 @@ public sealed class ApiClient
         // same engine that grades the website grades this desktop app.
         if (startScan is not null) json["startScan"] = ScanJson(startScan);
         if (endScan is not null) json["endScan"] = ScanJson(endScan);
+        if (!string.IsNullOrWhiteSpace(challengeReceipt)) json["challengeReceipt"] = challengeReceipt;
 
         var session = json["session"] as JsonObject
             ?? throw new ApiException(500, "The server did not return a session.");

@@ -186,6 +186,75 @@ public static class SessionDialog
         body.Children.Add(lastLine);
         body.Children.Add(endScanButton);
         body.Children.Add(endScanNote);
+
+        // Possession: a page Booklit remembers, not a page you are holding.
+        string? challengeReceipt = null;
+        string? challengeToken = null;
+        var challengeButton = new Button
+        {
+            Content = "Prove possession",
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        var challengeNote = new TextBlock
+        {
+            FontSize = 10,
+            Foreground = TodayPage.Brush("InkMuteBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            Text = "Booklit may ask for a page you already turned. Photograph the page it names.",
+        };
+        challengeButton.Click += async (_, _) =>
+        {
+            challengeButton.IsEnabled = false;
+            try
+            {
+                if (challengeToken is null)
+                {
+                    challengeNote.Text = "Asking which page to prove…";
+                    var challenge = await App.Api.RequestChallengeAsync(live.Book);
+                    if (challenge is null)
+                    {
+                        challengeNote.Text = "Read a little further first — there is no recorded page to check yet.";
+                        return;
+                    }
+                    challengeToken = challenge.Value.Token;
+                    challengeButton.Content = $"Scan page {challenge.Value.Page?.ToString() ?? "already turned"}";
+                    challengeNote.Text = "Hold the book up to the camera and press the button again.";
+                    return;
+                }
+
+                challengeNote.Text = "Reading the page…";
+                var scan = await PageScan.CaptureAsync();
+                if (scan is null)
+                {
+                    challengeNote.Text = PageScan.UnavailableMessage;
+                    return;
+                }
+                var (passed, message) = await App.Api.AnswerChallengeAsync(challengeToken, scan);
+                if (passed)
+                {
+                    challengeReceipt = message;
+                    challengeButton.Content = "Possession answered";
+                    challengeButton.IsEnabled = false;
+                    challengeNote.Text = "Answered — this book is provably yours. +5 trust.";
+                }
+                else
+                {
+                    challengeNote.Text = message ?? "That page did not match what you read earlier.";
+                    challengeToken = null;
+                    challengeButton.Content = "Prove possession";
+                }
+            }
+            catch (Exception ex)
+            {
+                challengeNote.Text = ex.Message;
+            }
+            finally
+            {
+                if (challengeReceipt is null) challengeButton.IsEnabled = true;
+            }
+        };
+        body.Children.Add(challengeButton);
+        body.Children.Add(challengeNote);
         body.Children.Add(new TextBlock
         {
             Text = $"Started on page {live.StartPage}. Nothing is saved until the server scores it.",
@@ -235,7 +304,8 @@ public static class SessionDialog
                     live.StartedAt,
                     live.ElapsedSeconds,
                     live.StartScan,
-                    endScan);
+                    endScan,
+                    challengeReceipt);
 
                 verdict = result.Verdict;
                 snapshot = result.Snapshot;
