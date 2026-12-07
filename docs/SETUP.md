@@ -161,6 +161,7 @@ It only creates missing tables and reads — it never touches existing readers.
 | `password authentication failed` with the right user name | The password is wrong, or was never replaced | Supabase → Settings → Database → **Reset database password**, then paste the new password |
 | `[YOUR-PASSWORD]` still in the value | The placeholder was never replaced | Replace only the placeholder, keep the rest of the line |
 | Password has `@` or `:` | Those characters must be URL-encoded (`@` → `%40`) | Encode it, or reset to a letters-and-digits password |
+| The value contains `](http…` or `[host]` | You copied a **link**, not the string: the host was wrapped in brackets and repeated in parentheses | Copy the URI again; leave no brackets except around the password you delete |
 | `ENETUNREACH`, `2a05:…` | You used the direct `db.…supabase.co` string, which is IPv6-only | Use the **Session pooler** string (step 2) |
 | `getaddrinfo ENOTFOUND` | The host in the string is wrong or truncated | Copy the URI again, whole line |
 | `Tenant or user not found` | Pooler host and `postgres.<ref>` user come from different projects or regions | Copy the Session pooler string again in one piece |

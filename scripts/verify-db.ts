@@ -539,6 +539,44 @@ async function run() {
     assert.ok(String(detail.blockReason).length > 0, 'the reason is reported');
   });
 
+  // ---- 8. A pasted connection string is read the way a human meant it ------
+
+  await check('a markdown-mangled connection string is repaired, not obeyed blindly', () => {
+    const mangled =
+      'postgresql://postgres.grjwqnapmdexqrckmjfa:Hunter22@[aws-1-eu-west-1.pooler.supabase.com:5432/postgres](http://aws-1-eu-west-1.pooler.supabase.com:5432/postgres)';
+    const clean = db.sanitizeConnectionString(mangled);
+    assert.equal(
+      clean,
+      'postgresql://postgres.grjwqnapmdexqrckmjfa:Hunter22@aws-1-eu-west-1.pooler.supabase.com:5432/postgres',
+      'brackets and the repeated link are removed'
+    );
+    const shape = db.inspectConnection(clean);
+    assert.equal(shape.pooled, true);
+    assert.equal(shape.userHasProjectRef, true, 'the project reference survives');
+    assert.equal(shape.host, 'aws-1-eu-west-1.pooler.supabase.com:5432');
+  });
+
+  await check('an IPv6 literal host is not “repaired” away', () => {
+    const literal = 'postgresql://postgres:pw@[2a05:d018:b3f:4d00::1]:5432/postgres';
+    assert.equal(db.sanitizeConnectionString(literal), literal);
+  });
+
+  await check('the pooler user-name rule is named when auth fails', () => {
+    const message = 'password authentication failed for user "postgres"';
+    const poolerNoRef = 'postgresql://postgres:Hunter22@aws-1-eu-west-1.pooler.supabase.com:5432/postgres';
+    assert.match(String(db.diagnoseConnection(message, poolerNoRef)), /postgres\.<project-ref>/);
+    const direct = 'postgresql://postgres:Hunter22@db.abcdefghijkl.supabase.co:5432/postgres';
+    assert.doesNotMatch(String(db.diagnoseConnection(message, direct)), /project-ref/, 'direct host legitimately uses plain postgres');
+  });
+
+  await check('an unfilled password placeholder is reported as itself', () => {
+    const withPlaceholder =
+      'postgresql://postgres.grjwqnapmdexqrckmjfa:[YOUR-DATABASE-PASSWORD]@aws-1-eu-west-1.pooler.supabase.com:5432/postgres';
+    assert.equal(db.sanitizeConnectionString(withPlaceholder), withPlaceholder, 'left readable');
+    assert.equal(db.inspectConnection(withPlaceholder).placeholderPassword, true);
+    assert.match(String(db.diagnoseConnection('password authentication failed', withPlaceholder)), /placeholder/i);
+  });
+
   fs.rmSync(dataDir, { recursive: true, force: true });
   await durable.closeDurable();
   db.setDurableProviderForTests(undefined);

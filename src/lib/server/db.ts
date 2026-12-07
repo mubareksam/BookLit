@@ -121,7 +121,9 @@ export function inspectConnection(raw: string | null | undefined): ConnectionSha
     user,
     host,
     userHasProjectRef: Boolean(user && user.includes('.')),
-    placeholderPassword: /\[(your[- ]?)?(db[- ]?)?password\]|<password>|your-password/i.test(value),
+    placeholderPassword:
+      /\[(your[- ]?)?((db|database)[- ]?)?password\]/i.test(value) ||
+      /<password>|your-password|YOUR-DATABASE-PASSWORD/i.test(value),
     unescapedPassword:
       (authority.match(/@/g)?.length ?? 0) > 1 || (beforeAt.split(':').length - 1) > 1,
   };
@@ -135,6 +137,10 @@ export function diagnoseConnection(
   if (!text) return null;
   const shape = inspectConnection(connectionString);
   const { directSupabase, pooled } = shape;
+
+  if (/\]\(|\[https?:|<password>/i.test(connectionString ?? '')) {
+    return 'The value contains a link, not a connection string: the host was wrapped in brackets and repeated in parentheses. Copy the Session pooler URI again and delete only the [YOUR-DATABASE-PASSWORD] placeholder, leaving no brackets anywhere.';
+  }
 
   // Checked before the generic password message: on the shared pooler the
   // "password authentication failed for user postgres" error is almost always a
@@ -234,16 +240,63 @@ const SCHEMA_STATEMENTS = [
  * does not know, so keep the ones it understands and drop the rest — the
  * connection itself is unaffected, and a copied string works either way.
  */
+/**
+ * Undo the damage that chat clients and markdown renderers do to a copied
+ * connection string. People paste what they copied, and what they copied often
+ * looks like this:
+ *
+ *   postgresql://postgres.<ref>:[YOUR-DATABASE-PASSWORD]@[host:5432/postgres](http://host:5432/postgres)
+ *
+ * The host arrived as a markdown link: brackets around it, the URL again inside
+ * parentheses. Postgres then fails with "password authentication failed for user
+ * postgres", which blames the wrong thing. Repairing it here means a pasted line
+ * works even when the clipboard lied.
+ */
+export function repairPastedUrl(raw: string): string {
+  let value = (raw ?? '').trim();
+
+  // Backticks, quotes and angle brackets added by a copy button or a log.
+  value = value.replace(/^[`'"<\s]+|[`'"\s]+$/g, '');
+  if (value.startsWith('<') && value.endsWith('>')) value = value.slice(1, -1);
+
+  // A markdown link wraps the real address: keep everything before `](`.
+  const linkTail = value.indexOf('](');
+  if (linkTail >= 0) value = value.slice(0, linkTail);
+  value = value.replace(/\)+(?=\s*$)/, '');
+
+  // A whole-line markdown autolink: [postgresql://…](postgresql://…)
+  const autolink = /^\[([a-z+]+:\/\/[^\]]+)\]/i.exec(value);
+  if (autolink) value = autolink[1];
+
+  // Brackets left around a hostname (legal only for IPv6 literals).
+  value = value.replace(/@\[([^\]]+)\]/g, (_m, host: string) =>
+    /^[0-9a-f:.]+$/i.test(host) ? `@[${host}]` : `@${host}`
+  );
+  // …and the case where the closing bracket was eaten by the markdown link, so
+  // only an opening bracket is left in front of a hostname.
+  value = value.replace(/@\[((?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/[^\s]*)?)/gi, '@$1');
+  if (/^(postgres(ql)?|postgres):\/\/[^@/]*@\[?/.test(value)) {
+    value = value.replace(/\[([a-z0-9.-]+\.(supabase\.(co|com)|com|net|io|internal|localhost)(:\d+)?(\/[^\]]*)?)\]/gi, '$1');
+  }
+
+  // Trailing punctuation picked up from a sentence.
+  value = value.replace(/[),.;]+$/, '');
+  return value.trim();
+}
+
 export function sanitizeConnectionString(raw: string): string {
+  const repaired = repairPastedUrl(raw);
+  // Keep an unfilled placeholder readable in errors instead of percent-encoding it.
+  if (inspectConnection(repaired).placeholderPassword) return repaired;
   try {
-    const url = new URL(raw);
+    const url = new URL(repaired);
     const drop = ['pgbouncer', 'supabase', 'connection_limit', 'schema', 'sslmode', 'ssl'];
     for (const key of drop) url.searchParams.delete(key);
     const keep = url.searchParams.toString();
     url.search = keep ? `?${keep}` : '';
     return url.toString();
   } catch {
-    return raw;
+    return repaired;
   }
 }
 
