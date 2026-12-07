@@ -5,6 +5,14 @@ import { estimateUserGenreSpeed } from '@/lib/domain/speedModel';
 import { scoreReadingSession } from '@/lib/domain/verificationEngine';
 import { computeReaderHonesty, honestyDelta, normalizeTrustScore } from '@/lib/domain/trust';
 import { Book, BookGenre, ReadingMedium, ReadingSession, VerificationEvent } from '@/lib/types';
+import {
+  aggregateWpmFor,
+  enqueueReview,
+  judgeScan,
+  readChallengeReceipt,
+  rememberTranscript,
+} from '@/lib/server/scanService';
+import { writeServerStore } from '@/lib/server/store';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,6 +47,30 @@ interface ScoreBody {
   focusTransitions?: number;
   backgroundSeconds?: number;
   notes?: string;
+  /**
+   * What the camera captured at each end: recovered text, page number and the
+   * geometry measurements the client made. Images stay on the device.
+   */
+  startScan?: ScanPayload | null;
+  endScan?: ScanPayload | null;
+  /** Signed receipt from a passed possession challenge. */
+  challengeReceipt?: string | null;
+  /** Digital reading only: pages seen, chunk dwell, probe history, aggregate pace. */
+  digital?: DigitalPayload | null;
+}
+
+interface ScanPayload {
+  detectedPage?: number;
+  observedText?: string;
+  ocrConfidence?: number;
+  geometry?: Record<string, unknown> | null;
+}
+
+interface DigitalPayload {
+  visiblePageRatio?: number;
+  eligiblePages?: number;
+  chunkDwellSatisfied?: boolean;
+  comprehensionProbes?: { asked?: number; passed?: number } | null;
 }
 
 function cleanLine(value: unknown): string {
@@ -117,6 +149,55 @@ export async function POST(req: NextRequest) {
   const endLine = cleanLine(body.endLine);
   const hasLineEvidence = startLine.length >= 12 && endLine.length >= 12 && startLine !== endLine;
 
+  // --- Scan evidence, judged here rather than trusted from the client --------
+  const startJudgement = body.startScan
+    ? judgeScan({
+        store,
+        readerId: viewer.id,
+        book,
+        body: { bookId: book.id, expectedPage: startPage, ...body.startScan },
+      })
+    : null;
+  const endJudgement = body.endScan
+    ? judgeScan({
+        store,
+        readerId: viewer.id,
+        book,
+        body: { bookId: book.id, expectedPage: endPage, ...body.endScan },
+      })
+    : null;
+
+  const challenge = readChallengeReceipt(body.challengeReceipt, viewer.id, book.id);
+
+  let underReview = false;
+  for (const judgement of [startJudgement, endJudgement]) {
+    if (!judgement) continue;
+    // Keep the words: they are what a later possession challenge is checked against.
+    rememberTranscript({
+      store,
+      readerId: viewer.id,
+      bookId: book.id,
+      page: judgement.observedPage,
+      text: judgement.text,
+      confidence: judgement.confidence,
+    });
+    if (judgement.verdict.needsHumanReview) {
+      underReview = true;
+      enqueueReview({
+        store,
+        readerId: viewer.id,
+        bookId: book.id,
+        expectedPage: judgement.expectedPage,
+        observedPage: judgement.observedPage,
+        verdict: judgement.verdict,
+      });
+    }
+  }
+
+  const scanProvedPaper = Boolean(
+    startJudgement?.verdict.verdict === 'pass' && endJudgement?.verdict.verdict === 'pass'
+  );
+
   const scoring = scoreReadingSession({
     medium: body.medium ?? 'physical',
     book,
@@ -126,17 +207,58 @@ export async function POST(req: NextRequest) {
     monotonicElapsedSeconds: body.monotonicSeconds,
     startPage,
     endPage,
-    hasTier1ScanOrImport: false,
-    liveCameraStart: false,
-    liveCameraEnd: false,
+    hasTier1ScanOrImport: scanProvedPaper,
+    liveCameraStart: Boolean(startJudgement),
+    liveCameraEnd: Boolean(endJudgement),
     strictChallengeMode: false,
     backgroundSeconds: body.backgroundSeconds,
     focusTransitions: body.focusTransitions,
     voiceCheck: null,
     comprehensionCheck: null,
+    scanEvidence: {
+      start: startJudgement
+        ? {
+            verdict: startJudgement.verdict.verdict,
+            textMatchRatio: startJudgement.verdict.textMatchRatio,
+            geometryScore: startJudgement.verdict.geometryScore,
+            flatScreenSuspected: startJudgement.verdict.flatScreenSuspected,
+          }
+        : null,
+      end: endJudgement
+        ? {
+            verdict: endJudgement.verdict.verdict,
+            textMatchRatio: endJudgement.verdict.textMatchRatio,
+            geometryScore: endJudgement.verdict.geometryScore,
+            flatScreenSuspected: endJudgement.verdict.flatScreenSuspected,
+          }
+        : null,
+      challenge,
+      underReview,
+    },
+    digital: body.digital
+      ? {
+          visiblePageRatio:
+            typeof body.digital.visiblePageRatio === 'number' ? body.digital.visiblePageRatio : null,
+          eligiblePages:
+            typeof body.digital.eligiblePages === 'number' ? body.digital.eligiblePages : null,
+          chunkDwellSatisfied:
+            typeof body.digital.chunkDwellSatisfied === 'boolean'
+              ? body.digital.chunkDwellSatisfied
+              : null,
+          comprehensionProbes: body.digital.comprehensionProbes
+            ? {
+                asked: Math.max(0, Math.round(Number(body.digital.comprehensionProbes.asked ?? 0))),
+                passed: Math.max(0, Math.round(Number(body.digital.comprehensionProbes.passed ?? 0))),
+              }
+            : null,
+          aggregateWpm: aggregateWpmFor(store, book.id, viewer.id),
+        }
+      : null,
     recentVerificationEvents7d: recentEvents7d,
     recentSessions7d,
   });
+
+  if (startJudgement || endJudgement) writeServerStore(store);
 
   const sessionId = `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const nowIso = new Date().toISOString();

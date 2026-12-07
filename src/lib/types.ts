@@ -258,11 +258,51 @@ export interface SessionFlag {
     | 'duplicate_scan_frame'
     | 'silent_audio_rejected'
     | 'ereader_no_progress'
-    | 'ereader_attention_missed';
+    | 'ereader_attention_missed'
+    | 'scan_text_mismatch'
+    | 'scan_flat_screen'
+    | 'scan_challenge_failed'
+    | 'scan_under_review'
+    | 'low_visibility'
+    | 'chunk_skipped'
+    | 'speed_vs_aggregate';
   severity: 'info' | 'soft' | 'escalated';
   label: string;
   explanation: string;
   cureHint: string;
+}
+
+
+/**
+ * A page scan the engine could not settle on its own.
+ *
+ * Partial evidence is never silently accepted or silently thrown away: it goes
+ * to this queue with the reasons, and a human sees the numbers the machine saw.
+ */
+export interface ScanReviewItem {
+  id: string;
+  user_id: string;
+  book_id: string;
+  expected_page: number;
+  detected_page: number;
+  verdict: 'partial';
+  confidence: number;
+  text_match_ratio: number | null;
+  geometry_score: number | null;
+  flat_screen_suspected: boolean;
+  reasons: string[];
+  status: 'pending' | 'accepted' | 'rejected';
+  created_at: string;
+  resolved_at?: string | null;
+  resolution_note?: string | null;
+}
+
+/** A page the reader has already photographed, kept as text for later challenges. */
+export interface ScanTranscript {
+  page: number;
+  text: string;
+  captured_at: string;
+  confidence: number;
 }
 
 export interface ReadingSession {

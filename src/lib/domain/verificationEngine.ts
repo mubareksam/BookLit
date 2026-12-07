@@ -62,6 +62,28 @@ export interface SessionScoringInput {
     confidence: number;
     explanation: string;
   } | null;
+  /**
+   * What the camera actually proved, evaluated by the shared scan rules
+   * (`scanEvidence.ts`). Absent means "this client cannot measure it" — which
+   * earns no credit and no penalty, the same way everywhere.
+   */
+  scanEvidence?: {
+    start?: { verdict: ScanVerdictKind; textMatchRatio: number | null; geometryScore: number | null; flatScreenSuspected: boolean } | null;
+    end?: { verdict: ScanVerdictKind; textMatchRatio: number | null; geometryScore: number | null; flatScreenSuspected: boolean } | null;
+    /** A possession challenge: an earlier page, from a transcript this reader made. */
+    challenge?: { attempted: boolean; passed: boolean; page?: number } | null;
+    /** Partial evidence waiting on a human: neither credited nor discarded. */
+    underReview?: boolean;
+  } | null;
+  /** Digital reading: pages actually seen, chunks actually dwelt in, aggregate pace. */
+  digital?: {
+    visiblePageRatio?: number | null;
+    eligiblePages?: number | null;
+    chunkDwellSatisfied?: boolean | null;
+    comprehensionProbes?: { asked: number; passed: number } | null;
+    /** Median WPM of other readers of this book, when there are enough of them. */
+    aggregateWpm?: number | null;
+  } | null;
   recentVerificationEvents7d: VerificationEvent[];
   recentSessions7d: ReadingSession[];
 }
@@ -83,6 +105,8 @@ export interface SessionScoringOutput {
   shouldEscalateNextSession: boolean;
   summaryMessage: string;
 }
+
+export type ScanVerdictKind = 'pass' | 'partial' | 'reject';
 
 export function normalizeTokens(text: string): string[] {
   return text
@@ -468,6 +492,150 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
     }
   }
 
+  // --- SCAN EVIDENCE: what the photograph proved ----------------------------
+  // The camera is the foundation of a physical-book session, so its evidence is
+  // weighed before the session-level checks: a screenshot fails here no matter
+  // how convincing the rest of the session looks.
+  const scan = input.scanEvidence ?? null;
+  const rejectedScan =
+    scan?.start?.verdict === 'reject' || scan?.end?.verdict === 'reject' ? true : false;
+  const flatScreen =
+    Boolean(scan?.start?.flatScreenSuspected) || Boolean(scan?.end?.flatScreenSuspected);
+  const mixedText =
+    (scan?.start?.textMatchRatio !== null &&
+      scan?.start?.textMatchRatio !== undefined &&
+      scan.start.textMatchRatio <= 0.08) ||
+    (scan?.end?.textMatchRatio !== null &&
+      scan?.end?.textMatchRatio !== undefined &&
+      scan.end.textMatchRatio <= 0.08);
+  const flatPaper =
+    scan?.start !== null &&
+    scan?.start !== undefined &&
+    scan?.end !== null &&
+    scan?.end !== undefined &&
+    scan.start.verdict === 'pass' &&
+    scan.end.verdict === 'pass';
+
+  if (flatScreen) {
+    trustScore -= 40;
+    independentAdverseSignals.push('flat_screen_scan');
+    flags.push({
+      code: 'scan_flat_screen',
+      severity: 'escalated',
+      label: 'Page Looked Like a Screen',
+      explanation:
+        'The scan had no gutter curve and perfectly sharp edges — the geometry of a monitor, not an open book.',
+      cureHint: 'Photograph the open book itself, both pages in frame, with the spine visible.',
+    });
+  } else if (rejectedScan || mixedText) {
+    trustScore -= 30;
+    independentAdverseSignals.push('scan_text_mismatch');
+    flags.push({
+      code: 'scan_text_mismatch',
+      severity: 'escalated',
+      label: 'Page Did Not Match the Book',
+      explanation:
+        'The words recovered from the page do not match this page of this book, or the page number was wrong.',
+      cureHint: 'Scan the page you are on, with the number visible at the edge of the frame.',
+    });
+  } else if (flatPaper) {
+    trustScore += 7;
+    verificationTier = 'active';
+  }
+
+  if (scan?.challenge?.attempted) {
+    if (scan.challenge.passed) {
+      trustScore += 5;
+    } else {
+      trustScore -= 34;
+      independentAdverseSignals.push('scan_challenge_failed');
+      flags.push({
+        code: 'scan_challenge_failed',
+        severity: 'escalated',
+        label: 'Possession Challenge Failed',
+        explanation:
+          'Booklit asked for an earlier page from this book and could not match it to the page you read before.',
+        cureHint: 'Keep the physical book with you for the whole session, not just the current page.',
+      });
+    }
+  }
+
+  if (scan?.underReview) {
+    flags.push({
+      code: 'scan_under_review',
+      severity: 'soft',
+      label: 'Scan Needs a Human Look',
+      explanation:
+        'Some of the evidence was inconclusive. It has been queued for review; nothing was thrown away.',
+      cureHint: 'Retake the scan with both pages lit evenly and the spine visible.',
+    });
+  }
+
+  // --- DIGITAL READING: only pages the reader actually saw -------------------
+  const digital = input.digital ?? null;
+  if (digital) {
+    const ratio = digital.visiblePageRatio;
+    if (typeof ratio === 'number' && (digital.eligiblePages ?? 0) >= 3) {
+      if (ratio < 0.6) {
+        trustScore -= 18;
+        flags.push({
+          code: 'low_visibility',
+          severity: 'soft',
+          label: 'Pages Were Not on Screen',
+          explanation: `Only ${Math.round(ratio * 100)}% of the pages in this session were actually displayed. A reading session counts from the pages you saw.`,
+          cureHint: 'Keep the reader in the foreground; Booklit counts only visible pages.',
+        });
+      } else if (ratio >= 0.9) {
+        trustScore += 3;
+      }
+    }
+
+    if (digital.chunkDwellSatisfied === false) {
+      trustScore -= 12;
+      flags.push({
+        code: 'chunk_skipped',
+        severity: 'soft',
+        label: 'Chunks Skipped',
+        explanation:
+          'Part of the text was scrolled past faster than reading allows, so it was not counted as progress.',
+        cureHint: 'Read in the chunks the reader offers; 10 minutes each is a real chapter of progress.',
+      });
+    }
+
+    const probes = digital.comprehensionProbes;
+    if (probes && probes.asked >= 2) {
+      const hitRate = probes.passed / probes.asked;
+      if (hitRate < 0.5) {
+        trustScore -= 14;
+        independentAdverseSignals.push('comprehension_probe_low');
+        flags.push({
+          code: 'comprehension_missed',
+          severity: 'soft',
+          label: 'Comprehension Probes Missed',
+          explanation: `${probes.passed} of ${probes.asked} passage checks were answered correctly.`,
+          cureHint: 'Slow down slightly; probes ask what just happened, not trivia.',
+        });
+      } else if (hitRate >= 0.8) {
+        trustScore += 4;
+      }
+    }
+
+    const aggregate = digital.aggregateWpm;
+    if (typeof aggregate === 'number' && aggregate > 40 && wpmObserved > 0) {
+      if (wpmObserved > aggregate * 2.2) {
+        trustScore -= 16;
+        independentAdverseSignals.push('speed_vs_aggregate');
+        flags.push({
+          code: 'speed_vs_aggregate',
+          severity: 'soft',
+          label: 'Faster Than Every Reader of This Book',
+          explanation: `${wpmObserved} WPM is more than twice the ${Math.round(aggregate)} WPM median of other Booklit readers on this book.`,
+          cureHint: 'Pace credit is measured against real readers, not a fixed speed.',
+        });
+      }
+    }
+  }
+
   if (input.comprehensionCheck) {
     if (input.comprehensionCheck.result === 'pass') {
       trustScore += 6;
@@ -497,11 +665,20 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
 
   trustScore = Math.max(5, Math.min(100, Math.round(trustScore)));
 
-  // Verified requires live scan or active check without strike
+  // Verified requires live scan or active check without strike — and, when the
+  // scan was actually measured, evidence that it was paper rather than a screen.
+  const scanDisqualified =
+    flatScreen ||
+    rejectedScan ||
+    mixedText ||
+    Boolean(scan?.challenge?.attempted && !scan.challenge.passed) ||
+    Boolean(scan?.underReview);
+
   const verified =
     !strikeIssued &&
     !duplicateFrameDetected &&
     !clockAnomaly &&
+    !scanDisqualified &&
     trustScore >= 58 &&
     pagesRead > 0 &&
     (input.hasTier1ScanOrImport || ereaderSeal);

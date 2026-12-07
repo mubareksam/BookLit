@@ -3,6 +3,8 @@ import {
   LiveWatchSession,
   ReadingChallenge,
   ReadingDuel,
+  ScanReviewItem,
+  ScanTranscript,
   UserProfile,
 } from '../types';
 import fs from 'fs';
@@ -58,6 +60,12 @@ export interface UserCloudBucket {
   dailyAggregates: Record<string, unknown>;
   /** Sticky notes and page notes, keyed by id. Optional: older buckets lack it. */
   notes?: Record<string, unknown>;
+  /**
+   * bookId → page → the text recovered from that page when the reader scanned
+   * it. Used for the possession challenge ("scan an earlier page"), never for
+   * photographs: only the words leave the camera, and only words are kept.
+   */
+  scanIndex?: Record<string, Record<string, ScanTranscript>>;
   updatedAt: string;
 }
 
@@ -77,12 +85,14 @@ export interface ServerDataShape {
   /** Sparks (Booklit's verified "like") keyed by activity event id → user ids. */
   sparksByEventId: Record<string, string[]>;
   activityFeed: ActivityFeedEvent[];
+  /** Partial scans awaiting a human look. */
+  scanReviews: Record<string, ScanReviewItem>;
   /** ISO timestamp of the last durable write (used to pick the freshest copy). */
   updatedAt?: string;
   schemaVersion?: number;
 }
 
-export const STORE_SCHEMA_VERSION = 5;
+export const STORE_SCHEMA_VERSION = 6;
 
 function createEmptyStore(): ServerDataShape {
   return {
@@ -98,6 +108,7 @@ function createEmptyStore(): ServerDataShape {
     followsByUserId: {},
     sparksByEventId: {},
     activityFeed: [],
+    scanReviews: {},
     schemaVersion: STORE_SCHEMA_VERSION,
     updatedAt: new Date().toISOString(),
   };
@@ -119,6 +130,7 @@ function normalizeStore(parsed: Partial<ServerDataShape> | null | undefined): Se
     followsByUserId: parsed.followsByUserId ?? {},
     sparksByEventId: parsed.sparksByEventId ?? {},
     activityFeed: Array.isArray(parsed.activityFeed) ? parsed.activityFeed : [],
+    scanReviews: parsed.scanReviews ?? {},
     schemaVersion: STORE_SCHEMA_VERSION,
     updatedAt: parsed.updatedAt ?? new Date().toISOString(),
   };

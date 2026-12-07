@@ -142,6 +142,45 @@ async function run() {
     assert.equal(partitions.diffIsEmpty(diff), false);
   });
 
+  await check('review queue and transcripts survive split, join and diff', () => {
+    // A partial scan waits in a queue and keeps the words it saw, so a challenge
+    // can be asked of it later. Neither may be lost when the store round-trips.
+    const store = makeStore();
+    (store as unknown as { scanReviews: Record<string, unknown> }).scanReviews = {
+      'rev-usr_1-book-1-12': {
+        id: 'rev-usr_1-book-1-12',
+        user_id: 'usr_1',
+        book_id: 'book-1',
+        expected_page: 12,
+        observed_page: 12,
+        verdict: 'partial',
+        reasons: ['Only part of the page was legible'],
+        created_at: '2026-02-01T09:10:00.000Z',
+        status: 'pending',
+      },
+    };
+    (store.usersData.usr_1 as unknown as { scanIndex: unknown }).scanIndex = {
+      'book-1': {
+        12: { text: 'the harbour was still that morning', confidence: 0.8, at: '2026-02-01T09:10:00.000Z' },
+      },
+    };
+
+    const parts = partitions.splitStore(store);
+    assert.equal(Object.keys(parts.shared.scanReviews).length, 1, 'the queue lives in the shared row');
+    const joined = partitions.joinStore(parts);
+    assert.equal(Object.keys(joined.scanReviews).length, 1, 'joined back');
+    const transcripts = (joined.usersData.usr_1 as unknown as {
+      scanIndex: Record<string, Record<string, { text: string }>>;
+    }).scanIndex;
+    assert.match(transcripts['book-1']['12'].text, /harbour/, 'the words the reader saw are kept');
+  });
+
+  await check('a store without a queue still normalises to an empty one', () => {
+    const parts = partitions.splitStore(makeStore());
+    const joined = partitions.joinStore(parts);
+    assert.deepEqual(joined.scanReviews, {}, 'absent means empty, never undefined');
+  });
+
   await check('an unchanged store produces no writes', () => {
     const before = partitions.splitStore(makeStore());
     const after = partitions.splitStore(makeStore());

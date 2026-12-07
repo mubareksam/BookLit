@@ -2,7 +2,12 @@ export interface PageScanAnalysis {
   detectedPage: number | null;
   estimatedWordsOnPage: number;
   confidence: number;
+  /** First ~180 characters, for showing the reader what was read. */
   extractedSnippet: string;
+  /** Up to ~700 characters — the transcript the possession challenge checks. */
+  fullText: string;
+  /** Measured on device: paper curves and fans, screens do not. */
+  geometry: import('./scanEvidence').PageGeometryMetrics;
   lightingQuality: 'good' | 'dim' | 'angled_or_glare';
   engineUsed: 'tesseract_browser' | 'optical_density_local' | 'server_fallback';
   progressPercentDetected?: number | null;
@@ -213,6 +218,154 @@ function parsePageAndProgressFromText(text: string): {
 }
 
 /**
+ * Page geometry, measured on the device.
+ *
+ * Two cheap signals separate an open book from a screen, and neither needs the
+ * image to leave the phone:
+ *
+ *   · **the gutter.** An open book has a band near the spine that is darker and
+ *     softer than the rest of the page; a monitor is evenly lit edge to edge.
+ *   · **fanned baselines.** Photograph paper at an angle and the lines of text
+ *     climb or fall across the page. A flat screen keeps every baseline level.
+ *
+ * The numbers are heuristics, so they are reported as measurements with names,
+ * never as a verdict — the shared engine (`scanEvidence.ts`) decides, and a
+ * human decides when the measurements disagree.
+ */
+export async function measurePageGeometry(
+  imageDataUrl: string
+): Promise<import('./scanEvidence').PageGeometryMetrics> {
+  const empty: import('./scanEvidence').PageGeometryMetrics = {
+    pagePlanes: 1,
+    spineCurvature: 0,
+    edgeFlatness: 0,
+    glareRatio: 0,
+    textLineSkew: 0,
+    notes: ['geometry unavailable'],
+  };
+
+  if (typeof document === 'undefined') return empty;
+
+  const image = await new Promise<HTMLImageElement | null>((resolve) => {
+    const element = new Image();
+    element.onload = () => resolve(element);
+    element.onerror = () => resolve(null);
+    element.src = imageDataUrl;
+  });
+  if (!image || !image.width) return empty;
+
+  const width = 360;
+  const height = Math.max(240, Math.round((image.height / image.width) * width));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) return empty;
+  context.drawImage(image, 0, 0, width, height);
+  const { data } = context.getImageData(0, 0, width, height);
+
+  const luma = new Float32Array(width * height);
+  let glarePixels = 0;
+  for (let i = 0; i < width * height; i += 1) {
+    const r = data[i * 4];
+    const g = data[i * 4 + 1];
+    const b = data[i * 4 + 2];
+    const value = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    luma[i] = value;
+    if (value > 246) glarePixels += 1;
+  }
+
+  // Column brightness across the middle band (avoid the frame edges and margins).
+  const column = new Float32Array(width);
+  const top = Math.floor(height * 0.15);
+  const bottom = Math.floor(height * 0.85);
+  for (let x = 0; x < width; x += 1) {
+    let sum = 0;
+    for (let y = top; y < bottom; y += 1) sum += luma[y * width + x];
+    column[x] = sum / Math.max(1, bottom - top);
+  }
+
+  // The darkest stretch of columns near the spine is the gutter.
+  const centreStart = Math.floor(width * 0.3);
+  const centreEnd = Math.floor(width * 0.7);
+  let gutterMin = Infinity;
+  let gutterIndex = -1;
+  for (let x = centreStart; x < centreEnd; x += 1) {
+    const smoothed = (column[Math.max(0, x - 2)] + column[x] + column[Math.min(width - 1, x + 2)]) / 3;
+    if (smoothed < gutterMin) {
+      gutterMin = smoothed;
+      gutterIndex = x;
+    }
+  }
+
+  const edgeSample = (from: number, to: number) => {
+    let sum = 0;
+    let count = 0;
+    for (let x = from; x < to; x += 1) {
+      sum += column[x];
+      count += 1;
+    }
+    return sum / Math.max(1, count);
+  };
+  const leftEdge = edgeSample(Math.floor(width * 0.05), Math.floor(width * 0.2));
+  const rightEdge = edgeSample(Math.floor(width * 0.8), Math.floor(width * 0.95));
+  const sides = (leftEdge + rightEdge) / 2;
+
+  // A gutter is a real valley: noticeably darker than both sides, and not the
+  // single darkest pixel (which is usually a shadow or the reader's thumb).
+  const depth = sides > 1 ? Math.max(0, (sides - gutterMin) / sides) : 0;
+  const pagePlanes = depth > 0.05 ? 2 : 1;
+  const spineCurvature = Math.min(1, depth / 0.35);
+
+  // Fanned baselines: where is the darkest text row in each vertical strip?
+  const strips = 10;
+  const peakRows: number[] = [];
+  for (let strip = 0; strip < strips; strip += 1) {
+    const x0 = Math.floor((width * strip) / strips) + 4;
+    const x1 = Math.floor((width * (strip + 1)) / strips) - 4;
+    let bestRow = -1;
+    let bestDark = Infinity;
+    for (let y = top; y < bottom; y += 2) {
+      let sum = 0;
+      for (let x = x0; x < x1; x += 1) sum += luma[y * width + x];
+      const mean = sum / Math.max(1, x1 - x0);
+      if (mean < bestDark) {
+        bestDark = mean;
+        bestRow = y;
+      }
+    }
+    if (bestRow >= 0) peakRows.push(bestRow / height);
+  }
+
+  let textLineSkew = 0;
+  if (peakRows.length >= 4) {
+    const meanRow = peakRows.reduce((sum, value) => sum + value, 0) / peakRows.length;
+    const variance =
+      peakRows.reduce((sum, value) => sum + (value - meanRow) ** 2, 0) / peakRows.length;
+    // 0.01 of the frame height (~1 line) is a manufacturered "level" page; 0.06+
+    // is the fan you get from photographing an open book.
+    textLineSkew = Math.min(1, Math.sqrt(variance) / 0.06);
+  }
+
+  // Edge evenness: a screen is uniformly lit; paper falls away toward the margins.
+  const edgeVariance =
+    (Math.abs(leftEdge - sides) + Math.abs(rightEdge - sides)) / Math.max(1, sides * 2);
+  const edgeFlatness = Math.min(1, edgeVariance / 0.12);
+
+  return {
+    pagePlanes,
+    spineCurvature: Math.round(spineCurvature * 1000) / 1000,
+    edgeFlatness: Math.round(edgeFlatness * 1000) / 1000,
+    glareRatio: Math.round((glarePixels / (width * height)) * 1000) / 1000,
+    textLineSkew: Math.round(textLineSkew * 1000) / 1000,
+    notes: [
+      `gutter depth ${(depth * 100).toFixed(1)}%`,
+      `baseline spread ${(textLineSkew * 100).toFixed(0)}%`,
+    ],
+  };
+}
+
+/**
  * Analyzes a live camera frame via liveness validation + Tesseract.js OCR + server fallback.
  */
 export async function analyzePageCapture(
@@ -220,6 +373,10 @@ export async function analyzePageCapture(
   hintPage?: number
 ): Promise<PageScanAnalysis> {
   const optical = await analyzeLiveCameraFrame(imageDataUrl);
+  // Measured once per capture, in parallel with OCR: the image never leaves the
+  // device, and the numbers are what the shared engine judges.
+  const geometryPromise = measurePageGeometry(imageDataUrl);
+  const geometry = await geometryPromise;
 
   if (!optical.livenessValid) {
     return {
@@ -227,6 +384,8 @@ export async function analyzePageCapture(
       estimatedWordsOnPage: 0,
       confidence: optical.contrastConfidence,
       extractedSnippet: '',
+      fullText: '',
+      geometry,
       lightingQuality: optical.lightingQuality,
       engineUsed: 'optical_density_local',
       frameSignature: optical.frameSignature,
@@ -257,6 +416,8 @@ export async function analyzePageCapture(
         estimatedWordsOnPage: Math.max(60, Math.min(550, blendedWords)),
         confidence: Math.round(Math.max(0.45, Math.min(0.98, rawConf)) * 100) / 100,
         extractedSnippet: ocrResult.data.text.replace(/\s+/g, ' ').trim().slice(0, 180),
+        fullText: ocrResult.data.text.replace(/\s+/g, ' ').trim().slice(0, 700),
+        geometry,
         lightingQuality: optical.lightingQuality,
         engineUsed: 'tesseract_browser',
         progressPercentDetected: parsed.progressPercent,
@@ -285,6 +446,8 @@ export async function analyzePageCapture(
         estimatedWordsOnPage: data.estimatedWordsOnPage ?? optical.estimatedWords,
         confidence: data.confidence ?? optical.contrastConfidence,
         extractedSnippet: data.extractedSnippet ?? 'Live page geometry verified.',
+        fullText: String(data.extractedSnippet ?? '').slice(0, 700),
+        geometry,
         lightingQuality: optical.lightingQuality,
         engineUsed: 'server_fallback',
         progressPercentDetected: null,
@@ -301,6 +464,8 @@ export async function analyzePageCapture(
     estimatedWordsOnPage: optical.estimatedWords,
     confidence: optical.contrastConfidence,
     extractedSnippet: 'Offline live page density captured.',
+    fullText: '',
+    geometry,
     lightingQuality: optical.lightingQuality,
     engineUsed: 'optical_density_local',
     progressPercentDetected: null,

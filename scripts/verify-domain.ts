@@ -7,6 +7,16 @@ import {
   scoreReadingSession,
 } from '../src/lib/domain/verificationEngine';
 import { computeSignatureDistance } from '../src/lib/domain/ocrService';
+import {
+  GEOMETRY_FLAT,
+  GEOMETRY_PASS,
+  TEXT_MATCH_PASS,
+  TEXT_MATCH_REJECT,
+  evaluateScanEvidence,
+  geometryScore,
+  looksLikeFlatScreen,
+  textMatchRatio,
+} from '../src/lib/domain/scanEvidence';
 import { normalizeTrustScore, toTrustPercent } from '../src/lib/domain/trust';
 import { scoreField } from '../src/lib/domain/fuzzySearch';
 import { searchCatalog } from '../src/lib/domain/catalog';
@@ -541,6 +551,88 @@ function runDomainTests() {
   assert(matched > fresh);
 
   console.log('✓ Discovery matching (taste, readers, books, feed ranking) verified.');
+
+  // --- Scan evidence: paper, screen, and the honest middle -----------------
+  const pageWords =
+    'the harbour was still that morning and the gulls had not yet begun to argue over the nets, ' +
+    'while the boats leaned into the tide and the men counted rope they did not need to count';
+  // A real re-read of the same page: overlapping words, minor OCR damage.
+  const honestReRead = textMatchRatio(
+    `${pageWords} and the boats leaned into the tide`,
+    pageWords
+  );
+  assert(honestReRead !== null && honestReRead > 0.8, 're-reading a page should recall most of its words');
+  // A different page of the same book shares only glue words.
+  const wrongPage = textMatchRatio(
+    'she counted the stairs twice before deciding the house had been built to be climbed slowly, ' +
+      'and then she counted them again because the number had changed while she was looking',
+    pageWords
+  );
+  assert(wrongPage !== null && wrongPage < TEXT_MATCH_PASS, 'a different page must not pass as the challenged page');
+  // Too little text to judge is not evidence of anything.
+  assert.equal(textMatchRatio('the harbour was still', 'the harbour was still'), null, 'short pages cannot be judged');
+
+  const paper = { pagePlanes: 2, spineCurvature: 0.62, edgeFlatness: 0.4, glareRatio: 0.02, textLineSkew: 0.55 };
+  const monitor = { pagePlanes: 1, spineCurvature: 0.02, edgeFlatness: 0.9, glareRatio: 0.0, textLineSkew: 0.01 };
+  const paperScore = geometryScore(paper) ?? 0;
+  const monitorScore = geometryScore(monitor) ?? 0;
+  assert(paperScore > GEOMETRY_PASS);
+  assert(monitorScore < GEOMETRY_FLAT);
+  assert.equal(looksLikeFlatScreen(monitor), true);
+  assert.equal(looksLikeFlatScreen(paper), false);
+  assert.equal(looksLikeFlatScreen(null), false, 'a missing measurement is not a screen');
+
+  const passVerdict = evaluateScanEvidence({
+    expectedPage: 40,
+    expectedText: pageWords,
+    detectedPage: 40,
+    observedText: `${pageWords} and the boats leaned into the tide`,
+    ocrConfidence: 0.9,
+    geometry: paper,
+  });
+  assert.equal(passVerdict.verdict, 'pass');
+  assert.equal(passVerdict.needsHumanReview, false);
+
+  const screenVerdict = evaluateScanEvidence({
+    expectedPage: 40,
+    expectedText: pageWords,
+    detectedPage: 40,
+    observedText: pageWords,
+    ocrConfidence: 0.95,
+    geometry: monitor,
+  });
+  assert.equal(screenVerdict.flatScreenSuspected, true);
+  assert.notEqual(screenVerdict.verdict, 'pass', 'a screen cannot be a page');
+
+  // First scan of a page: there is no earlier transcript to compare against, so
+  // the page number and the paper itself have to carry the verdict.
+  const firstScan = evaluateScanEvidence({
+    expectedPage: 40,
+    expectedText: '',
+    detectedPage: 40,
+    observedText: 'some words that were never recorded before',
+    ocrConfidence: 0.8,
+    geometry: paper,
+  });
+  assert.equal(firstScan.verdict, 'pass');
+  assert.equal(firstScan.needsHumanReview, false);
+
+  // A client that cannot measure geometry is never silently upgraded.
+  const noGeometry = evaluateScanEvidence({
+    expectedPage: 40,
+    expectedText: pageWords,
+    detectedPage: 40,
+    observedText: `${pageWords} and the boats leaned into the tide`,
+    ocrConfidence: 0.9,
+    geometry: null,
+  });
+  assert.equal(noGeometry.verdict, 'partial');
+  assert.equal(noGeometry.needsHumanReview, true, 'a partial pass goes to a human, never to a pass');
+
+  // The thresholds are exported constants on purpose: the phone and the desktop
+  // have to import the same numbers, not their own copies.
+  assert(TEXT_MATCH_REJECT < TEXT_MATCH_PASS && GEOMETRY_FLAT < GEOMETRY_PASS);
+  console.log('✓ Scan evidence (text recall, page geometry, human-review fallback) verified.');
 
   console.log('✓ All 13 Booklit v3 social, 1v1 duel, e-reader & anti-cheat invariants verified.');
 }

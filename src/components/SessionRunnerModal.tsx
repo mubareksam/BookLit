@@ -80,7 +80,13 @@ export function SessionRunnerModal() {
   );
 
   // Live Camera Only state (NO file upload allowed!)
-  const [scanTarget, setScanTarget] = useState<'start' | 'end'>('start');
+  const [scanTarget, setScanTarget] = useState<'start' | 'end' | 'challenge'>('start');
+  // Possession challenge: a page the reader already turned, photographed again.
+  const [challengeToken, setChallengeToken] = useState<string | null>(null);
+  const [challengePage, setChallengePage] = useState<number | null>(null);
+  const [challengeBusy, setChallengeBusy] = useState(false);
+  const [challengeReceipt, setChallengeReceipt] = useState<string | null>(null);
+  const [challengeNote, setChallengeNote] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [startScanResult, setStartScanResult] = useState<PageScanAnalysis | null>(null);
@@ -372,7 +378,7 @@ export function SessionRunnerModal() {
   const totalElapsedMinutes = Math.round((liveSeconds / 60) * 10) / 10;
 
   // --- LIVE CAMERA ONLY SCANNER ---
-  const requestCameraWithExplainer = (target: 'start' | 'end') => {
+  const requestCameraWithExplainer = (target: 'start' | 'end' | 'challenge') => {
     setScanTarget(target);
     setScanError(null);
     if (!user?.settings_json.cameraExplainerSeen) {
@@ -382,12 +388,14 @@ export function SessionRunnerModal() {
     openLiveWebcam(target);
   };
 
-  const openLiveWebcam = async (targetOverride?: 'start' | 'end') => {
+  const openLiveWebcam = async (targetOverride?: 'start' | 'end' | 'challenge') => {
     const activeTarget = targetOverride ?? scanTarget;
     setScanError(null);
     await updateProfile({ settingsPatch: { cameraExplainerSeen: true } });
     if (step === 'camera_explainer') {
-      setStep(activeTarget === 'start' ? 'setup' : 'end_boundary');
+      setStep(
+        activeTarget === 'start' ? 'setup' : activeTarget === 'challenge' ? 'live_reading' : 'end_boundary'
+      );
     }
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -452,6 +460,42 @@ export function SessionRunnerModal() {
         setScanError(
           'Anti-cheat alert: End scan matches your start page frame. Scan the new page you reached.'
         );
+        return;
+      }
+
+      if (scanTarget === 'challenge') {
+        if (!challengeToken) {
+          setScanError('That challenge expired. Ask for a new page.');
+          return;
+        }
+        const answer = await fetch('/api/verify/scan-challenge', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            token: challengeToken,
+            detectedPage: analysis.detectedPage ?? challengePage,
+            observedText: analysis.fullText || analysis.extractedSnippet,
+            ocrConfidence: analysis.confidence,
+            geometry: analysis.geometry,
+          }),
+        });
+        const judged = (await answer.json().catch(() => null)) as
+          | { passed?: boolean; receipt?: string | null; message?: string; page?: number; textMatchRatio?: number }
+          | null;
+        if (!answer.ok || !judged) {
+          setChallengeNote(judged?.message ?? 'The challenge could not be checked.');
+          return;
+        }
+        if (judged.passed && judged.receipt) {
+          setChallengeReceipt(judged.receipt);
+          setChallengeNote(`Challenge answered — page ${judged.page ?? challengePage} proved yours.`);
+        } else {
+          setChallengeNote(judged.message ?? 'That page did not match what you read earlier.');
+        }
+        setChallengeToken(null);
+        setChallengePage(null);
+        setScanTarget('end');
         return;
       }
 
@@ -814,6 +858,45 @@ export function SessionRunnerModal() {
     await finalizeSessionNow(compRes);
   };
 
+  /**
+   * Ask the server which page to prove, then photograph it.
+   *
+   * The page comes from a signed token — the client cannot choose an easy one —
+   * and the answer is checked server-side against what was read and stored
+   * earlier in this book.
+   */
+  const requestPossessionChallenge = async () => {
+    setChallengeBusy(true);
+    setChallengeNote(null);
+    try {
+      const res = await fetch(
+        `/api/verify/scan-challenge?bookId=${encodeURIComponent(currentBook.id)}`,
+        { credentials: 'include' }
+      );
+      const data = (await res.json().catch(() => null)) as
+        | { available?: boolean; token?: string; page?: number; message?: string }
+        | null;
+      if (!res.ok || !data) {
+        setChallengeNote(data?.message ?? 'The challenge service is unreachable right now.');
+        return;
+      }
+      if (!data.available || !data.token) {
+        setChallengeNote(
+          data.message ?? 'Read a little further first — there is no earlier page to check yet.'
+        );
+        return;
+      }
+      setChallengeToken(data.token);
+      setChallengePage(data.page ?? null);
+      setChallengeNote(`Photograph page ${data.page} — the same page, not a new one.`);
+      requestCameraWithExplainer('challenge');
+    } catch {
+      setChallengeNote('The challenge service is unreachable right now.');
+    } finally {
+      setChallengeBusy(false);
+    }
+  };
+
   const finalizeSessionNow = async (
     explicitComp?: {
       result: 'pass' | 'fail' | 'inconclusive';
@@ -844,6 +927,43 @@ export function SessionRunnerModal() {
         : undefined,
       ereaderAttentionChecks: ereaderSealed ? presence.checks : undefined,
       ereaderAttentionChecksPassed: ereaderSealed ? presence.passes : undefined,
+      evidence: {
+        // Numbers only. The frames stay in this tab.
+        startScan: startScanResult
+          ? {
+              detectedPage: startScanResult.detectedPage,
+              observedText: startScanResult.fullText || startScanResult.extractedSnippet,
+              ocrConfidence: startScanResult.confidence,
+              geometry: startScanResult.geometry as unknown as Record<string, unknown>,
+            }
+          : null,
+        endScan: endScanResult
+          ? {
+              detectedPage: endScanResult.detectedPage,
+              observedText: endScanResult.fullText || endScanResult.extractedSnippet,
+              ocrConfidence: endScanResult.confidence,
+              geometry: endScanResult.geometry as unknown as Record<string, unknown>,
+            }
+          : null,
+        challengeReceipt,
+        digital: isEreader
+          ? {
+              // The website has no reader surface — people read physical books or
+              // their own device — so it cannot count pages that appeared on screen,
+              // and it will not pretend to. Those numbers are left out; the engine
+              // scores what is missing as unmeasured, never as a pass. The native
+              // clients, which do have an in-app reader, send the real ratio.
+              chunkDwellSatisfied:
+                presence.checks > 0 ? presence.passes >= Math.ceil(presence.checks * 0.8) : undefined,
+              comprehensionProbes: mergedDraft.comprehension_result
+                ? {
+                    asked: 1,
+                    passed: mergedDraft.comprehension_result.result === 'pass' ? 1 : 0,
+                  }
+                : null,
+            }
+          : null,
+      },
     });
     setCompletedResult(finished);
     setStep('result');
@@ -856,7 +976,7 @@ export function SessionRunnerModal() {
       <div
         className={`w-full ${
           isPwaProfile ? 'max-w-lg rounded-t-3xl sm:rounded-3xl' : 'max-w-xl rounded-2xl'
-        } card-paper shadow-2xl max-h-[92vh] flex flex-col overflow-hidden`}
+        } card-paper shadow-2xl max-h-[92vh] flex flex-col overflow-hidden relative`}
       >
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 min-w-0">
@@ -1188,6 +1308,39 @@ export function SessionRunnerModal() {
                   </div>
                 )}
               </div>
+
+              {!isEreader && (
+                <div className="rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                        Possession challenge
+                      </p>
+                      <p className="text-[11px] text-zinc-500 leading-snug">
+                        {challengeReceipt
+                          ? challengeNote ?? 'Answered — this book is provably yours.'
+                          : challengeNote ??
+                            'We may ask you to photograph a page you already turned. Paper remembers; a borrowed summary does not.'}
+                      </p>
+                    </div>
+                    {!challengeReceipt && (
+                      <button
+                        type="button"
+                        disabled={challengeBusy || scanning}
+                        onClick={requestPossessionChallenge}
+                        className="shrink-0 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50"
+                      >
+                        {challengeBusy ? 'Checking…' : 'Prove it'}
+                      </button>
+                    )}
+                  </div>
+                  {challengeReceipt && (
+                    <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+                      +5 trust · receipt signed
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className="flex items-center justify-between gap-2">
                 <button
@@ -1662,6 +1815,42 @@ export function SessionRunnerModal() {
             </div>
           )}
         </div>
+
+        {/* Possession challenge camera: opened over the running session. */}
+        {cameraActive && scanTarget === 'challenge' && (
+          <div className="absolute inset-0 z-20 bg-black/90 flex items-center justify-center p-4">
+            <div className="w-full max-w-md rounded-2xl overflow-hidden border border-zinc-700 bg-black">
+              <div className="px-4 py-2.5 flex items-center justify-between gap-2 bg-zinc-900">
+                <span className="text-[11px] text-zinc-300 truncate">
+                  Prove possession · page {challengePage ?? '—'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopCameraStream();
+                    setScanTarget('end');
+                  }}
+                  className="text-[11px] text-zinc-400 hover:text-white shrink-0"
+                >
+                  Cancel
+                </button>
+              </div>
+              <video ref={videoRef} autoPlay playsInline muted className="w-full h-64 object-cover" />
+              <div className="p-3 bg-zinc-900 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-zinc-400 truncate">
+                  Frame the printed words on that page
+                </span>
+                <button
+                  type="button"
+                  onClick={captureLiveWebcamFrame}
+                  className="btn-ink px-3.5 py-1.5 rounded-lg bg-emerald-600 text-xs font-semibold shrink-0"
+                >
+                  Answer
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
