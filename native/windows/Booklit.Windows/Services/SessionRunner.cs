@@ -25,6 +25,12 @@ public sealed class LiveSession
     public Book Book { get; }
     public int StartPage { get; }
     public string StartLine { get; }
+
+    /// <summary>
+    /// What the camera read on the opening page, if the reader scanned it.
+    /// Words and measurements only; the frame was deleted when it was read.
+    /// </summary>
+    public PageScan? StartScan { get; set; }
     public DateTimeOffset StartedAt { get; }
 
     public long ElapsedSeconds => (long)_clock.Elapsed.TotalSeconds;

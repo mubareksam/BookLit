@@ -57,6 +57,33 @@ public static class SessionDialog
         });
         body.Children.Add(startPage);
         body.Children.Add(firstLine);
+
+        PageScan? startScan = null;
+        var startScanButton = new Button
+        {
+            Content = "Scan the page you are opening",
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        var startScanNote = new TextBlock
+        {
+            FontSize = 10,
+            Foreground = TodayPage.Brush("InkMuteBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            Text = "A scan is what makes this session verifiable. The photo is read here and deleted.",
+        };
+        startScanButton.Click += async (_, _) =>
+        {
+            startScanButton.IsEnabled = false;
+            startScanNote.Text = "Reading the page…";
+            startScan = await PageScan.CaptureAsync();
+            startScanButton.IsEnabled = true;
+            startScanButton.Content = startScan is null ? "Scan the page you are opening" : "Scan again";
+            startScanNote.Text = startScan is null
+                ? PageScan.UnavailableMessage
+                : $"Scanned page {startScan.DetectedPage?.ToString() ?? "—"} · {(startScan.Text.Length > 40 ? startScan.Text[..40] + "…" : startScan.Text)}";
+        };
+        body.Children.Add(startScanButton);
+        body.Children.Add(startScanNote);
         body.Children.Add(new TextBlock
         {
             Text = "The clock starts now. Come back and finish when you stop reading.",
@@ -79,6 +106,7 @@ public static class SessionDialog
 
         var page = int.TryParse(startPage.Text, out var parsed) ? Math.Max(1, parsed) : Math.Max(1, book.CurrentPage + 1);
         SessionRunner.Begin(book, page, firstLine.Text.Trim());
+        SessionRunner.Current!.StartScan = startScan;
         MainWindow.Shell?.ShowSessionBar();
     }
 
@@ -125,8 +153,39 @@ public static class SessionDialog
             TextWrapping = TextWrapping.Wrap,
         });
         body.Children.Add(clock);
+
+        PageScan? endScan = null;
+        var endScanButton = new Button
+        {
+            Content = "Scan the page you closed on",
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        var endScanNote = new TextBlock
+        {
+            FontSize = 10,
+            Foreground = TodayPage.Brush("InkMuteBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            Text = "Scanning both ends is what earns the verified tier.",
+        };
+        endScanButton.Click += async (_, _) =>
+        {
+            endScanButton.IsEnabled = false;
+            endScanNote.Text = "Reading the page…";
+            endScan = await PageScan.CaptureAsync();
+            endScanButton.IsEnabled = true;
+            endScanButton.Content = endScan is null ? "Scan the page you closed on" : "Scan again";
+            if (endScan is not null && endScan.DetectedPage is int detected)
+            {
+                endPage.Text = detected.ToString();
+            }
+            endScanNote.Text = endScan is null
+                ? PageScan.UnavailableMessage
+                : $"Scanned page {endScan.DetectedPage?.ToString() ?? "—"} · {(endScan.Text.Length > 40 ? endScan.Text[..40] + "…" : endScan.Text)}";
+        };);
         body.Children.Add(endPage);
         body.Children.Add(lastLine);
+        body.Children.Add(endScanButton);
+        body.Children.Add(endScanNote);
         body.Children.Add(new TextBlock
         {
             Text = $"Started on page {live.StartPage}. Nothing is saved until the server scores it.",
@@ -174,7 +233,9 @@ public static class SessionDialog
                     live.StartLine,
                     lastLine.Text.Trim(),
                     live.StartedAt,
-                    live.ElapsedSeconds);
+                    live.ElapsedSeconds,
+                    live.StartScan,
+                    endScan);
 
                 verdict = result.Verdict;
                 snapshot = result.Snapshot;

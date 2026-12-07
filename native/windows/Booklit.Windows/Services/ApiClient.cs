@@ -212,6 +212,25 @@ public sealed class ApiClient
     }
 
     /// <summary>
+    /// The scan, as the shared route expects it: a page (or nothing), the words,
+    /// and the five measurements of the paper.
+    /// </summary>
+    private static JsonObject ScanJson(PageScan scan) => new()
+    {
+        ["detectedPage"] = scan.DetectedPage is int page ? JsonValue.Create(page) : null,
+        ["observedText"] = scan.Text,
+        ["ocrConfidence"] = scan.Confidence,
+        ["geometry"] = new JsonObject
+        {
+            ["pagePlanes"] = scan.PagePlanes,
+            ["spineCurvature"] = scan.SpineCurvature,
+            ["edgeFlatness"] = scan.EdgeFlatness,
+            ["glareRatio"] = scan.GlareRatio,
+            ["textLineSkew"] = scan.TextLineSkew,
+        },
+    };
+
+    /// <summary>
     /// Score a session on the server, then store what it returned.
     ///
     /// The desktop client used to build its own session row with
@@ -228,7 +247,9 @@ public sealed class ApiClient
         string startLine,
         string endLine,
         DateTimeOffset startedAt,
-        long monotonicSeconds)
+        long monotonicSeconds,
+        PageScan? startScan = null,
+        PageScan? endScan = null)
     {
         if (!IsSignedIn) throw new ApiException(401, "Sign in to log a session.");
         if (endPage <= startPage)
@@ -249,6 +270,12 @@ public sealed class ApiClient
             ["endLine"] = endLine,
             ["notes"] = "",
         });
+
+        // A typed line is evidence; a scan is more. When the reader scanned, the
+        // words and the five geometry numbers travel with the session and the
+        // same engine that grades the website grades this desktop app.
+        if (startScan is not null) json["startScan"] = ScanJson(startScan);
+        if (endScan is not null) json["endScan"] = ScanJson(endScan);
 
         var session = json["session"] as JsonObject
             ?? throw new ApiException(500, "The server did not return a session.");
