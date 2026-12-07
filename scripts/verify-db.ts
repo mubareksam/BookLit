@@ -27,8 +27,10 @@ function check(name: string, fn: () => void | Promise<void>) {
   });
 }
 
-function makeStore(overrides: Record<string, unknown> = {}) {
-  const now = new Date().toISOString();
+function makeStore(
+  overrides: Record<string, unknown> = {},
+  now = '2026-02-01T09:00:00.000Z'
+) {
   const store = {
     accountsById: {
       usr_1: {

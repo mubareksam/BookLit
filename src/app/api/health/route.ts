@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/server/auth';
+import { databaseUrl, diagnoseConnection } from '@/lib/server/db';
 import { ensureStoreHydrated, getStoreDiagnostics } from '@/lib/server/store';
 
 /**
@@ -19,6 +20,9 @@ export async function GET(req: NextRequest) {
 
   const layout = (durable?.layout as string | undefined) ?? 'disk';
   const blocked = Boolean(durable?.blocked);
+  const blockedReason = (durable?.blockReason as string | undefined) ?? null;
+  // The raw socket error names a cause an operator cannot act on; this names the fix.
+  const hint = blocked ? diagnoseConnection(blockedReason ?? diagnostics.lastSaveError as string, databaseUrl()) : null;
   const accountCount = Number(diagnostics.accounts ?? 0);
 
   const publicInfo = {
@@ -31,7 +35,8 @@ export async function GET(req: NextRequest) {
       /** True when a recycled container would take accounts with it. */
       dataLossRisk: !diagnostics.durable,
       writesBlocked: blocked,
-      blockedReason: durable?.blockReason ?? null,
+      blockedReason,
+      hint,
       remoteConfigured: diagnostics.remoteConfigured,
       writable: diagnostics.writable,
       dataDir: diagnostics.dataDir,

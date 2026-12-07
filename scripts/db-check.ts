@@ -1,4 +1,4 @@
-import { databaseUrl, PostgresProvider } from '../src/lib/server/db';
+import { databaseUrl, diagnoseConnection, PostgresProvider } from '../src/lib/server/db';
 import { partitionSummary } from '../src/lib/server/partitions';
 
 /**
@@ -13,7 +13,9 @@ import { partitionSummary } from '../src/lib/server/partitions';
  * be used in a deploy pipeline.
  */
 
-function explain(message: string): string {
+function explain(message: string, connectionString?: string | null): string {
+  const known = diagnoseConnection(message, connectionString);
+  if (known) return known;
   const text = message.toLowerCase();
   if (/enotfound|getaddrinfo/.test(text)) {
     return 'The host name in BOOKLIT_DATABASE_URL does not resolve. Copy the connection string again from Supabase → Connect.';
@@ -75,7 +77,7 @@ async function main() {
   } catch (err) {
     const message = (err as Error).message;
     console.error(`✕ Could not use this database: ${message}`);
-    console.error(`  → ${explain(message)}`);
+    console.error(`  → ${explain(message, raw)}`);
     process.exit(1);
   } finally {
     await provider.close().catch(() => undefined);

@@ -33,10 +33,10 @@ URI**. Copy it, and put it in Render as `BOOKLIT_DATABASE_URL`. Nothing else is
 needed: on first boot Booklit creates its own tables.
 
 ```text
-# either the direct connection (port 5432) …
-BOOKLIT_DATABASE_URL = postgresql://postgres:PASSWORD@db.PROJECT.supabase.co:5432/postgres
-# … or the pooler (port 6543); both work, with or without ?pgbouncer=true
-BOOKLIT_DATABASE_URL = postgresql://postgres.PROJECT:PASSWORD@aws-0-REGION.pooler.supabase.com:6543/postgres
+# preferred: Session pooler (IPv4, works from Render and other free hosts)
+BOOKLIT_DATABASE_URL = postgresql://postgres.PROJECT:PASSWORD@aws-0-REGION.pooler.supabase.com:5432/postgres
+# also fine: transaction pooler (6543) or a host with IPv6 — but *not* the direct
+# db.PROJECT.supabase.co string from a host without IPv6 (error: ENETUNREACH)
 ```
 
 What the server creates, and why:

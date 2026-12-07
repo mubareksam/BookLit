@@ -1,3 +1,4 @@
+import { setDefaultResultOrder } from 'node:dns';
 import { Pool, type PoolClient, type QueryResultRow } from 'pg';
 import type { ServerDataShape } from './store';
 import {
@@ -69,6 +70,61 @@ export function databaseUrl(): string | null {
     process.env.SUPABASE_DB_URL ||
     '';
   return url.trim() ? url.trim() : null;
+}
+
+/**
+ * Supabase's newer projects publish `db.<ref>.supabase.co` with an **IPv6-only**
+ * DNS record, and a host such as Render cannot open IPv6 sockets. The error that
+ * comes back ("connect ENETUNREACH 2a05:….supabase.co:5432") says nothing about
+ * the fix, so this translates it into the one sentence that does. Everything
+ * here is advice for the operator, never a silent change in behaviour.
+ */
+export function diagnoseConnection(
+  message: string | null | undefined,
+  connectionString?: string | null
+): string | null {
+  const text = (message ?? '').toLowerCase();
+  if (!text) return null;
+  const directSupabase = /@db\.[a-z0-9]+\.supabase\.(co|net)/i.test(connectionString ?? '');
+  const pooled = /pooler\.supabase\.com/i.test(connectionString ?? '');
+
+  if (/enetunreach|ehostunreach|eafnosupport|eaddrnotavail/.test(text)) {
+    if (directSupabase && !pooled) {
+      return "This host is IPv6-only and this server has no IPv6 route. In Supabase open Connect → Session pooler, copy that URI (aws-0-<region>.pooler.supabase.com, user postgres.<project-ref>) and use it as BOOKLIT_DATABASE_URL.";
+    }
+    return 'The address cannot be reached from this server — usually an IPv6-only host or a blocked port. Try the pooler/dual-stack connection string your database provider shows.';
+  }
+  if (/enotfound|eai_again|getaddrinfo/.test(text)) {
+    return 'The database host name does not resolve. Copy the connection string again, whole, and make sure the project is not paused.';
+  }
+  if (/28p01|password authentication|invalid_password|role .* does not exist/.test(text)) {
+    return 'The password or user in the connection string is wrong. Reset it in your database dashboard and paste the new string.';
+  }
+  if (/3d000|database .* does not exist/.test(text)) {
+    return 'That database does not exist on this host. The string must end with /postgres.';
+  }
+  if (/etimedout|econnrefused|timeout expired/.test(text)) {
+    return 'The server was not reachable in time: the database may be paused, or the port is blocked. Restore/pause-check the project, then try the pooled port 6543 string.';
+  }
+  if (/self.signed|certificate|ssl|tls/.test(text)) {
+    return 'TLS handshake failed. Keep the string exactly as pasted; for a local Postgres without TLS set BOOKLIT_DB_SSL=0.';
+  }
+  if (/permission denied|42501|must be owner/.test(text)) {
+    return 'This user may not create tables. Use the default "postgres" user string, not a restricted role.';
+  }
+  return null;
+}
+
+/**
+ * Prefer IPv4 when a host publishes both records: some hosts (Render included)
+ * have no IPv6 egress, and Node would otherwise try the AAAA record first.
+ */
+function preferIpv4(): void {
+  try {
+    setDefaultResultOrder('ipv4first');
+  } catch {
+    // Not fatal: the connection attempt and the diagnosis still work.
+  }
 }
 
 const SCHEMA_STATEMENTS = [
@@ -210,6 +266,7 @@ export class PostgresProvider implements DurableProvider {
   }
 
   static fromConnectionString(rawConnectionString: string): PostgresProvider {
+    preferIpv4();
     const connectionString = sanitizeConnectionString(rawConnectionString);
     const pool = new Pool({
       connectionString,
