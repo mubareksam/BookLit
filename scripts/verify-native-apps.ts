@@ -213,6 +213,26 @@ assert.match(
   /scan-challenge/,
   'the phone has to be able to answer a possession challenge'
 );
+
+// --- The habit engine has to be the same engine on both sides ----------------
+// The Journey levels are a promise: the phone and the browser must not hand out
+// different titles for the same reading. Read both files and compare the numbers.
+const journeyTs = read('src/lib/domain/journey.ts');
+const journeyKt = read('native/android/app/src/main/java/com/booklit/reader/data/Journey.kt');
+const tsLevels = [...journeyTs.matchAll(/label: '([^']+)',\s*\n\s*points: (\d+),/g)].map(
+  (m) => `${m[1]}=${m[2]}`
+);
+const ktLevels = [...journeyKt.matchAll(/Level\("[a-z_]+", "([^"]+)", (\d+),/g)].map(
+  (m) => `${m[1]}=${m[2]}`
+);
+assert.ok(tsLevels.length === 6, 'the Journey has six titles');
+assert.deepEqual(ktLevels, tsLevels, 'the phone must hold the same six titles at the same points');
+for (const constant of ['SESSION_POINT', 'FINISHED_BOOK_POINT', 'SHELF_CAPACITY', 'SHELF_ROWS']) {
+  const ts = new RegExp(`const ${constant} = (\\d+)`).exec(journeyTs);
+  const kt = new RegExp(`const val ${constant} = (\\d+)`).exec(journeyKt);
+  assert.ok(ts && kt, `${constant} must exist on both sides`);
+  assert.equal(kt?.[1], ts?.[1], `${constant} must match between journey.ts and Journey.kt`);
+}
 assert.match(
   read('native/windows/Booklit.Windows/Services/ApiClient.cs'),
   /scan-challenge/,

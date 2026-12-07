@@ -28,6 +28,15 @@
     --danger: #a33a2a;
     --warn: #b4761f;
     --grain: 0.5;
+    /* Cloth bindings on the shelf: oxblood, bottle green, slate, ochre, the
+       accent stock, and the ink itself. Shared by the streak shelf and the
+       library spines so a shelf looks like a shelf. */
+    --spine-0: #7a3b32;
+    --spine-1: #2f5545;
+    --spine-2: #3a4a63;
+    --spine-3: #8a6a2f;
+    --spine-4: #2f6b57;
+    --spine-5: #3b352c;
   }
 
   .dark {
@@ -49,6 +58,14 @@
     --press: rgba(0, 0, 0, 0.5);
     --danger: #e48d7b;
     --warn: #e0a860;
+    /* The same bindings, lifted for a dark room: cloth keeps its hue but gains
+       a little light so the spines still read as separate books. */
+    --spine-0: #a05245;
+    --spine-1: #47795f;
+    --spine-2: #556a8a;
+    --spine-3: #ab8541;
+    --spine-4: #6fb79c;
+    --spine-5: #b7aa95;
     --grain: 0.16;
   }
 

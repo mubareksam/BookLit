@@ -1,5 +1,7 @@
 'use client';
 
+import { JourneyLine, StreakShelf } from '@/components/StreakShelf';
+
 import React, { useMemo } from 'react';
 import { format, isSameDay } from 'date-fns';
 import {
@@ -8,7 +10,6 @@ import {
   BookOpen,
   ChevronRight,
   Clock,
-  Flame,
   Play,
   Plus,
   ShieldCheck,
@@ -95,6 +96,11 @@ export function DashboardView() {
       ),
     [duels, user?.id]
   );
+
+  // The habit engine counts verified work only, here and on the phone. A session
+  // that drew a strike does not count toward a title.
+  const verifiedSessionCount = verifiedSessions.length;
+  const booksFinished = useMemo(() => books.filter((b) => b.status === 'finished').length, [books]);
 
   const badgeSummary = useMemo(() => {
     if (!user) return null;
@@ -303,13 +309,8 @@ export function DashboardView() {
           </div>
 
           <div className="grid grid-cols-2 gap-2 pt-3 border-t border-[color:var(--line)]">
-            <div className="p-2.5">
-              <div className="text-[10px] uppercase tracking-[0.12em] text-[color:var(--ink-mute)] font-semibold flex items-center gap-1">
-                <Flame className="w-3 h-3" /> Streak
-              </div>
-              <div className="font-display text-lg font-semibold mt-0.5 tabular-nums">
-                {user?.streak_count ?? 0}d
-              </div>
+            <div className="p-2.5 min-w-0">
+              <JourneyLine verifiedSessions={verifiedSessionCount} booksFinished={booksFinished} />
             </div>
             <div className="p-2.5 border-l border-[color:var(--line)] pl-3">
               <div className="text-[10px] uppercase tracking-[0.12em] text-[color:var(--ink-mute)] font-semibold flex items-center gap-1">
@@ -328,6 +329,17 @@ export function DashboardView() {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* The streak, as a shelf rather than a number */}
+      <div className="card-paper p-3.5">
+        <div className="flex items-baseline justify-between gap-2 mb-1">
+          <span className="text-[10px] uppercase tracking-[0.12em] font-semibold text-[color:var(--ink-mute)]">
+            Your shelf · {user?.streak_count ?? 0} {user?.streak_count === 1 ? 'day' : 'days'}
+          </span>
+          <span className="text-[10px] text-[color:var(--ink-mute)]">verified days only</span>
+        </div>
+        <StreakShelf streakDays={user?.streak_count ?? 0} />
       </div>
 
       {/* Social strip: newest verified activity from the readers you tether */}
