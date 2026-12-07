@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { clearSessionCookie, getAuthenticatedUser } from '@/lib/server/auth';
 import {
+  appendActivityEvent,
   ensureStoreHydrated,
   persistStoreNow,
   readServerStore,
   writeServerStore,
 } from '@/lib/server/store';
-import { SyncQueueItem, UserProfile } from '@/lib/types';
+import { ReadingSession, SyncQueueItem, UserProfile } from '@/lib/types';
 
 export async function GET(req: NextRequest) {
   await ensureStoreHydrated();
@@ -70,7 +71,28 @@ export async function POST(req: NextRequest) {
         else bucket.books[id] = record;
       } else if (item.entity === 'session') {
         if (item.operation === 'delete') delete bucket.sessions[id];
-        else bucket.sessions[id] = record;
+        else {
+          // The feed is the desk's window: a verified session should appear in it
+          // once, when it first arrives. Re-syncs of the same session stay quiet.
+          const isNew = !bucket.sessions[id];
+          bucket.sessions[id] = record;
+          const session = record as unknown as ReadingSession;
+          if (isNew && session?.verified && (session.actual_minutes ?? 0) >= 1) {
+            const books = (bucket.books ?? {}) as Record<string, { title?: string }>;
+            const book = books[session.book_id];
+            appendActivityEvent(store, {
+              actorUserId: userId,
+              actorUsername: authUser.username,
+              actorDisplayName: bucket.profile?.display_name ?? authUser.username,
+              type: 'verified_session',
+              summary: `verified ${Math.round(session.actual_minutes)}m · p.${session.start_page}→${session.end_page}${
+                book ? ` on ${book.title}` : ''
+              }`,
+              trustScore: session.trust_score ?? undefined,
+              bookId: session.book_id,
+            });
+          }
+        }
       } else if (item.entity === 'verification_event') {
         bucket.verificationEvents[id] = record;
       } else if (item.entity === 'tbr') {

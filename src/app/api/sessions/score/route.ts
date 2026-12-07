@@ -328,6 +328,9 @@ export async function POST(req: NextRequest) {
     updated_at: nowIso,
   };
 
+  // The feed line for this session is written by /api/sync when the client pushes
+  // the saved row — one place, so a session can never be announced twice.
+
   const before = computeReaderHonesty({ sessions, strikeCount: viewer.strike_count ?? 0 });
   const after = computeReaderHonesty({
     sessions: [...sessions, session],
