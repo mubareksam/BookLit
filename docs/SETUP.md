@@ -41,7 +41,9 @@ postgresql://postgres.abcdefghijkl:PASSWORD@aws-0-eu-central-1.pooler.supabase.c
 
 4. Press **Copy**, then paste it into your note and replace `PASSWORD` with the
    password you saved in step 1. Keep the `postgres.abcdefghijkl` user name as it
-   is — that dotted form is what the pooler expects.
+   is — that dotted form is what the pooler expects, and it must belong to the same
+   host you copied. The `aws-0` part may be a different number: copy the whole
+   host, never rebuild it from memory.
 
 ### Why the pooler, and not the direct string
 
@@ -156,6 +158,7 @@ It only creates missing tables and reads — it never touches existing readers.
 | `password authentication failed` | Wrong password in the string | Supabase → Settings → Database → **Reset database password**, update the variable |
 | `ENETUNREACH`, `2a05:…` | You used the direct `db.…supabase.co` string, which is IPv6-only | Use the **Session pooler** string (step 2) |
 | `getaddrinfo ENOTFOUND` | The host in the string is wrong or truncated | Copy the URI again, whole line |
+| `Tenant or user not found` | Pooler host and `postgres.<ref>` user come from different projects or regions | Copy the Session pooler string again in one piece |
 | `timeout` / `ETIMEDOUT` | Port 5432 blocked from the host | Use the port **6543** pooler string |
 | Sign-up says *"could not be saved to the database"* | The server cannot write | Same fix as `writesBlocked`; the account was **not** created, so nothing is half-saved |
 | Render sleeps and the first page is slow | Normal on the free plan | Nothing to fix; data is in Postgres, not the container |

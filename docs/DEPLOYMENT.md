@@ -35,7 +35,9 @@ needed: on first boot Booklit creates its own tables.
 ```text
 # preferred: Session pooler (IPv4, works from Render and other free hosts)
 BOOKLIT_DATABASE_URL = postgresql://postgres.PROJECT:PASSWORD@aws-0-REGION.pooler.supabase.com:5432/postgres
-# also fine: transaction pooler (6543) or a host with IPv6 — but *not* the direct
+# Supabase's direct host is IPv6-only and Render is an IPv4-only network, so the
+# direct string fails with ENETUNREACH; the shared pooler is IPv4 on every plan.
+# Also fine: transaction pooler (6543) — but *not* the direct
 # db.PROJECT.supabase.co string from a host without IPv6 (error: ENETUNREACH)
 ```
 
