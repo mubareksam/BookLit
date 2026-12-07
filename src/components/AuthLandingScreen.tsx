@@ -143,6 +143,13 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
       .catch(() => {});
 
     const params = new URLSearchParams(window.location.search);
+    // The server-rendered hero links here with ?signup=1 / ?guest=1, so the page
+    // still does the right thing when JavaScript is slow or absent.
+    if (params.get('signup') === '1') setMode('signup');
+    if (params.get('guest') === '1') {
+      enterGuestMode();
+      window.history.replaceState({}, '', window.location.pathname);
+    }
     const authError = params.get('auth_error');
     if (authError) {
       setErrorMsg(googleErrorMessage(authError));
@@ -406,20 +413,37 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
             with readers who actually finish books, and race them in live challenges.
           </p>
 
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={() => enterGuestMode()}
-              className="btn-ghost !px-3.5 !py-2 !text-[13px] border border-[color:var(--line)]"
-            >
-              <Feather className="w-3.5 h-3.5" />
-              Read without an account
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-            <p className="text-[11px] text-zinc-500 leading-snug max-w-sm">
-              Log sessions, add books and keep a TBR on this device. The feed, challenges, streaks
-              and online search need an account — and the shelf you build here moves onto it when
-              you make one.
+          <div className="space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg(null);
+                  setMode('signup');
+                  document.getElementById('booklit-auth-card')?.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'center',
+                  });
+                }}
+                className="btn-primary w-full sm:w-auto"
+              >
+                <Feather className="w-4 h-4" />
+                Start your honest shelf
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => enterGuestMode()}
+                className="btn-ghost !px-3.5 !py-2 !text-[13px] border border-[color:var(--line)] justify-center"
+              >
+                Look around first — no account
+              </button>
+            </div>
+            <p className="text-[11px] text-[color:var(--ink-mute)] leading-snug max-w-md">
+              Free, no card. Keep a shelf, a TBR and reading sessions on this device before you
+              sign up — the shelf moves onto your account when you make one. Tethers, sparks,
+              challenges and the streak live with an account, because they need a name to be
+              honest about.
             </p>
           </div>
 
@@ -451,10 +475,18 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
               );
             })}
           </div>
+
+          <p className="inline-flex items-start gap-2 text-[11px] text-[color:var(--ink-mute)] leading-snug max-w-md">
+            <ShieldCheck className="w-3.5 h-3.5 mt-[1px] shrink-0 text-[color:var(--accent)]" />
+            <span>
+              Scans are read on your device and never uploaded or stored. Booklit keeps the page
+              number and the evidence trail, not your photographs.
+            </span>
+          </p>
         </section>
 
         {/* Auth card */}
-        <section className="lg:col-span-6 w-full max-w-md mx-auto">
+        <section id="booklit-auth-card" className="lg:col-span-6 w-full max-w-md mx-auto">
           <div className="card-paper-lift p-5 sm:p-6 space-y-4">
             {(mode === 'forgot' || mode === 'reset') && (
               <div className="space-y-1.5">
@@ -512,7 +544,7 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
                 <div className="flex items-center gap-3">
                   <span className="divider-ink flex-1" />
                   <span className="text-[10px] uppercase tracking-[0.14em] text-zinc-400">
-                    or use email
+                    or create an account with email
                   </span>
                   <span className="divider-ink flex-1" />
                 </div>

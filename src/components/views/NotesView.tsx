@@ -4,15 +4,26 @@ import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { NotebookPen, Pin, PinOff, Plus, StickyNote, Trash2, X } from 'lucide-react';
 import { useBooklit } from '@/context/BooklitContext';
-import { NoteColor, NoteKind, ReadingNote } from '@/lib/types';
+import {
+  NoteColor,
+  NoteFont,
+  NoteKind,
+  ReadingNote,
+  NoteLayout,
+  NOTE_FONT_STACKS,
+} from '@/lib/types';
+import { NoteBoard, defaultLayout } from '@/components/NoteBoard';
 
 /**
  * The desk's margin.
  *
  * Two kinds of note, because readers keep two kinds of thought: a **sticky** is
  * a scrap you want in sight ("finish chapter 4 tonight"), and a **note** is a
- * page of thinking tied to a book and a page number. Stickies sit at the top in
- * a tilted grid; notes run underneath as ruled pages.
+ * page of thinking tied to a book and a page number.
+ *
+ * Stickies live on the board — a free canvas you pan, zoom and drop them around,
+ * in any colour, in a hand. Page notes stay as ruled pages underneath, because a
+ * quotation with a page number is a document, not a scrap.
  */
 
 const STICKY_TINT: Record<NoteColor, { bg: string; edge: string }> = {
@@ -30,6 +41,7 @@ export function NotesView() {
     kind: NoteKind;
     note?: ReadingNote;
   }>(null);
+  const [tab, setTab] = useState<'board' | 'pages'>('board');
 
   const stickies = useMemo(() => notes.filter((n) => n.kind === 'sticky'), [notes]);
   const pages = useMemo(() => notes.filter((n) => n.kind === 'note'), [notes]);
@@ -52,95 +64,104 @@ export function NotesView() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <div className="flex rounded-xl border border-[color:var(--line)] p-0.5" role="tablist">
+            {(
+              [
+                ['board', 'Board', StickyNote],
+                ['pages', 'Pages', NotebookPen],
+              ] as const
+            ).map(([id, label, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                onClick={() => setTab(id)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                  tab === id
+                    ? 'bg-[color:var(--accent-soft)] text-[color:var(--accent-deep)]'
+                    : 'text-[color:var(--ink-mute)] hover:text-[color:var(--ink)]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {label}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
-            onClick={() => setComposer({ kind: 'sticky' })}
-            className="btn-ghost !text-xs border border-[color:var(--line)]"
-          >
-            <StickyNote className="w-3.5 h-3.5" />
-            Sticky
-          </button>
-          <button
-            type="button"
-            onClick={() => setComposer({ kind: 'note' })}
+            onClick={() => setComposer({ kind: tab === 'board' ? 'sticky' : 'note' })}
             className="btn-ink !text-xs"
           >
             <Plus className="w-3.5 h-3.5" />
-            New note
+            New
           </button>
         </div>
       </header>
 
-      {/* Stickies: a real desk scatter, not a list */}
-      <section className="space-y-2">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ink-mute)]">
-          Stickies
-        </h2>
-        {stickies.length === 0 ? (
-          <button
-            type="button"
-            onClick={() => setComposer({ kind: 'sticky' })}
-            className="w-full rounded-xl border border-dashed border-[color:var(--line)] px-4 py-6 text-center text-[12px] text-[color:var(--ink-mute)] hover:border-[color:var(--line-strong)]"
-          >
-            Pin a thought you want to see every day.
-          </button>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <AnimatePresence initial={false}>
-              {stickies.map((note, index) => (
-                <motion.div
-                  key={note.id}
-                  layout
-                  initial={{ opacity: 0, y: 10, rotate: -1 }}
-                  animate={{ opacity: 1, y: 0, rotate: index % 2 === 0 ? -1.2 : 1.1 }}
-                  exit={{ opacity: 0, scale: 0.94 }}
-                  transition={{ type: 'spring', stiffness: 320, damping: 30 }}
-                  className="relative rounded-[3px] p-3 min-h-[112px] flex flex-col shadow-[0_2px_8px_rgba(27,23,18,0.08)]"
-                  style={{
-                    background: STICKY_TINT[note.color].bg,
-                    borderTop: `1px solid ${STICKY_TINT[note.color].edge}`,
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setComposer({ kind: 'sticky', note })}
-                    className="text-left min-w-0 flex-1"
-                  >
-                    {note.title && (
-                      <div className="text-[12px] font-semibold leading-snug line-clamp-2">
-                        {note.title}
-                      </div>
-                    )}
-                    <p className="text-[11.5px] text-[color:var(--ink-soft)] leading-snug line-clamp-4 mt-0.5 whitespace-pre-wrap">
-                      {note.body || 'Empty scrap'}
-                    </p>
-                  </button>
-                  <div className="flex items-center justify-between pt-1.5">
-                    <button
-                      type="button"
-                      aria-label={note.pinned ? 'Unpin' : 'Pin'}
-                      onClick={() => toggleNotePinned(note.id)}
-                      className="p-1 rounded text-[color:var(--ink-mute)] hover:text-[color:var(--ink)]"
-                    >
-                      {note.pinned ? <Pin className="w-3 h-3" /> : <PinOff className="w-3 h-3" />}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Delete sticky"
-                      onClick={() => deleteNote(note.id)}
-                      className="p-1 rounded text-[color:var(--ink-mute)] hover:text-signal-danger"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  </div>
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </div>
-        )}
-      </section>
+      {tab === 'board' ? (
+        <section className="space-y-2">
+          <NoteBoard
+            notes={stickies}
+            onOpen={(note) => setComposer({ kind: 'sticky', note })}
+            onMove={(id, layout) => {
+              const note = notes.find((item) => item.id === id);
+              if (!note) return;
+              void saveNote({
+                id: note.id,
+                kind: note.kind,
+                title: note.title,
+                body: note.body,
+                color: note.color,
+                bookId: note.book_id,
+                page: note.page,
+                pinned: note.pinned,
+                layout,
+              });
+            }}
+            onRestyle={(id, layout) => {
+              const note = notes.find((item) => item.id === id);
+              if (!note) return;
+              void saveNote({
+                id: note.id,
+                kind: note.kind,
+                title: note.title,
+                body: note.body,
+                color: note.color,
+                bookId: note.book_id,
+                page: note.page,
+                pinned: note.pinned,
+                layout,
+              });
+            }}
+            onCreate={async (layout) => {
+              try {
+                const created = await saveNote({
+                  kind: 'sticky',
+                  title: '',
+                  body: '',
+                  color: 'ochre',
+                  layout,
+                });
+                setComposer({ kind: 'sticky', note: created });
+              } catch {
+                notify('Could not pin that sticky', 'error');
+              }
+            }}
+            onDelete={(note) => {
+              void deleteNote(note.id);
+              notify('Sticky binned', 'info');
+            }}
+          />
+          <p className="text-[10.5px] text-[color:var(--ink-mute)] leading-relaxed">
+            Drag a scrap to move it · double-click to write · drag it onto the bin to throw it away ·
+            wheel or pinch to zoom
+          </p>
+        </section>
+      ) : null}
 
       {/* Notes: ruled pages */}
+      {tab === 'pages' ? (
       <section className="space-y-2">
         <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ink-mute)]">
           Notes
@@ -206,6 +227,7 @@ export function NotesView() {
           </ul>
         )}
       </section>
+      ) : null}
 
       <AnimatePresence>
         {composer && (
@@ -224,6 +246,7 @@ export function NotesView() {
                   bookId: draft.bookId,
                   page: draft.page,
                   pinned: draft.pinned,
+                  layout: draft.layout,
                 });
                 notify(draft.id ? 'Note updated' : 'Note saved', 'success');
                 setComposer(null);
@@ -256,6 +279,7 @@ function NoteComposer({
     bookId: string | null;
     page: number | null;
     pinned: boolean;
+    layout: NoteLayout | null;
   }) => void;
 }) {
   const { books } = useBooklit();
@@ -267,6 +291,10 @@ function NoteComposer({
   const [bookId, setBookId] = useState(note?.book_id ?? '');
   const [page, setPage] = useState(note?.page ? String(note.page) : '');
   const [pinned, setPinned] = useState(note?.pinned ?? kind === 'sticky');
+  // The scrap keeps its place on the desk; the composer may change its ink and hand.
+  const [layout, setLayout] = useState<NoteLayout | null>(note?.layout ?? null);
+  const patchLayout = (patch: Partial<NoteLayout>) =>
+    setLayout((current) => ({ ...(current ?? defaultLayout(0)), ...patch }));
 
   return (
     <motion.div
@@ -328,6 +356,46 @@ function NoteComposer({
             />
           ))}
 
+          {kind === 'sticky' && (
+            <>
+              <label className="inline-flex items-center gap-1.5 text-[10.5px] text-[color:var(--ink-mute)] cursor-pointer">
+                <input
+                  type="color"
+                  value={layout?.tint ?? '#F6E7B4'}
+                  onChange={(event) => patchLayout({ tint: event.target.value })}
+                  aria-label="Any colour for this scrap"
+                  className="h-6 w-6 rounded border border-[color:var(--line)] bg-transparent p-0"
+                />
+                any colour
+              </label>
+              <div className="flex items-center gap-1 rounded-lg border border-[color:var(--line)] p-0.5">
+                {(
+                  [
+                    ['hand', 'Aa', 'Handwriting'],
+                    ['serif', 'Serif', 'Serif'],
+                    ['sans', 'Sans', 'Sans'],
+                  ] as const
+                ).map(([font, label, title]) => (
+                  <button
+                    key={font}
+                    type="button"
+                    title={title}
+                    aria-pressed={(layout?.font ?? 'hand') === font}
+                    onClick={() => patchLayout({ font: font as NoteFont })}
+                    className={`px-1.5 py-1 rounded text-[10.5px] ${
+                      (layout?.font ?? 'hand') === font
+                        ? 'bg-[color:var(--accent-soft)] font-semibold'
+                        : 'text-[color:var(--ink-mute)]'
+                    }`}
+                    style={{ fontFamily: NOTE_FONT_STACKS[font as NoteFont] }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
           {kind === 'note' && (
             <>
               <select
@@ -377,6 +445,7 @@ function NoteComposer({
               bookId: bookId || null,
               page: page ? Number(page) : null,
               pinned,
+              layout: kind === 'sticky' ? layout : null,
             })
           }
           disabled={!title.trim() && !body.trim()}

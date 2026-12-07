@@ -1,91 +1,71 @@
-# Booklit v1.4.0 — the database that does not forget
+# Booklit v1.5.0 — the desk you can actually sit at
 
-## What was wrong
+Four things this round: the delete button works, the front door has one door, a
+cold start tells the truth, and the notes have become a real desk. The identity
+also gained its two missing stocks — **Eye-Care** and **Paper / E-Ink** — on web,
+Android and Windows.
 
-Accounts were disappearing after a session of inactivity. Nothing was wrong with
-the accounts: the free host sleeps, recycles its container, and takes the local
-file with it. Everything lived in **one JSON document in one database row**, so
-on top of that, every write rewrote the whole thing — two writes racing, or one
-cold process starting from an empty copy, replaced *everybody's* data with what
-it happened to know about.
+## The delete button
 
-## What it is now
+Typing `DELETE` used to leave the button looking dead. It now unlocks exactly on
+the word, states that it is unlocked, and opens a **second page** that lists what
+will be lost: account, verified sessions and grace days, shelf and TBR, the
+sticky-note board, tethers and sparks, Honest Score history. The final action is
+drawn as a **torn page** — `Tear out the page` — and a failed request says
+*"Nothing was deleted"* instead of leaving you guessing. Export sits one card
+above it.
 
-**One row per reader, written transactionally.**
+## One front door
 
-| Table | Row | Written when |
-| --- | --- | --- |
-| `booklit_accounts` | one per account — profile, credentials, Google subject | that account changes |
-| `booklit_user_data` | one per reader — books, sessions, notes, TBR, totals | that reader syncs |
-| `booklit_shared` | one — feed, tethers, sparks, duels, challenges | someone is social |
-| `booklit_store_archive` | the old document, kept | once, during migration |
+- Primary call to action: **Start your honest shelf**, next to a quiet
+  *Look around first — no account*.
+- The vague *"or use email"* divider now reads *"or create an account with email"*.
+- The camera promise is stated where the camera is promised: *"Scans are read on
+  your device and never uploaded or stored."*
+- The landing copy is now **server-rendered**, so the tagline, the promise and the
+  way in exist in the first byte, for crawlers and for a cold start.
 
-Writes are diffs inside a transaction: adding a session writes one reader's row,
-not the database. The row timestamp makes a stale copy lose to a newer one, so a
-second instance can no longer clobber a fresher shelf. The lookup indexes
-(email → id, username → id, Google subject → id) are rebuilt from the account
-rows themselves, so signing in never depends on a side file that can drift.
+## An honest cold start
 
-**Three rules, each answering a failure that actually happened**
+After three seconds the page says *"waking up your desk…"* and explains why; after
+twenty-five it offers a retry. New `/api/ping` route for an uptime monitor:
+it answers instantly and touches neither the store nor the database, so a
+keep-alive can never cost a write.
 
-1. **Read before write.** If the database cannot be reached, the server keeps
-   serving its last known copy and *refuses to write to it*. A container that
-   wakes up blind can no longer empty the database.
-2. **The guard.** A write that would delete an account, or shrink a shelf, is
-   refused and the fuller revision is kept — unless the caller is the account
-   deletion path itself. `restoredAccounts` in `/api/health` counts the times it
-   saved a reader.
-3. **Retry, never drop.** A failed write stays queued and retries; nothing is
-   thrown away because a request timed out.
+## The sticky-note desk
 
-**It says so out loud.** `GET /api/health` now reports `layout`, `durable`,
-`dataLossRisk`, `writesBlocked`, `pendingChanges` and `restoredAccounts`, and the
-boot log names the database it found. Profile → *Account & Data Storage* shows the
-same thing to the reader, in the app's own ink instead of a green badge.
+Notes used to be a grid. They are now **objects on a 3000 × 2000 sheet**:
 
-**Set-up is one variable.** Copy the connection string from Supabase and set
-`BOOKLIT_DATABASE_URL`. On first boot Booklit creates its own tables, imports any
-legacy `booklit_store` document into rows, and archives the original — nothing is
-deleted to "complete" a migration.
+- drag to move (snapped to 8 px), pan the sheet, wheel or pinch to zoom (35–190%);
+- a **bin** that appears while dragging — drop a scrap on it and it is gone;
+- **any colour** (colour picker plus hex), endless swatches in no fixed palette;
+- **handwriting by default**, with serif and sans as choices;
+- **viewport culling**: only notes inside the frame are rendered, and a drag
+  updates one transform and writes once on drop — so a board of 100+ scraps stays
+  smooth on a mid-range phone;
+- double-click to write, `Bring to front` to layer, `Edit text` for the page.
 
-## Proven, not assumed
+Page notes stay as ruled pages underneath, because a quotation with a page number
+is a document, not a scrap.
 
-`npm test` now includes `scripts/verify-db.ts`, which runs against a real
-Postgres engine (pg-mem), not a mock — 22 checks:
+## Four stocks, every platform
 
-- 200 accounts and 200 shelves are written, the working directory is **deleted**
-  to simulate a recycled container, and all 200 accounts and shelves come back,
-  with sign-in working for the last reader;
-- one reader syncing leaves every other reader's row byte-identical;
-- an empty process' write cannot delete an account, and an emptied shelf is
-  replaced by the fuller one;
-- a stale copy loses to a newer shelf (conditional row write);
-- an unreachable database refuses writes and marks the process blind — a signup
-  fails loudly instead of pretending;
-- a legacy document is imported once, archived, and never deleted;
-- a deliberate account deletion removes exactly one account row and its shelf.
+| Stock | What it is |
+| --- | --- |
+| **Warm Paper** | cream stock, ink text — the default |
+| **Night Reading** | ink charcoal, warm amber text, texture turned down |
+| **Eye-Care** | lower contrast, warmer amber, for long sessions |
+| **Paper / E-Ink** | no shadows, no gradients, no texture; hierarchy from rules and type |
 
-## Install
+Web ships them as CSS tokens with a real theme picker (not a one-button cycle);
+Android and Windows ship the same values — Windows also drops its paper texture in
+e-ink. `scripts/verify-native-apps.ts` now fails if any client is missing one, so
+the three apps cannot drift apart quietly.
 
-| Platform | File | Notes |
-| --- | --- | --- |
-| Android | `Booklit-Android.apk` | Sideload; Android warns because it is debug-signed |
-| Windows | `Booklit-Windows-Setup.exe` | Per-user install, `{localappdata}\Programs\Booklit` |
-| Windows portable | `Booklit-Windows-Portable.zip` | Unzip and run, no install |
-| iPhone / iPad | the website | Safari → Share → Add to Home Screen |
-| Web | your deployed URL | Full experience |
+## Still to come
 
-The clients are unchanged in behaviour (v1.3's honest sessions, notes, piles,
-reader profiles and dark stock). They point at the same server, whose storage is
-now a database.
-
-## One thing to do on the server
-
-Set `BOOKLIT_DATABASE_URL` in Render (Supabase → Project settings → Database →
-Connection string), then redeploy. Until then `/api/health` reports
-`dataLossRisk: true`, which is the honest answer: the free tier will eventually
-erase whatever is not in a database.
-
-Still true, still stated: APK is debug-signed, Windows builds are unsigned, only
-a live page scan makes a session *verified*, and the Windows client does not yet
-have the arena or analytics screens.
+The verification engine's shared pieces are already one service across the three
+clients (same scoring, same trust deductions). The deeper layers from the spec —
+page-curvature geometry, challenge-response scans on a second page, the human
+review queue for ambiguous scans — are the next round; they are engine work, not
+UI, and they deserve their own tests rather than being bolted on here.

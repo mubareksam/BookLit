@@ -352,10 +352,10 @@ async function main() {
     await ctx!.signOutAccount();
   });
   await waitFor(
-    () => (window.document.body.textContent || '').includes('Read without an account'),
+    () => (window.document.body.textContent || '').includes('Look around first'),
     'the guest door on the front page'
   );
-  const guestDoor = byText('Read without an account');
+  const guestDoor = byText('Look around first');
   assert.ok(guestDoor, 'the landing screen must offer reading without an account');
   await act(async () => {
     guestDoor!.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));

@@ -37,6 +37,7 @@ import { AddBookModal } from '@/components/AddBookModal';
 import { BookDetailDrawer } from '@/components/BookDetailDrawer';
 import { ReaderProfileDrawer } from '@/components/ReaderProfileDrawer';
 import { InstallPwaAndNotificationBanners } from '@/components/InstallPwaBanner';
+import { WakingDesk } from '@/components/WakingDesk';
 
 interface NavItem {
   id: ActiveNavView;
@@ -198,6 +199,12 @@ export function BooklitShell() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
+  // The server-rendered hero exists for the first byte (and for crawlers). Once
+  // the app knows who is looking, it steps aside so nobody reads two landings.
+  useEffect(() => {
+    document.getElementById('booklit-ssr-hero')?.remove();
+  }, []);
+
   const isPwa = interactionProfile === 'pwa';
   const activeMeta = useMemo(() => navMeta(activeView), [activeView]);
 
@@ -218,14 +225,7 @@ export function BooklitShell() {
   }, [moreOpen]);
 
   if (!ready) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[color:var(--paper)]">
-        <div className="flex flex-col items-center gap-3">
-          <BooklitLogo size="lg" showWordmark={false} />
-          <p className="hand text-lg text-[color:var(--ink-soft)]">opening your notebook…</p>
-        </div>
-      </div>
-    );
+    return <WakingDesk onRetry={() => window.location.reload()} />;
   }
 
   // The front door is only for people with no shelf at all. A guest has a real

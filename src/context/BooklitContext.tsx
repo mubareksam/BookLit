@@ -32,6 +32,7 @@ import {
   UserProfile,
   UserSettings,
   VerificationEvent,
+  NoteLayout,
 } from '@/lib/types';
 import {
   db,
@@ -303,6 +304,8 @@ interface BooklitContextValue {
     bookId?: string | null;
     page?: number | null;
     pinned?: boolean;
+    /** Where the scrap sits on the desk, and how it looks there. */
+    layout?: NoteLayout | null;
   }) => Promise<ReadingNote>;
   deleteNote: (id: string) => Promise<void>;
   toggleNotePinned: (id: string) => Promise<void>;
@@ -1984,6 +1987,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
       bookId?: string | null;
       page?: number | null;
       pinned?: boolean;
+      layout?: NoteLayout | null;
     }): Promise<ReadingNote> => {
       if (!activeUserId || !db) {
         throw new Error('Sign in to keep notes.');
@@ -2000,6 +2004,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         book_id: input.bookId ?? existing?.book_id ?? null,
         page: input.page ?? existing?.page ?? null,
         pinned: input.pinned ?? existing?.pinned ?? false,
+        layout: input.layout !== undefined ? input.layout : existing?.layout ?? null,
         created_at: existing?.created_at ?? now,
         updated_at: now,
       };

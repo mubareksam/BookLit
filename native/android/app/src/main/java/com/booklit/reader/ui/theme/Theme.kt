@@ -48,7 +48,9 @@ data class PaperInk(
     val warn: Color,
     val danger: Color,
     /** Texture strength; dark stock needs far less grain than white paper. */
-    val grain: Float
+    val grain: Float,
+    /** Used for system bars and Material scheme selection. */
+    val isDark: Boolean = false
 )
 
 val LightPaper = PaperInk(
@@ -84,8 +86,63 @@ val DarkPaper = PaperInk(
     onAccent = Color(0xFF10201A),
     warn = Color(0xFFD9A24A),
     danger = Color(0xFFE08472),
-    grain = 0.035f
+    grain = 0.035f,
+    isDark = true
 )
+
+/**
+ * Eye-Care: the same paper, aged. Lower contrast on purpose — a long session on
+ * a lit screen should not feel like staring at white.
+ */
+val SepiaPaper = PaperInk(
+    paper = Color(0xFFF2E4CB),
+    surface = Color(0xFFF7ECD8),
+    surfaceAlt = Color(0xFFEBDCC0),
+    line = Color(0xFFDDCAA8),
+    lineStrong = Color(0xFFC9B28C),
+    ink = Color(0xFF3B2E1F),
+    inkSoft = Color(0xFF6B5943),
+    inkMute = Color(0xFF8D7A61),
+    accent = Color(0xFF7A5A2A),
+    accentDeep = Color(0xFF5C421C),
+    accentSoft = Color(0xFFE6D3AD),
+    onAccent = Color(0xFFF7ECD8),
+    warn = Color(0xFF8A5F1C),
+    danger = Color(0xFF8C3A2A),
+    grain = 0.05f
+)
+
+/**
+ * Paper / E-Ink: black on off-white, no grain, no shadows. Mono e-readers can
+ * only render this honestly, and a slow e-ink panel should not be asked to
+ * repaint gradients it will smear.
+ */
+val EinkPaper = PaperInk(
+    paper = Color(0xFFF4F4F1),
+    surface = Color(0xFFFAFAF8),
+    surfaceAlt = Color(0xFFEEEEEA),
+    line = Color(0xFFC9C9C2),
+    lineStrong = Color(0xFF9A9A92),
+    ink = Color(0xFF14140F),
+    inkSoft = Color(0xFF43433C),
+    inkMute = Color(0xFF6A6A61),
+    accent = Color(0xFF14140F),
+    accentDeep = Color(0xFF000000),
+    accentSoft = Color(0xFFE6E6E1),
+    onAccent = Color(0xFFFAFAF8),
+    warn = Color(0xFF43433C),
+    danger = Color(0xFF14140F),
+    grain = 0f
+)
+
+/** The four stocks, by stored preference key. */
+fun paperFor(mode: String, systemDark: Boolean): PaperInk = when (mode) {
+    "light" -> LightPaper
+    "dark" -> DarkPaper
+    "sepia" -> SepiaPaper
+    "eink" -> EinkPaper
+    else -> if (systemDark) DarkPaper else LightPaper
+}
 
 val LocalPaperInk = staticCompositionLocalOf { LightPaper }
 
@@ -241,9 +298,15 @@ object Radius {
     val plate = 14.dp
 }
 
+/**
+ * The theme, chosen by the reader's stored preference: system, light, dark,
+ * sepia (eye-care) or eink. Identical palette values to the web and Windows
+ * clients, so a scrap of paper looks like the same scrap everywhere.
+ */
 @Composable
-fun BooklitTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val paper = if (dark) DarkPaper else LightPaper
+fun BooklitTheme(mode: String = "system", content: @Composable () -> Unit) {
+    val paper = paperFor(mode, isSystemInDarkTheme())
+    val dark = paper.isDark
     val scheme = if (dark) {
         darkColorScheme(
             primary = paper.accent,

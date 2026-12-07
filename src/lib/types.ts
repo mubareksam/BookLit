@@ -185,7 +185,8 @@ export interface UserSettings {
   micExplainerSeen: boolean;
   streakInsuranceAvailable: boolean;
   streakInsuranceLastUsedMonth: string | null;
-  themePreference: 'system' | 'light' | 'dark';
+  /** Warm Paper · Night Reading · Eye-Care (sepia) · Paper/E-Ink · system. */
+  themePreference: 'system' | 'light' | 'dark' | 'sepia' | 'eink';
   reminderWindows: ReminderWindow[];
 }
 
@@ -496,6 +497,29 @@ export type NoteKind = 'sticky' | 'note';
 export const NOTE_COLORS = ['spruce', 'ochre', 'rose', 'slate'] as const;
 export type NoteColor = (typeof NOTE_COLORS)[number];
 
+/** How a sticky sits on the desk: absolute place, size, ink, hand. */
+export interface NoteLayout {
+  /** Board coordinates on the 3000 × 2000 canvas, not screen pixels. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Any hex the reader picks — not a preset palette. */
+  tint: string;
+  font: NoteFont;
+  /** Slight tilt, in degrees; a scrap of paper is never perfectly straight. */
+  tilt: number;
+  z: number;
+}
+
+export type NoteFont = 'hand' | 'serif' | 'sans';
+
+export const NOTE_FONT_STACKS: Record<NoteFont, string> = {
+  hand: "'Caveat Variable', Caveat, 'Segoe Print', cursive",
+  serif: "'Fraunces Variable', Fraunces, Georgia, serif",
+  sans: "'Instrument Sans Variable', 'Instrument Sans', ui-sans-serif, sans-serif",
+};
+
 export interface ReadingNote {
   id: string;
   user_id: string;
@@ -503,6 +527,8 @@ export interface ReadingNote {
   title: string;
   body: string;
   color: NoteColor;
+  /** Present once a sticky has been placed on the board. */
+  layout?: NoteLayout | null;
   /** Optional anchor: a book and page the note came from. */
   book_id: string | null;
   page: number | null;
