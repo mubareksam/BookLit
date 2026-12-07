@@ -2,7 +2,9 @@
 
 Booklit already asked for a live camera frame at both ends of a session. This
 round it starts *reading* those frames instead of trusting the client's word for
-them, and adds the checks that a screenshot cannot pass.
+them, adds the checks that a screenshot cannot pass, and gives the phone the
+things it was missing: a real desk for stickies, a shelf instead of a streak
+number, and duels.
 
 ## What a scan is judged on now
 
@@ -47,6 +49,35 @@ ends were paper.
 The owners of the server need two new environment values to get the full
 behaviour — `BOOKLIT_CHALLENGE_SECRET` and `BOOKLIT_REVIEW_KEY`; see
 `docs/DEPLOYMENT.md`.
+
+## The phone stops being the small version
+
+**The desk.** Stickies were a list on Android; they are now a sheet. Pinch to
+zoom, drag bare desk to pan, drag a scrap to move it, drop it on the bin, tap the
+desk to start one where your thumb landed. Eight paper tints, handwriting by
+default, and the position is stored as board coordinates — drag a note on the
+phone and it is in the same place in the browser.
+
+**The habit engine.** A streak is no longer a number with a flame next to it. It
+is a shelf: one book per day you actually read, a gap where a day was missed, and
+a second shelf when the first fills. Under it, the Reader's Journey — First
+Chapter, Dog-eared, Marginalia, Well-Read, Spine-Cracker, Grand Librarian — moved
+only by verified sessions (1 point) and finished books (5). The same six titles
+at the same points on the phone, the desktop and the web, and a test that fails
+the build if the numbers ever drift apart.
+
+**Duels.** The arena had challenges and no duels on the phone. Now: open duels to
+take on, invited ones named for you, and running ones with two progress rules
+facing each other, counting verified minutes or pages on both sides.
+
+**Sparks mean something.** A spark is an endorsement, so it now requires a
+verified session on the *same book*, and nobody can spark their own reading.
+
+**The feed shows reading.** A verified session appears in the feed once, when it
+first arrives, from any client — not only arena events.
+
+**The library browses like a shelf.** Filter by length and by how far in, beside
+the status filter, on the phone and the web.
 
 ## Smaller things
 
