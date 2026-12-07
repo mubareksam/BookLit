@@ -556,6 +556,16 @@ async function run() {
     assert.equal(shape.host, 'aws-1-eu-west-1.pooler.supabase.com:5432');
   });
 
+  await check('a password pasted inside placeholder brackets is unwrapped', () => {
+    const pasted =
+      'postgresql://postgres.grjwqnapmdexqrckmjfa:[example123]@[aws-1-eu-west-1.pooler.supabase.com:5432/postgres](http://aws-1-eu-west-1.pooler.supabase.com:5432/postgres)';
+    assert.equal(
+      db.sanitizeConnectionString(pasted),
+      'postgresql://postgres.grjwqnapmdexqrckmjfa:example123@aws-1-eu-west-1.pooler.supabase.com:5432/postgres',
+      'brackets removed from the password and the host'
+    );
+  });
+
   await check('an IPv6 literal host is not “repaired” away', () => {
     const literal = 'postgresql://postgres:pw@[2a05:d018:b3f:4d00::1]:5432/postgres';
     assert.equal(db.sanitizeConnectionString(literal), literal);
@@ -572,8 +582,13 @@ async function run() {
   await check('an unfilled password placeholder is reported as itself', () => {
     const withPlaceholder =
       'postgresql://postgres.grjwqnapmdexqrckmjfa:[YOUR-DATABASE-PASSWORD]@aws-1-eu-west-1.pooler.supabase.com:5432/postgres';
-    assert.equal(db.sanitizeConnectionString(withPlaceholder), withPlaceholder, 'left readable');
-    assert.equal(db.inspectConnection(withPlaceholder).placeholderPassword, true);
+    const cleaned = db.sanitizeConnectionString(withPlaceholder);
+    assert.equal(
+      cleaned,
+      'postgresql://postgres.grjwqnapmdexqrckmjfa:YOUR-DATABASE-PASSWORD@aws-1-eu-west-1.pooler.supabase.com:5432/postgres',
+      'brackets removed, placeholder left readable'
+    );
+    assert.equal(db.inspectConnection(cleaned).placeholderPassword, true);
     assert.match(String(db.diagnoseConnection('password authentication failed', withPlaceholder)), /placeholder/i);
   });
 

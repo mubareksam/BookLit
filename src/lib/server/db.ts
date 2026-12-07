@@ -268,6 +268,14 @@ export function repairPastedUrl(raw: string): string {
   const autolink = /^\[([a-z+]+:\/\/[^\]]+)\]/i.exec(value);
   if (autolink) value = autolink[1];
 
+  // A password pasted still wrapped in placeholder brackets: `:[example123]@`.
+  // Brackets are never part of the password the dashboard asks for, so drop them
+  // and escape anything that would otherwise break the authority.
+  value = value.replace(/:\[([^\]@/]+)\]@/, (_m, password: string) => {
+    const escaped = password.replace(/[@/?#:]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+    return `:${escaped}@`;
+  });
+
   // Brackets left around a hostname (legal only for IPv6 literals).
   value = value.replace(/@\[([^\]]+)\]/g, (_m, host: string) =>
     /^[0-9a-f:.]+$/i.test(host) ? `@[${host}]` : `@${host}`
