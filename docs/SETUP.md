@@ -39,8 +39,10 @@ In the Supabase project:
 postgresql://postgres.abcdefghijkl:PASSWORD@aws-0-eu-central-1.pooler.supabase.com:5432/postgres
 ```
 
-4. Press **Copy**, then paste it into your note and replace `PASSWORD` with the
-   password you saved in step 1. Keep the `postgres.abcdefghijkl` user name as it
+4. Press **Copy** and change **one thing**: the `[YOUR-PASSWORD]` placeholder, in
+   place, to the password you saved in step 1. Everything else on that line —
+   the `postgres.<project-ref>` user, the `aws-1` host, the port — belongs to
+   Supabase and must stay exactly as copied. Keep the `postgres.abcdefghijkl` user name as it
    is — that dotted form is what the pooler expects, and it must belong to the same
    host you copied. The `aws-0` part may be a different number: copy the whole
    host, never rebuild it from memory.
@@ -155,7 +157,10 @@ It only creates missing tables and reads — it never touches existing readers.
 | --- | --- | --- |
 | `dataLossRisk: true` | No database configured on that service | Step 3; make sure the key is exactly `BOOKLIT_DATABASE_URL` |
 | `writesBlocked: true` | Database unreachable from the server | Read the `blockedReason` value next to it |
-| `password authentication failed` | Wrong password in the string | Supabase → Settings → Database → **Reset database password**, update the variable |
+| `password authentication failed for user "postgres"` **on the pooler** | The user name is missing its project reference | User must be `postgres.<project-ref>`, not `postgres` |
+| `password authentication failed` with the right user name | The password is wrong, or was never replaced | Supabase → Settings → Database → **Reset database password**, then paste the new password |
+| `[YOUR-PASSWORD]` still in the value | The placeholder was never replaced | Replace only the placeholder, keep the rest of the line |
+| Password has `@` or `:` | Those characters must be URL-encoded (`@` → `%40`) | Encode it, or reset to a letters-and-digits password |
 | `ENETUNREACH`, `2a05:…` | You used the direct `db.…supabase.co` string, which is IPv6-only | Use the **Session pooler** string (step 2) |
 | `getaddrinfo ENOTFOUND` | The host in the string is wrong or truncated | Copy the URI again, whole line |
 | `Tenant or user not found` | Pooler host and `postgres.<ref>` user come from different projects or regions | Copy the Session pooler string again in one piece |
