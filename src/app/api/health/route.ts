@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/server/auth';
 import { databaseUrl, diagnoseConnection } from '@/lib/server/db';
+import { flushDurable } from '@/lib/server/durable';
 import { ensureStoreHydrated, getStoreDiagnostics } from '@/lib/server/store';
 
 /**
@@ -14,6 +15,13 @@ import { ensureStoreHydrated, getStoreDiagnostics } from '@/lib/server/store';
  */
 export async function GET(req: NextRequest) {
   await ensureStoreHydrated();
+  // Settle queued rows first, so `pendingChanges` and `lastDurableWriteAt`
+  // describe the database rather than the moment this request arrived. Bounded:
+  // a slow database must not make the health check itself hang.
+  await Promise.race([
+    flushDurable(),
+    new Promise((resolve) => setTimeout(resolve, 2500)),
+  ]);
   const diagnostics = getStoreDiagnostics();
   const viewer = getAuthenticatedUser(req);
   const durable = diagnostics.durableDetail as Record<string, unknown> | undefined;

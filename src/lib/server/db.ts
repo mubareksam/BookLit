@@ -129,6 +129,18 @@ export function inspectConnection(raw: string | null | undefined): ConnectionSha
   };
 }
 
+/**
+ * A public, password-free description of where the data lives. Built from the
+ * inspected pieces rather than the raw string, so a value that was pasted as a
+ * markdown link still reads as one tidy host in /api/health.
+ */
+export function describeConnection(connectionString: string | null | undefined): string {
+  const shape = inspectConnection(connectionString);
+  const host = (shape.host ?? '').replace(/^\[+/, '').replace(/[\])].*$/, '');
+  const safe = /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? host : 'configured host';
+  return `postgres:${safe}`;
+}
+
 export function diagnoseConnection(
   message: string | null | undefined,
   connectionString?: string | null
@@ -398,14 +410,7 @@ export class PostgresProvider implements DurableProvider {
       connectionTimeoutMillis: 10_000,
       application_name: 'booklit',
     }) as unknown as SqlPool;
-    const host = (() => {
-      try {
-        return new URL(connectionString).host;
-      } catch {
-        return 'configured-postgres';
-      }
-    })();
-    return new PostgresProvider(pool, pool, `postgres:${host}`);
+    return new PostgresProvider(pool, pool, describeConnection(connectionString));
   }
 
   private async ensureSchema(): Promise<void> {
