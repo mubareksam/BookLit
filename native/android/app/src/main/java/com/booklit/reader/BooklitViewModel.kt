@@ -80,7 +80,10 @@ data class LiveSession(
     val startedAtIso: String = "",
     val elapsedSeconds: Long = 0L,
     val running: Boolean = false,
-    val saving: Boolean = false
+    val saving: Boolean = false,
+    /** What the camera read at each end. Numbers and words, never the frame. */
+    val startScan: com.booklit.reader.data.PageScanPayload? = null,
+    val endScan: com.booklit.reader.data.PageScanPayload? = null
 ) {
     val minutes: Double get() = Math.round(elapsedSeconds / 6.0) / 10.0
 }
@@ -279,6 +282,21 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Submit to the server, show the verdict, and put the shelf back in sync. */
+    /** The camera's verdict on the opening page, kept on the session. */
+    fun recordStartScan(payload: com.booklit.reader.data.PageScanPayload) {
+        updateSession { it.copy(startScan = payload, startLine = payload.text.take(60)) }
+    }
+
+    fun recordEndScan(payload: com.booklit.reader.data.PageScanPayload) {
+        updateSession {
+            it.copy(
+                endScan = payload,
+                endLine = payload.text.take(60),
+                endPage = payload.detectedPage?.toString() ?: it.endPage
+            )
+        }
+    }
+
     fun submitSession() {
         val live = _state.value.session ?: return
         val endPage = live.endPage.toIntOrNull()
@@ -307,7 +325,9 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
                     endLine = live.endLine,
                     startedAtIso = live.startedAtIso.ifBlank { Instant.now().toString() },
                     monotonicSeconds = live.elapsedSeconds,
-                    notes = ""
+                    notes = "",
+                    startScan = live.startScan,
+                    endScan = live.endScan
                 )
                 val snapshot = repository.snapshot()
                 _state.value = _state.value.copy(

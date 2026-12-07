@@ -268,6 +268,8 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
                     viewModel.updateSession { it.copy(endPage = text.filter { ch -> ch.isDigit() }) }
                 },
                 onEndLine = { text -> viewModel.updateSession { it.copy(endLine = text) } },
+                onStartScan = viewModel::recordStartScan,
+                onEndScan = viewModel::recordEndScan,
                 onStartClock = viewModel::startClock,
                 onPause = viewModel::pauseClock,
                 onResume = viewModel::startClock,

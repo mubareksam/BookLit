@@ -16,6 +16,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +38,7 @@ import com.booklit.reader.ui.components.InkIconButton
 import com.booklit.reader.ui.components.LetterpressButton
 import com.booklit.reader.ui.components.MarkerHeading
 import com.booklit.reader.ui.components.PaperCard
+import com.booklit.reader.ui.components.rememberPageScan
 import com.booklit.reader.ui.components.SectionLabel
 import com.booklit.reader.ui.components.SpacerH
 import com.booklit.reader.ui.components.SpacerW
@@ -48,9 +53,10 @@ import com.booklit.reader.ui.theme.paperInk
  * Three steps, because a session is three things: you opened a book at a page,
  * you read for a measured stretch of time, and you closed it somewhere else
  * having seen certain lines. The clock is monotonic and the engine on the server
- * decides the trust — the app never awards itself a score. What this flow cannot
- * do yet is photograph the page, so it says "logged, not verified" out loud
- * rather than wearing a badge it did not earn.
+ * decides the trust — the app never awards itself a score. The camera is the
+ * system camera, the frame is read on the device and deleted, and what travels
+ * is the words plus five measurements of the paper: the same evidence, judged by
+ * the same rules, as the website.
  */
 @Composable
 fun SessionFlowSheet(
@@ -59,6 +65,8 @@ fun SessionFlowSheet(
     onStartPage: (String) -> Unit,
     onEndPage: (String) -> Unit,
     onEndLine: (String) -> Unit,
+    onEndScan: (com.booklit.reader.data.PageScanPayload) -> Unit,
+    onStartScan: (com.booklit.reader.data.PageScanPayload) -> Unit,
     onStartClock: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -108,6 +116,12 @@ fun SessionFlowSheet(
                     onValueChange = onStartLine,
                     label = "First line on that page",
                     placeholder = "Type the opening words…"
+                )
+                SpacerH(Space.md)
+                ScanButton(
+                    scanned = session.startScan,
+                    onScanned = onStartScan,
+                    idleLabel = "Scan the page you are opening"
                 )
                 SpacerH(Space.md)
                 LetterpressButton(
@@ -195,6 +209,12 @@ fun SessionFlowSheet(
                     placeholder = "Type the last words you saw…"
                 )
                 SpacerH(Space.md)
+                ScanButton(
+                    scanned = session.endScan,
+                    onScanned = onEndScan,
+                    idleLabel = "Scan the page you closed on"
+                )
+                SpacerH(Space.md)
                 LetterpressButton(
                     label = if (session.saving) "Scoring…" else "Log this session",
                     onClick = onSubmit,
@@ -209,6 +229,50 @@ fun SessionFlowSheet(
         }
 
         SpacerH(Space.lg)
+    }
+}
+
+/**
+ * Scan a page, or say what the last scan found.
+ *
+ * The button is deliberately plain: the camera is the system camera, the frame
+ * is deleted after it is read, and what comes back is a handful of numbers the
+ * reader can see for themselves.
+ */
+@Composable
+private fun ScanButton(
+    scanned: com.booklit.reader.data.PageScanPayload?,
+    onScanned: (com.booklit.reader.data.PageScanPayload) -> Unit,
+    idleLabel: String
+) {
+    val colors = paperInk
+    var failure by remember { mutableStateOf<String?>(null) }
+    val scan = rememberPageScan(
+        onScanned = { payload ->
+            failure = null
+            onScanned(payload)
+        },
+        onFailed = { message -> failure = message }
+    )
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        GhostButton(
+            label = if (scanned != null) "Scan again" else idleLabel,
+            onClick = scan,
+            glyph = InkGlyph.Camera
+        )
+        if (scanned != null) {
+            SpacerH(2.dp)
+            Text(
+                text = "Pages curve like paper · ${scanned.text.take(48)}…",
+                style = BooklitType.small,
+                color = colors.inkMute
+            )
+        }
+        failure?.let { message ->
+            SpacerH(2.dp)
+            Text(text = message, style = BooklitType.small, color = colors.danger)
+        }
     }
 }
 

@@ -183,7 +183,9 @@ class BooklitRepository(context: Context) {
         endLine: String,
         startedAtIso: String,
         monotonicSeconds: Long,
-        notes: String
+        notes: String,
+        startScan: PageScanPayload? = null,
+        endScan: PageScanPayload? = null
     ): ScoredSession {
         val token = requireToken()
         val body = JSONObject()
@@ -197,6 +199,12 @@ class BooklitRepository(context: Context) {
             .put("startLine", startLine)
             .put("endLine", endLine)
             .put("notes", notes)
+
+        // A typed line is evidence; a scan is more. When the reader used the
+        // camera, the words and the five geometry measurements go with the
+        // session and the same engine that grades the website grades the phone.
+        startScan?.let { body.put("startScan", it.toJson()) }
+        endScan?.let { body.put("endScan", it.toJson()) }
 
         val scored = api.scoreSession(baseUrl, token, body)
         val now = Instant.now().toString()

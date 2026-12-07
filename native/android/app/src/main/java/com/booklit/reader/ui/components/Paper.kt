@@ -769,7 +769,7 @@ fun OpenBookMark(modifier: Modifier = Modifier, tint: Color? = null, flame: Colo
 
 enum class InkGlyph {
     Today, Library, Feed, Profile,
-    Plus, Search, Close, Refresh, Check, Chevron, Server, Lock, Clock, Book, Flame
+    Plus, Search, Close, Refresh, Check, Chevron, Server, Lock, Clock, Book, Flame, Camera
 }
 
 @Composable
@@ -894,6 +894,23 @@ private fun DrawScope.drawGlyph(glyph: InkGlyph, color: Color) {
         InkGlyph.Plus -> {
             line(12f, 5.4f, 12f, 18.6f)
             line(5.4f, 12f, 18.6f, 12f)
+        }
+
+        // A camera body with the lens set into it: the only way a scan begins.
+        InkGlyph.Camera -> {
+            val body = Path().apply {
+                moveTo(3.6f * u, 8.6f * u)
+                lineTo(7.6f * u, 8.6f * u)
+                lineTo(9.1f * u, 6.2f * u)
+                lineTo(14.9f * u, 6.2f * u)
+                lineTo(16.4f * u, 8.6f * u)
+                lineTo(20.4f * u, 8.6f * u)
+                lineTo(20.4f * u, 19f * u)
+                lineTo(3.6f * u, 19f * u)
+                close()
+            }
+            drawPath(body, color, style = stroke)
+            arc(12f, 13.6f, 3.1f, 0f, 360f, thin)
         }
 
         InkGlyph.Search -> {

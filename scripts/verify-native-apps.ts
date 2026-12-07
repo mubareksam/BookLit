@@ -188,6 +188,26 @@ assert.ok(exists('.github/release-notes.md'), 'the release needs notes a reader 
 const androidManifest = read('native/android/app/src/main/AndroidManifest.xml');
 assert.match(androidManifest, /android\.permission\.INTERNET/);
 assert.match(androidManifest, /android\.permission\.CAMERA/, 'live page scans need the camera permission');
+assert.match(
+  androidManifest,
+  /androidx\.core\.content\.FileProvider/,
+  'a scan needs a private, app-owned file the system camera can write to'
+);
+assert.match(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/components/ScanCapture.kt'),
+  /deleteScan\(uri\)/,
+  'the captured frame must be deleted once it has been read'
+);
+assert.match(
+  read('native/android/app/src/main/java/com/booklit/reader/data/PageScanner.kt'),
+  /spineCurvature/,
+  'the phone must measure page geometry, not only read text'
+);
+assert.match(
+  read('native/android/app/src/main/java/com/booklit/reader/data/BooklitRepository.kt'),
+  /put\("startScan"/,
+  'scan evidence has to reach the shared scoring route'
+);
 assert.match(androidManifest, /usesCleartextTraffic="false"/, 'release builds must refuse cleartext HTTP');
 assert.match(
   read('native/android/app/src/main/res/xml/backup_rules.xml'),
