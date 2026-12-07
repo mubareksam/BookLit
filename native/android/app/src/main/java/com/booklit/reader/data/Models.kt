@@ -414,6 +414,76 @@ data class ScoredSession(
     val verdict: SessionVerdict
 )
 
+/**
+ * A 1v1 reading duel. Mirrors `ReadingDuel` in src/lib/types.ts.
+ *
+ * Both sides' numbers are verified minutes or pages — never time claimed. An open
+ * duel can be accepted by anyone it was not aimed at; an invited one is for the
+ * named reader.
+ */
+data class DuelRow(
+    val id: String,
+    val title: String,
+    val metric: String,
+    val targetValue: Int,
+    val durationHours: Int,
+    val status: String,
+    val challengerName: String,
+    val challengerId: String,
+    val opponentName: String?,
+    val opponentId: String?,
+    val invitedUsername: String?,
+    val winnerId: String?,
+    val mySide: String?,
+    val myProgress: Int,
+    val rivalProgress: Int
+) {
+    val isMine: Boolean get() = mySide != null
+    val awaitingMe: Boolean get() = status == "open" && mySide == null
+
+    companion object {
+        fun from(json: JSONObject, userId: String?): DuelRow {
+            val challenger = json.optJSONObject("challenger")
+            val opponent = json.optJSONObject("opponent")
+            val challengerId = challenger?.optString("userId") ?: ""
+            val opponentId = opponent?.optString("userId")
+            val metric = json.optString("metric", "verified_minutes")
+            fun progress(node: JSONObject?): Int {
+                if (node == null) return 0
+                return if (metric == "verified_pages") node.optInt("verifiedPages", 0)
+                else node.optInt("verifiedMinutes", 0)
+            }
+            val challengerProgress = progress(challenger)
+            val opponentProgress = progress(opponent)
+            val mine = when (userId) {
+                null -> null
+                challengerId -> "challenger"
+                opponentId -> "opponent"
+                else -> null
+            }
+            return DuelRow(
+                id = json.optString("id"),
+                title = json.optString("title", "Duel"),
+                metric = json.optString("metric", "verified_minutes"),
+                targetValue = json.optInt("target_value", 0),
+                durationHours = json.optInt("duration_hours", 24),
+                status = json.optString("status", "open"),
+                challengerName = challenger?.optString("displayName").orEmpty().ifBlank {
+                    challenger?.optString("username") ?: "A reader"
+                },
+                challengerId = challengerId,
+                opponentName = opponent?.optString("displayName")?.takeIf { it.isNotBlank() },
+                opponentId = opponentId,
+                invitedUsername = json.optString("invited_username").takeIf { it.isNotBlank() && it != "null" },
+                winnerId = json.optString("winner_user_id").takeIf { it.isNotBlank() && it != "null" },
+                mySide = mine,
+                myProgress = if (mine == "opponent") opponentProgress else challengerProgress,
+                rivalProgress = if (mine == "opponent") challengerProgress else opponentProgress
+            )
+        }
+    }
+}
+
 data class Snapshot(
     val books: List<Book> = emptyList(),
     val sessions: List<ReadingSession> = emptyList(),

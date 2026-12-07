@@ -9,6 +9,7 @@ import com.booklit.reader.data.BooklitRepository
 import com.booklit.reader.data.FeedEntry
 import com.booklit.reader.data.Reader
 import com.booklit.reader.data.ChallengeRow
+import com.booklit.reader.data.DuelRow
 import com.booklit.reader.data.Note
 import com.booklit.reader.data.PublicProfile
 import com.booklit.reader.data.ReadingSession
@@ -51,6 +52,7 @@ data class UiState(
     val profile: PublicProfile? = null,
     val profileLoading: Boolean = false,
     val challenges: List<ChallengeRow> = emptyList(),
+    val duels: List<DuelRow> = emptyList(),
     /** A session in progress: the clock, the pages and the evidence. */
     val session: LiveSession? = null,
     val verdict: SessionVerdict? = null,
@@ -526,6 +528,7 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
                 _state.value = _state.value.copy(notes = repository.mergeNotes(snapshot.notes))
                 refreshFeed()
                 loadChallenges()
+                loadDuels()
             } catch (err: ApiException) {
                 if (err.status == 401) {
                     repository.signOut()
@@ -604,6 +607,30 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
             notes = repository.localNotes(),
             notice = "Signed out. You can keep looking around."
         )
+    }
+
+    /** Duels, loaded beside the arena: one screen for everything competitive. */
+    private fun loadDuels() {
+        if (!repository.hasSession) return
+        viewModelScope.launch {
+            val rows = repository.duels()
+            _state.value = _state.value.copy(duels = rows)
+        }
+    }
+
+    fun answerDuel(id: String, accept: Boolean) {
+        if (!requireAccount()) return
+        viewModelScope.launch {
+            val ok = runCatching { repository.answerDuel(id, accept) }.getOrDefault(false)
+            _state.value = _state.value.copy(
+                notice = when {
+                    !ok -> "That duel could not be answered."
+                    accept -> "Duel accepted. Verified reading counts toward it."
+                    else -> "Duel declined."
+                }
+            )
+            loadDuels()
+        }
     }
 
     private fun loadChallenges() {

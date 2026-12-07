@@ -184,6 +184,30 @@ class ApiClient {
         )
     }
 
+    /** The duels this reader is in, was invited to, or could join. */
+    suspend fun duels(baseUrl: String, token: String, userId: String?): List<DuelRow> =
+        withContext(Dispatchers.IO) {
+            val json = getJson("$baseUrl/api/duels", token)
+            val items = json.optJSONArray("duels") ?: JSONArray()
+            val out = mutableListOf<DuelRow>()
+            for (i in 0 until items.length()) {
+                items.optJSONObject(i)?.let { out.add(DuelRow.from(it, userId)) }
+            }
+            out
+        }
+
+    suspend fun answerDuel(
+        baseUrl: String,
+        token: String,
+        duelId: String,
+        accept: Boolean
+    ): Boolean = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("action", if (accept) "accept" else "decline")
+            .put("duelId", duelId)
+        postJson("$baseUrl/api/duels", body, token).optBoolean("ok", true)
+    }
+
     suspend fun scoreSession(baseUrl: String, token: String, body: JSONObject): ScoredSession =
         withContext(Dispatchers.IO) {
             val json = postJson("$baseUrl/api/sessions/score", body, token)

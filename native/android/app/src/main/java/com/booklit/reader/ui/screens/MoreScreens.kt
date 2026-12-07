@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.booklit.reader.data.Book
 import com.booklit.reader.data.ChallengeRow
+import com.booklit.reader.data.DuelRow
 import com.booklit.reader.data.ReadingSession
 import com.booklit.reader.data.TbrItem
 import com.booklit.reader.ui.components.Chip
@@ -41,6 +42,7 @@ import com.booklit.reader.ui.components.LetterpressButton
 import com.booklit.reader.ui.components.MarkerHeading
 import com.booklit.reader.ui.components.PaperCard
 import com.booklit.reader.ui.components.ProgressRule
+import com.booklit.reader.ui.components.Reveal
 import com.booklit.reader.ui.components.SectionLabel
 import com.booklit.reader.ui.components.SpacerH
 import com.booklit.reader.ui.components.SpacerW
@@ -369,6 +371,8 @@ private fun BigStat(label: String, value: String, modifier: Modifier = Modifier)
 @Composable
 fun ArenaScreen(
     challenges: List<ChallengeRow>,
+    duels: List<DuelRow> = emptyList(),
+    onAnswerDuel: (String, Boolean) -> Unit = { _, _ -> },
     signedIn: Boolean,
     onJoin: (String) -> Unit,
     onSignIn: () -> Unit,
@@ -390,6 +394,21 @@ fun ArenaScreen(
                 MarkerHeading(text = "Arena", hand = "read against someone")
                 Spacer(Modifier.weight(1f))
                 InkIconButton(glyph = InkGlyph.Refresh, label = "Refresh arena", onClick = onRefresh)
+            }
+        }
+
+        if (signedIn && duels.isNotEmpty()) {
+            item {
+                Reveal {
+                    Column {
+                        SectionLabel("Duels · one reader against one reader")
+                        SpacerH(2.dp)
+                        HandNote("Both sides count verified minutes or pages. Nothing else counts.")
+                    }
+                }
+            }
+            items(duels, key = { "duel-${it.id}" }) { duel ->
+                DuelCard(duel = duel, onAnswer = onAnswerDuel)
             }
         }
 
@@ -474,3 +493,75 @@ fun arenaDateLabel(iso: String): String = runCatching {
 
 @Suppress("unused")
 private fun inkOn(color: Color): Color = color
+
+/**
+ * One duel, drawn as a card with two progress rules facing each other: your
+ * verified progress and theirs, against the same target. An open duel can be
+ * taken on; an invited one names the reader it wants.
+ */
+@Composable
+private fun DuelCard(duel: DuelRow, onAnswer: (String, Boolean) -> Unit) {
+    val colors = paperInk
+    val unit = if (duel.metric == "verified_pages") "pages" else "minutes"
+    val target = duel.targetValue.coerceAtLeast(1)
+    val mine = (duel.myProgress.toFloat() / target).coerceIn(0f, 1f)
+    val rival = (duel.rivalProgress.toFloat() / target).coerceIn(0f, 1f)
+
+    PaperCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = duel.title,
+                style = BooklitType.subheading,
+                color = colors.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Chip(
+                text = when (duel.status) {
+                    "active" -> "Running"
+                    "completed" -> "Settled"
+                    else -> "Open"
+                },
+                accent = duel.status == "active"
+            )
+        }
+        SpacerH(6.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip("${duel.targetValue} $unit")
+            Chip("${duel.durationHours}h")
+            if (duel.invitedUsername != null) Chip("@${duel.invitedUsername}")
+        }
+
+        if (duel.isMine) {
+            SpacerH(Space.sm)
+            Text("You · ${duel.myProgress} $unit", style = BooklitType.small, color = colors.inkSoft)
+            SpacerH(3.dp)
+            ProgressRule(mine)
+            SpacerH(Space.xs)
+            Text(
+                text = "${duel.rivalProgress} $unit on the other side",
+                style = BooklitType.small,
+                color = colors.inkMute
+            )
+            SpacerH(3.dp)
+            ProgressRule(rival)
+        } else {
+            SpacerH(Space.sm)
+            Text(
+                text = "${duel.challengerName} is asking for ${duel.targetValue} verified $unit.",
+                style = BooklitType.small,
+                color = colors.inkSoft
+            )
+            SpacerH(Space.xs)
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                LetterpressButton(
+                    label = "Accept",
+                    onClick = { onAnswer(duel.id, true) },
+                    glyph = InkGlyph.Check
+                )
+                GhostButton(label = "Decline", onClick = { onAnswer(duel.id, false) })
+            }
+        }
+    }
+}

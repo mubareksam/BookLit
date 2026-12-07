@@ -55,6 +55,12 @@ class BooklitRepository(context: Context) {
     suspend fun joinChallenge(challengeId: String): Boolean =
         api.joinChallenge(baseUrl, requireToken(), challengeId)
 
+    suspend fun duels(): List<DuelRow> =
+        runCatching { api.duels(baseUrl, requireToken(), store.userId) }.getOrDefault(emptyList())
+
+    suspend fun answerDuel(duelId: String, accept: Boolean): Boolean =
+        api.answerDuel(baseUrl, requireToken(), duelId, accept)
+
     // ---- notes ------------------------------------------------------------
 
     fun localNotes(): List<Note> = runCatching {

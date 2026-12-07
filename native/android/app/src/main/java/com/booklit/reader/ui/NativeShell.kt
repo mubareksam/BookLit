@@ -200,6 +200,8 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
 
                     Destination.Arena -> ArenaScreen(
                         challenges = state.challenges,
+                        duels = state.duels,
+                        onAnswerDuel = viewModel::answerDuel,
                         signedIn = !state.guest,
                         onJoin = viewModel::joinChallenge,
                         onSignIn = viewModel::openAuth,
