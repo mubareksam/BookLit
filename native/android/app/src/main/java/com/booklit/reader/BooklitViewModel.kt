@@ -225,6 +225,18 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /**
+     * A sticky was dragged. Saves the new place without a toast: dropping a scrap
+     * is not an event worth announcing, and a note that says "saved" on every drop
+     * makes the desk feel like a form.
+     */
+    fun moveNote(note: Note) {
+        viewModelScope.launch {
+            val notes = repository.saveNote(note)
+            _state.value = _state.value.copy(notes = notes)
+        }
+    }
+
     fun deleteNote(id: String) {
         viewModelScope.launch {
             val notes = repository.deleteNote(id)

@@ -193,6 +193,7 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
                         books = state.snapshot.books,
                         signedIn = !state.guest,
                         onSave = viewModel::saveNote,
+                        onMoveNote = viewModel::moveNote,
                         onDelete = viewModel::deleteNote,
                         onSignIn = viewModel::openAuth
                     )

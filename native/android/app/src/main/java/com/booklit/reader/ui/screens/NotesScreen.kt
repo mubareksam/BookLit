@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.booklit.reader.data.Book
 import com.booklit.reader.data.Note
+import com.booklit.reader.data.NoteLayout
 import com.booklit.reader.ui.components.Chip
 import com.booklit.reader.ui.components.GhostButton
 import com.booklit.reader.ui.components.HandNote
@@ -43,7 +44,9 @@ import com.booklit.reader.ui.components.InkGlyph
 import com.booklit.reader.ui.components.InkIconButton
 import com.booklit.reader.ui.components.LetterpressButton
 import com.booklit.reader.ui.components.MarkerHeading
+import com.booklit.reader.ui.components.NoteDesk
 import com.booklit.reader.ui.components.PaperCard
+import com.booklit.reader.ui.components.parseTint
 import com.booklit.reader.ui.components.SectionLabel
 import com.booklit.reader.ui.components.SpacerH
 import com.booklit.reader.ui.components.SpacerW
@@ -68,12 +71,15 @@ fun NotesScreen(
     books: List<Book>,
     signedIn: Boolean,
     onSave: (Note) -> Unit,
+    onMoveNote: (Note) -> Unit,
     onDelete: (String) -> Unit,
     onSignIn: () -> Unit
 ) {
     val colors = paperInk
     var editing by remember { mutableStateOf<Note?>(null) }
     var creating by remember { mutableStateOf<String?>(null) }
+    // A scrap started by tapping the desk keeps the spot the thumb chose.
+    var pendingLayout by remember { mutableStateOf<NoteLayout?>(null) }
 
     val stickies = notes.filter { it.isSticky }
     val pages = notes.filterNot { it.isSticky }
@@ -117,29 +123,27 @@ fun NotesScreen(
 
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel("Stickies")
+                SectionLabel("The desk")
                 Spacer(Modifier.weight(1f))
-                TextAction("Add", { creating = "sticky" })
+                TextAction("Next scrap", { creating = "sticky" })
             }
         }
 
-        if (stickies.isEmpty()) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(Radius.control))
-                        .background(colors.surfaceAlt.copy(alpha = 0.5f))
-                        .clickable { creating = "sticky" }
-                        .padding(Space.md)
-                ) {
-                    HandNote("Pin one thought you want to see every day.")
+        item {
+            NoteDesk(
+                stickies = stickies,
+                onOpen = { editing = it },
+                onMove = { note, layout -> onMoveNote(note.copy(layout = layout)) },
+                onDelete = { onDelete(it.id) },
+                onCreate = { layout ->
+                    creating = "sticky"
+                    pendingLayout = layout
                 }
-            }
-        } else {
-            items(stickies, key = { it.id }) { note ->
-                StickyCard(note = note, onOpen = { editing = note }, onDelete = { onDelete(note.id) })
-            }
+            )
+        }
+
+        if (stickies.isEmpty()) {
+            item { HandNote("Pin one thought you want to see every day.") }
         }
 
         item {
@@ -184,10 +188,21 @@ fun NotesScreen(
     }
 
     creating?.let { kind ->
-        NoteEditor(note = null, kind = kind, books = books, onDismiss = { creating = null }, onSave = {
-            onSave(it)
-            creating = null
-        })
+        NoteEditor(
+            note = null,
+            kind = kind,
+            books = books,
+            layout = pendingLayout,
+            onDismiss = {
+                creating = null
+                pendingLayout = null
+            },
+            onSave = {
+                onSave(it)
+                creating = null
+                pendingLayout = null
+            }
+        )
     }
 }
 
@@ -279,6 +294,7 @@ private fun NoteEditor(
     note: Note?,
     kind: String = note?.kind ?: "note",
     books: List<Book>,
+    layout: NoteLayout? = null,
     onDismiss: () -> Unit,
     onSave: (Note) -> Unit
 ) {
@@ -286,6 +302,10 @@ private fun NoteEditor(
     var title by remember { mutableStateOf(note?.title ?: "") }
     var body by remember { mutableStateOf(note?.body ?: "") }
     var color by remember { mutableStateOf(note?.color ?: if (kind == "sticky") "ochre" else "spruce") }
+    // Paper colour for a scrap: any of the eight desk tints, hand-written by default.
+    var tint by remember {
+        mutableStateOf(note?.layout?.tint ?: layout?.tint ?: NoteLayout.TINTS.first())
+    }
     var bookId by remember { mutableStateOf(note?.bookId) }
     var page by remember { mutableStateOf(note?.page?.toString() ?: "") }
 
@@ -318,6 +338,28 @@ private fun NoteEditor(
                         .border(1.dp, colors.line, RoundedCornerShape(Radius.control))
                         .padding(Space.sm)
                 )
+            }
+
+            if (kind == "sticky") {
+                SpacerH(Space.sm)
+                SectionLabel("Paper")
+                SpacerH(6.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    NoteLayout.TINTS.forEach { paper ->
+                        Box(
+                            Modifier
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(Radius.chip))
+                                .background(parseTint(paper))
+                                .border(
+                                    width = if (tint == paper) 2.dp else 1.dp,
+                                    color = if (tint == paper) colors.accent else colors.line,
+                                    shape = RoundedCornerShape(Radius.chip)
+                                )
+                                .clickable { tint = paper }
+                        )
+                    }
+                }
             }
 
             SpacerH(Space.sm)
@@ -382,7 +424,14 @@ private fun NoteEditor(
                             page = page.toIntOrNull(),
                             pinned = note?.pinned ?: (kind == "sticky"),
                             createdAt = note?.createdAt?.ifBlank { now } ?: now,
-                            updatedAt = now
+                            updatedAt = now,
+                            // A sticky keeps the desk spot it was given, wearing the
+                            // paper it was given; a long note has no place on the desk.
+                            layout = if (kind == "sticky") {
+                                (note?.layout ?: layout ?: NoteLayout.default(0)).copy(tint = tint)
+                            } else {
+                                null
+                            }
                         )
                     )
                 },

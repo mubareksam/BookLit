@@ -122,6 +122,71 @@ data class ReadingSession(
     }
 }
 
+/**
+ * Where a sticky sits on the desk.
+ *
+ * Not a list position: a sticky is an object on a 3000 x 2000 sheet, with its own
+ * tint, its own hand or type, and a tilt of a degree or so because a scrap of
+ * paper is never straight. Mirrors `NoteLayout` in src/lib/types.ts so a sticky
+ * dragged on the phone is in the same place in the browser.
+ */
+data class NoteLayout(
+    val x: Double,
+    val y: Double,
+    val w: Double,
+    val h: Double,
+    val tint: String,
+    val font: String,
+    val tilt: Double,
+    val z: Int
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("x", x)
+        .put("y", y)
+        .put("w", w)
+        .put("h", h)
+        .put("tint", tint)
+        .put("font", font)
+        .put("tilt", tilt)
+        .put("z", z)
+
+    companion object {
+        fun from(json: JSONObject?): NoteLayout? {
+            if (json == null) return null
+            return NoteLayout(
+                x = json.optDouble("x", 0.0),
+                y = json.optDouble("y", 0.0),
+                w = json.optDouble("w", 248.0),
+                h = json.optDouble("h", 196.0),
+                tint = json.optString("tint", "#F6E7B4"),
+                font = json.optString("font", "hand"),
+                tilt = json.optDouble("tilt", 0.0),
+                z = json.optInt("z", 10)
+            )
+        }
+
+        /** The same spread the website uses for notes that have never been placed. */
+        val TINTS = listOf(
+            "#F6E7B4", "#F7D9C4", "#DCE9CB", "#CFE3EC",
+            "#E6D6F0", "#F2C9C4", "#EFE6D2", "#D9DCE3"
+        )
+
+        fun default(index: Int): NoteLayout {
+            val column = index % 5
+            return NoteLayout(
+                x = (340 + column * 300 + if (index % 2 == 1) 18 else 0).toDouble(),
+                y = (300 + (index / 5) * 280).toDouble(),
+                w = 248.0,
+                h = 196.0,
+                tint = TINTS[index % TINTS.size],
+                font = "hand",
+                tilt = if (index % 2 == 0) -1.4 else 1.2,
+                z = 10 + index
+            )
+        }
+    }
+}
+
 /** A sticky or a page note. Mirrors src/lib/types.ts `ReadingNote`. */
 data class Note(
     val id: String,
@@ -133,9 +198,13 @@ data class Note(
     val page: Int?,
     val pinned: Boolean,
     val createdAt: String,
-    val updatedAt: String
+    val updatedAt: String,
+    val layout: NoteLayout? = null
 ) {
     val isSticky: Boolean get() = kind == "sticky"
+
+    /** Where this sticky actually sits, placed lazily if it never has been. */
+    fun layoutOr(index: Int): NoteLayout = layout ?: NoteLayout.default(index)
 
     fun toJson(userId: String): JSONObject = JSONObject()
         .put("id", id)
@@ -149,6 +218,7 @@ data class Note(
         .put("pinned", pinned)
         .put("created_at", createdAt)
         .put("updated_at", updatedAt)
+        .put("layout", layout?.toJson() ?: JSONObject.NULL)
 
     companion object {
         fun from(json: JSONObject): Note = Note(
@@ -161,7 +231,8 @@ data class Note(
             page = json.optInt("page", 0).takeIf { it > 0 },
             pinned = json.optBoolean("pinned", false),
             createdAt = json.optString("created_at"),
-            updatedAt = json.optString("updated_at")
+            updatedAt = json.optString("updated_at"),
+            layout = NoteLayout.from(json.optJSONObject("layout"))
         )
     }
 }
