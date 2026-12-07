@@ -566,6 +566,13 @@ async function run() {
     );
   });
 
+  await check('the reported database name is one tidy host, never the pasted mess', () => {
+    const mangled =
+      'postgresql://postgres.grjwqnapmdexqrckmjfa:example123@[aws-1-eu-west-1.pooler.supabase.com:5432/postgres](http://aws-1-eu-west-1.pooler.supabase.com:5432/postgres)';
+    assert.equal(db.describeConnection(mangled), 'postgres:aws-1-eu-west-1.pooler.supabase.com:5432');
+    assert.doesNotMatch(db.describeConnection(mangled), /[\[\]()]|http/);
+  });
+
   await check('an IPv6 literal host is not “repaired” away', () => {
     const literal = 'postgresql://postgres:pw@[2a05:d018:b3f:4d00::1]:5432/postgres';
     assert.equal(db.sanitizeConnectionString(literal), literal);
