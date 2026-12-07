@@ -139,11 +139,11 @@ public sealed record PageScan(
         // sampling the source directly is enough for a profile.
         var source = new byte[frame.PixelWidth * frame.PixelHeight * 4];
         // `Windows` alone resolves to Booklit.Windows here, so the WinRT buffer is
-        // named in full.
-        using (var buffer = new global::Windows.Storage.Streams.Buffer((uint)source.Length))
+        // named in full. It is not IDisposable in the .NET 8 projection.
+        var buffer = new global::Windows.Storage.Streams.Buffer((uint)source.Length);
+        frame.CopyToBuffer(buffer);
+        using (var reader = DataReader.FromBuffer(buffer))
         {
-            frame.CopyToBuffer(buffer);
-            using var reader = DataReader.FromBuffer(buffer);
             reader.ReadBytes(source);
         }
 
