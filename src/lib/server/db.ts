@@ -79,14 +79,75 @@ export function databaseUrl(): string | null {
  * the fix, so this translates it into the one sentence that does. Everything
  * here is advice for the operator, never a silent change in behaviour.
  */
+export interface ConnectionShape {
+  /** A Supabase shared pooler host (IPv4, tenant chosen by the user name). */
+  pooled: boolean;
+  /** Supabase's direct host (IPv6 unless the project bought the IPv4 add-on). */
+  directSupabase: boolean;
+  /** The user name as written in the string, minus any password. */
+  user: string | null;
+  host: string | null;
+  /** A pooled user must be `postgres.<project-ref>`, never plain `postgres`. */
+  userHasProjectRef: boolean;
+  /** The password was never filled in. */
+  placeholderPassword: boolean;
+  /** An unescaped `@` or `:` in the password, which silently moves the host. */
+  unescapedPassword: boolean;
+}
+
+export function inspectConnection(raw: string | null | undefined): ConnectionShape {
+  const value = (raw ?? '').trim();
+  let user: string | null = null;
+  let host: string | null = null;
+  try {
+    const url = new URL(value);
+    user = url.username ? decodeURIComponent(url.username) : null;
+    host = url.host || null;
+  } catch {
+    const match = /^[a-z]+:\/\/([^/?#]*)/i.exec(value);
+    const authority = match?.[1] ?? '';
+    const at = authority.lastIndexOf('@');
+    if (at >= 0) {
+      const credentials = authority.slice(0, at);
+      user = credentials.split(':')[0] || null;
+      host = authority.slice(at + 1) || null;
+    }
+  }
+  const authority = /^[a-z]+:\/\/([^/?#]*)/i.exec(value)?.[1] ?? '';
+  const beforeAt = authority.includes('@') ? authority.slice(0, authority.lastIndexOf('@')) : '';
+  return {
+    pooled: /pooler\.supabase\.com/i.test(host ?? value),
+    directSupabase: /^db\.[a-z0-9]+\.supabase\.(co|net)/i.test(host ?? ''),
+    user,
+    host,
+    userHasProjectRef: Boolean(user && user.includes('.')),
+    placeholderPassword: /\[(your[- ]?)?(db[- ]?)?password\]|<password>|your-password/i.test(value),
+    unescapedPassword:
+      (authority.match(/@/g)?.length ?? 0) > 1 || (beforeAt.split(':').length - 1) > 1,
+  };
+}
+
 export function diagnoseConnection(
   message: string | null | undefined,
   connectionString?: string | null
 ): string | null {
   const text = (message ?? '').toLowerCase();
   if (!text) return null;
-  const directSupabase = /@db\.[a-z0-9]+\.supabase\.(co|net)/i.test(connectionString ?? '');
-  const pooled = /pooler\.supabase\.com/i.test(connectionString ?? '');
+  const shape = inspectConnection(connectionString);
+  const { directSupabase, pooled } = shape;
+
+  // Checked before the generic password message: on the shared pooler the
+  // "password authentication failed for user postgres" error is almost always a
+  // user name that is missing its project reference, not a wrong password.
+  if (pooled && !shape.userHasProjectRef && /password|28p01|tenant|user/.test(text)) {
+    return `The shared pooler needs the user name "postgres.<project-ref>" — yours is "${shape.user ?? 'missing'}". Copy Supabase → Connect → Session pooler again, whole; the user is postgres.grjwq... and the password is the database password.`;
+  }
+  if (shape.placeholderPassword) {
+    return 'The connection string still holds its placeholder password. Replace [YOUR-PASSWORD] with the database password (Dashboard → Settings → Database).';
+  }
+  if (shape.unescapedPassword) {
+    return 'The password contains @ or : characters that are not URL-encoded, which breaks the string. URL-encode it (for example @ becomes %40), or reset the password to letters and digits.';
+  }
 
   if (/enetunreach|ehostunreach|eafnosupport|eaddrnotavail/.test(text)) {
     if (directSupabase && !pooled) {
