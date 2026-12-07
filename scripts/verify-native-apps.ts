@@ -208,6 +208,21 @@ assert.match(
   /put\("startScan"/,
   'scan evidence has to reach the shared scoring route'
 );
+assert.match(
+  read('native/android/app/src/main/java/com/booklit/reader/data/ApiClient.kt'),
+  /scan-challenge/,
+  'the phone has to be able to answer a possession challenge'
+);
+assert.match(
+  read('native/windows/Booklit.Windows/Services/ApiClient.cs'),
+  /scan-challenge/,
+  'the desktop app has to be able to answer a possession challenge'
+);
+assert.match(
+  read('native/windows/Booklit.Windows/Services/PageScanner.cs'),
+  /SpineCurvature/,
+  'the desktop app must measure page geometry, not only read text'
+);
 assert.match(androidManifest, /usesCleartextTraffic="false"/, 'release builds must refuse cleartext HTTP');
 assert.match(
   read('native/android/app/src/main/res/xml/backup_rules.xml'),
