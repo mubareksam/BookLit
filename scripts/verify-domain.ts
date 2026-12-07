@@ -8,6 +8,15 @@ import {
 } from '../src/lib/domain/verificationEngine';
 import { computeSignatureDistance } from '../src/lib/domain/ocrService';
 import {
+  FINISHED_BOOK_POINT,
+  JOURNEY_LEVELS,
+  SESSION_POINT,
+  SHELF_CAPACITY,
+  journeyFor,
+  journeyPoints,
+  streakShelves,
+} from '../src/lib/domain/journey';
+import {
   GEOMETRY_FLAT,
   GEOMETRY_PASS,
   TEXT_MATCH_PASS,
@@ -633,6 +642,39 @@ function runDomainTests() {
   // have to import the same numbers, not their own copies.
   assert(TEXT_MATCH_REJECT < TEXT_MATCH_PASS && GEOMETRY_FLAT < GEOMETRY_PASS);
   console.log('✓ Scan evidence (text recall, page geometry, human-review fallback) verified.');
+
+  // --- The habit engine: levels and a shelf, not a tally -------------------
+  assert.equal(SESSION_POINT, 1);
+  assert.equal(FINISHED_BOOK_POINT, 5);
+  assert.deepEqual(
+    JOURNEY_LEVELS.map((level) => level.label),
+    ['First Chapter', 'Dog-eared', 'Marginalia', 'Well-Read', 'Spine-Cracker', 'Grand Librarian']
+  );
+  assert.equal(journeyPoints({ verifiedSessions: 4, booksFinished: 2 }), 14);
+  assert.equal(journeyFor({ verifiedSessions: 0, booksFinished: 0 }).level.id, 'first_chapter');
+  assert.equal(journeyFor({ verifiedSessions: 8, booksFinished: 0 }).level.id, 'dog_eared');
+  assert.equal(journeyFor({ verifiedSessions: 0, booksFinished: 2 }).level.label, 'Dog-eared');
+  const nearTop = journeyFor({ verifiedSessions: 120, booksFinished: 20 });
+  assert.equal(nearTop.level.id, 'spine_cracker');
+  assert(nearTop.toNext > 0 && nearTop.progress >= 0 && nearTop.progress <= 1);
+  const top = journeyFor({ verifiedSessions: 400, booksFinished: 40 });
+  assert.equal(top.level.id, 'grand_librarian');
+  assert.equal(top.next, null);
+  assert.equal(top.progress, 1);
+  // Unverified logging cannot move it: the input is verified counts only.
+  assert.equal(journeyPoints({ verifiedSessions: 0, booksFinished: 0 }), 0);
+
+  const five = streakShelves(5);
+  assert.equal(five.days, 5);
+  assert.equal(five.rows.length, 2, 'one shelf in use, one to grow into');
+  assert.equal(five.rows[0].filter((book) => book.filled).length, 5);
+  assert.equal(five.uncounted, 0);
+  const full = streakShelves(SHELF_CAPACITY * 3 + 4);
+  assert.equal(full.uncounted, 4, 'days past the drawn shelves are counted, not invented');
+  // Deterministic: the same streak draws the same shelf every time and everywhere.
+  assert.deepEqual(streakShelves(9).rows, streakShelves(9).rows);
+  assert.equal(streakShelves(0).rows[0].every((book) => !book.filled), true);
+  console.log('✓ Habit engine (Journey levels, shelf streak) verified.');
 
   console.log('✓ All 13 Booklit v3 social, 1v1 duel, e-reader & anti-cheat invariants verified.');
 }

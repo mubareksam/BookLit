@@ -67,6 +67,7 @@ export async function POST(req: NextRequest) {
       liveCameraVerified?: boolean;
       medium?: 'physical' | 'ebook' | 'audio';
       challengeEligible?: boolean;
+      bookId?: string;
     };
 
     const store = readServerStore();
@@ -263,6 +264,7 @@ export async function POST(req: NextRequest) {
             body.bookTitle ? ` on ${body.bookTitle}` : ''
           }`,
           trustScore: trust,
+          bookId: body.bookId ?? null,
         });
       }
 

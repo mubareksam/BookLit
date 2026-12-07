@@ -476,6 +476,11 @@ export interface ActivityFeedEvent {
     | 'duel_won';
   summary: string;
   trustScore?: number;
+  /**
+   * The book this activity is about, when there is one. Sparks are earned from
+   * readers of the *same* book, so the feed has to carry it.
+   */
+  bookId?: string | null;
   /** Spark counts (Booklit's "like" for verified activity). */
   sparkCount?: number;
   sparkedByMe?: boolean;

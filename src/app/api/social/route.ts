@@ -292,6 +292,36 @@ export async function POST(req: NextRequest) {
       }
 
       const current = new Set(store.sparksByEventId[body.eventId] ?? []);
+
+      // A spark is an endorsement, so it has to come from someone who has read
+      // the thing being endorsed. Not "a user in good standing" — a reader of
+      // this book, with a verified session on it. Nobody sparks themselves.
+      if (!current.has(viewer.id)) {
+        if (event.actorUserId === viewer.id) {
+          return NextResponse.json(
+            { error: 'You cannot spark your own reading. Another reader has to mean it.' },
+            { status: 403 }
+          );
+        }
+        const mySessions = Object.values(
+          (store.usersData[viewer.id]?.sessions ?? {}) as Record<string, { book_id?: string; verified?: boolean }>
+        );
+        const bookId = (event as { bookId?: string | null }).bookId ?? null;
+        const readIt = bookId
+          ? mySessions.some((session) => session.book_id === bookId && session.verified)
+          : mySessions.some((session) => session.verified);
+        if (!readIt) {
+          return NextResponse.json(
+            {
+              error: bookId
+                ? 'Sparks come from readers of the same book. Log a verified session on it, then light this one.'
+                : 'Sparks come from verified readers. Log a verified session first.',
+            },
+            { status: 403 }
+          );
+        }
+      }
+
       let sparked: boolean;
       if (current.has(viewer.id)) {
         current.delete(viewer.id);
