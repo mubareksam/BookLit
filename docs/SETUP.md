@@ -33,21 +33,26 @@ In the Supabase project:
 
 1. Click **Connect** (top of the page).
 2. Choose the tab **Connection string** → **URI**.
-3. You will see something like:
+3. Choose the **Session pooler** tab (not "Direct connection"). It shows:
 
 ```
-postgresql://postgres:PASSWORD@db.abcdefghijkl.supabase.co:5432/postgres
+postgresql://postgres.abcdefghijkl:PASSWORD@aws-0-eu-central-1.pooler.supabase.com:5432/postgres
 ```
 
 4. Press **Copy**, then paste it into your note and replace `PASSWORD` with the
-   password you saved in step 1.
+   password you saved in step 1. Keep the `postgres.abcdefghijkl` user name as it
+   is — that dotted form is what the pooler expects.
 
-Either form works, and Booklit cleans up the extra parameters some dashboards add:
+### Why the pooler, and not the direct string
 
-| String | Use it when |
+| String | Works from Render? |
 | --- | --- |
-| port **5432** (`db.….supabase.co`) | default, simplest |
-| port **6543** (`….pooler.supabase.com`) | the 5432 string times out from your host |
+| **Session pooler** — `aws-0-…pooler.supabase.com:5432` | **Yes. Use this.** |
+| Transaction pooler — `…pooler.supabase.com:6543` | Yes, also fine |
+| Direct — `db.….supabase.co:5432` | **No.** On new projects that host is IPv6-only, and Render has no IPv6 — the error is `connect ENETUNREACH 2a05:…` |
+
+If you already used the direct string and `/api/health` says `writesBlocked`, this
+is the cause; switch to the Session pooler string and save again.
 
 Nothing else from Supabase is needed — no keys, no SQL, no tables.
 
@@ -94,8 +99,8 @@ You want to see:
 - `dataLossRisk: true` → the variable is not set on the service you are looking
   at, or the redeploy has not finished. Check step 3 again.
 - `writesBlocked: true` → the variable is set but the server cannot reach the
-  database. The message next to it says why (wrong password, wrong host, paused
-  project). Fix the value and save again.
+  database. Read `hint`: it is a full sentence naming the fix, and
+  `blockedReason` holds the raw socket error underneath it.
 
 The first request after a change may take 20–30 seconds while the free instance
 wakes up. That is expected.
@@ -149,6 +154,7 @@ It only creates missing tables and reads — it never touches existing readers.
 | `dataLossRisk: true` | No database configured on that service | Step 3; make sure the key is exactly `BOOKLIT_DATABASE_URL` |
 | `writesBlocked: true` | Database unreachable from the server | Read the `blockedReason` value next to it |
 | `password authentication failed` | Wrong password in the string | Supabase → Settings → Database → **Reset database password**, update the variable |
+| `ENETUNREACH`, `2a05:…` | You used the direct `db.…supabase.co` string, which is IPv6-only | Use the **Session pooler** string (step 2) |
 | `getaddrinfo ENOTFOUND` | The host in the string is wrong or truncated | Copy the URI again, whole line |
 | `timeout` / `ETIMEDOUT` | Port 5432 blocked from the host | Use the port **6543** pooler string |
 | Sign-up says *"could not be saved to the database"* | The server cannot write | Same fix as `writesBlocked`; the account was **not** created, so nothing is half-saved |

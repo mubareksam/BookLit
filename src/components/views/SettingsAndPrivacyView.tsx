@@ -52,6 +52,7 @@ export function SettingsAndPrivacyView() {
     dataLossRisk?: boolean;
     writesBlocked?: boolean;
     blockedReason?: string | null;
+    hint?: string | null;
     lastDurableWriteAt?: string | null;
     pendingChanges?: number;
     restoredAccounts?: number;
@@ -422,8 +423,13 @@ export function SettingsAndPrivacyView() {
             the guard doing its job.
           </p>
         ) : null}
+        {storageHealth?.hint && (
+          <p className="text-[11px] text-signal-warn leading-relaxed break-words">
+            {storageHealth.hint}
+          </p>
+        )}
         {(storageHealth?.lastSaveError || storageHealth?.blockedReason) && (
-          <p className="text-[10px] text-signal-danger break-words">
+          <p className="text-[10px] text-ink-mute font-mono break-words">
             {storageHealth.blockedReason || storageHealth.lastSaveError}
           </p>
         )}
