@@ -444,8 +444,10 @@ assert.ok(
 );
 
 assert.ok(
-  read('native/android/app/src/main/java/com/booklit/reader/ui/theme/Theme.kt').includes('fun BooklitTheme(dark: Boolean'),
-  'Android must support a dark stock'
+  read('native/android/app/src/main/java/com/booklit/reader/ui/theme/Theme.kt').includes(
+    'fun BooklitTheme(mode: String'
+  ),
+  'Android must choose its stock by the reader preference, not a boolean'
 );
 assert.ok(
   read('native/android/app/src/main/java/com/booklit/reader/MainActivity.kt').includes('state.appearance'),
@@ -455,6 +457,29 @@ assert.ok(
   read('native/windows/Booklit.Windows/Services/ThemeSwitcher.cs').includes('SolidColorBrush'),
   'the Windows client must be able to change stock at runtime'
 );
+
+// The four stocks are the identity: if one client drops eye-care or e-ink, the
+// same reader gets a different app on a different device.
+const androidTheme = read('native/android/app/src/main/java/com/booklit/reader/ui/theme/Theme.kt');
+for (const palette of ['SepiaPaper', 'EinkPaper']) {
+  assert.ok(androidTheme.includes(palette), `Android must ship the ${palette} stock`);
+}
+const windowsSwitcher = read('native/windows/Booklit.Windows/Services/ThemeSwitcher.cs');
+for (const stock of ['Sepia', 'Eink', '0xF2E4CB', '0xF4F4F1']) {
+  assert.ok(windowsSwitcher.includes(stock), `Windows must ship the ${stock} stock`);
+}
+assert.ok(
+  read('native/windows/Booklit.Windows/MainWindow.xaml').includes('Tag="sepia"'),
+  'the Windows rail must offer eye-care'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/MainWindow.xaml').includes('Tag="eink"'),
+  'the Windows rail must offer e-ink'
+);
+const webTheme = read('src/lib/theme.ts');
+for (const mode of ["'sepia'", "'eink'"]) {
+  assert.ok(webTheme.includes(mode), `the web client must ship the ${mode} stock`);
+}
 
 // ---- One default server ----------------------------------------------------
 
@@ -470,5 +495,5 @@ for (const file of [
 }
 
 console.log(
-  '✓ Native client invariants verified (Compose + WinUI 3, bearer auth, shared scoring, notes, dark stock, iOS PWA metadata, CI artifacts).'
+  '✓ Native client invariants verified (Compose + WinUI 3, bearer auth, shared scoring, notes, four stocks in every client, iOS PWA metadata, CI artifacts).'
 );

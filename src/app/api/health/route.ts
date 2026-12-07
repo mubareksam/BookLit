@@ -13,6 +13,17 @@ import { ensureStoreHydrated, getStoreDiagnostics } from '@/lib/server/store';
  * database is unreachable" from "there is no database", because the fix is
  * different for each.
  */
+/**
+ * HEAD is answered from the process itself: an uptime monitor asking "are you
+ * there?" must not trigger a read, a flush, or a database round-trip.
+ */
+export async function HEAD() {
+  return new NextResponse(null, {
+    status: 200,
+    headers: { 'Cache-Control': 'no-store, max-age=0' },
+  });
+}
+
 export async function GET(req: NextRequest) {
   await ensureStoreHydrated();
   // Settle queued rows first, so `pendingChanges` and `lastDurableWriteAt`

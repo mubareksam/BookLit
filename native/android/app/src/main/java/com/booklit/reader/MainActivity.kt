@@ -30,10 +30,12 @@ class MainActivity : ComponentActivity() {
             // wrong stock for a frame: it is decided before anything is drawn.
             val dark = when (state.appearance) {
                 "dark" -> true
-                "light" -> false
+                "light", "sepia", "eink" -> false
                 else -> isSystemInDarkTheme()
             }
-            BooklitTheme(dark = dark) {
+            // system · light (Warm Paper) · dark (Night Reading) · sepia (Eye-Care)
+            // · eink (Paper). Same four stocks as the web and Windows clients.
+            BooklitTheme(mode = state.appearance) {
                 SideEffect {
                     WindowCompat.getInsetsController(window, window.decorView)
                         .isAppearanceLightStatusBars = !dark

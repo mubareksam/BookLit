@@ -43,6 +43,10 @@ export function SettingsAndPrivacyView() {
   );
   const [goalTarget, setGoalTarget] = useState<number>(user?.reading_goal_target ?? 30);
   const [savedToast, setSavedToast] = useState(false);
+  /** '' → nothing typed, 'armed' → the word is right, 'confirming' → second sheet open. */
+  const [deleteStage, setDeleteStage] = useState<'idle' | 'armed' | 'confirming'>('idle');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const installState = usePwaInstallState();
   const [storageHealth, setStorageHealth] = useState<{
     backend?: string;
@@ -473,30 +477,128 @@ export function SettingsAndPrivacyView() {
           <Trash2 className="w-4 h-4 shrink-0" />
           <span>Delete Account & Data</span>
         </div>
-        <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
-          Permanently erases your account, synced sessions, challenge entries, and local storage.
+        <p className="text-[11px] text-ink-soft leading-relaxed">
+          This erases your account, every verified session, your shelf and notes, tethers,
+          sparks, challenges and your Honest Score history. It cannot be undone.
         </p>
-        <div className="flex flex-col sm:flex-row gap-2 min-w-0">
+        <div className="flex flex-col sm:flex-row gap-2 min-w-0 sm:items-center">
           <input
             type="text"
             value={confirmDeleteText}
-            onChange={(e) => setConfirmDeleteText(e.target.value)}
-            placeholder="Type DELETE to confirm"
-            className="flex-1 min-w-0 rounded-xl border border-signal-danger/40 bg-[color:var(--surface)] px-3 py-2 text-xs font-mono"
+            onChange={(e) => {
+              const value = e.target.value;
+              setConfirmDeleteText(value);
+              setDeleteError(null);
+              setDeleteStage(value.trim().toUpperCase() === 'DELETE' ? 'armed' : 'idle');
+            }}
+            placeholder="Type DELETE to unlock"
+            aria-label="Type DELETE to unlock account deletion"
+            spellCheck={false}
+            autoComplete="off"
+            className="flex-1 min-w-0 rounded-xl border border-signal-danger/40 bg-[color:var(--surface)] px-3 py-2 text-xs font-mono uppercase tracking-[0.18em] placeholder:normal-case placeholder:tracking-normal placeholder:text-ink-mute"
           />
           <button
             type="button"
-            disabled={confirmDeleteText !== 'DELETE'}
-            onClick={async () => {
-              await deleteAccount();
-              setConfirmDeleteText('');
-            }}
-            className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold disabled:opacity-40 shrink-0"
+            disabled={deleteStage === 'idle'}
+            onClick={() => setDeleteStage('confirming')}
+            aria-live="polite"
+            className={
+              deleteStage === 'idle'
+                ? 'px-4 py-2 rounded-xl border border-signal-danger/30 text-signal-danger/60 text-xs font-semibold shrink-0 transition-colors'
+                : 'btn-tear shrink-0'
+            }
           >
-            Delete Forever
+            <Trash2 className="w-3.5 h-3.5" />
+            {deleteStage === 'idle' ? 'Locked' : 'Tear out this page'}
           </button>
         </div>
+        <p className="text-[10px] text-ink-mute">
+          {deleteStage === 'idle'
+            ? 'The button unlocks only when the word is typed exactly.'
+            : 'Unlocked. You will see one more page before anything is removed.'}
+        </p>
+        {deleteError && (
+          <p className="text-[11px] text-signal-danger leading-relaxed">{deleteError}</p>
+        )}
       </div>
+
+      {deleteStage === 'confirming' && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="tear-page-title"
+        >
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={() => setDeleteStage('armed')}
+            className="absolute inset-0 bg-[color:var(--ink)]/45 backdrop-blur-[2px]"
+          />
+          <div className="relative w-full max-w-md card-paper-lift p-5 sm:p-6 space-y-4 anim-rise">
+            <div className="space-y-1.5">
+              <h2 id="tear-page-title" className="font-display text-xl font-semibold">
+                Tear out this page?
+              </h2>
+              <p className="hand text-base text-signal-danger">
+                a torn page does not go back into the book
+              </p>
+            </div>
+            <ul className="space-y-1.5 text-[12px] text-ink-soft">
+              {[
+                'Your account and its sign-in details',
+                'Every verified session, streak and grace day',
+                'Your shelf, TBR list and sticky-note board',
+                'Tethers, sparks received and given',
+                'Honest Score history and journey level',
+              ].map((line) => (
+                <li key={line} className="flex gap-2">
+                  <span aria-hidden className="mt-[0.45em] h-1 w-1 rounded-full bg-signal-danger shrink-0" />
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-[11px] text-ink-mute leading-relaxed">
+              Export first if you want a copy — Settings → Export Reading Archive.
+            </p>
+            <div className="flex flex-col-reverse sm:flex-row gap-2 sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setDeleteStage('armed')}
+                className="btn-ghost justify-center"
+              >
+                Keep my account
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={async () => {
+                  setDeleting(true);
+                  setDeleteError(null);
+                  try {
+                    await deleteAccount();
+                    setConfirmDeleteText('');
+                    setDeleteStage('idle');
+                  } catch (err) {
+                    setDeleteError(
+                      err instanceof Error
+                        ? `Nothing was deleted: ${err.message}`
+                        : 'Nothing was deleted. Try again in a moment.'
+                    );
+                    setDeleteStage('armed');
+                  } finally {
+                    setDeleting(false);
+                  }
+                }}
+                className="btn-tear w-full sm:w-auto"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {deleting ? 'Tearing…' : 'Tear out the page'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -177,22 +177,29 @@ fun ProfileScreen(
                     color = colors.inkMute
                 )
                 SpacerH(Space.sm)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("system" to "System", "light" to "Paper", "dark" to "Dark").forEach { (key, label) ->
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(Radius.chip))
-                                .background(
-                                    if (state.appearance == key) colors.accentSoft else colors.surfaceAlt
-                                )
-                                .clickable { onAppearance(key) }
-                                .padding(horizontal = Space.sm, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = label,
-                                style = BooklitType.small,
-                                color = if (state.appearance == key) colors.accentDeep else colors.inkSoft
-                            )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        listOf("system" to "System", "light" to "Paper", "dark" to "Dark"),
+                        listOf("sepia" to "Eye-care", "eink" to "E-Ink")
+                    ).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { (key, label) ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(Radius.chip))
+                                        .background(
+                                            if (state.appearance == key) colors.accentSoft else colors.surfaceAlt
+                                        )
+                                        .clickable { onAppearance(key) }
+                                        .padding(horizontal = Space.sm, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = BooklitType.small,
+                                        color = if (state.appearance == key) colors.accentDeep else colors.inkSoft
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -240,7 +247,7 @@ fun ProfileScreen(
                 InkDivider()
                 SpacerH(Space.sm)
                 Text(
-                    text = "Booklit 1.4 · paper, ink, spruce · native Android, no embedded browser",
+                    text = "Booklit 1.5 · paper, ink, spruce · native Android, no embedded browser",
                     style = BooklitType.small,
                     color = colors.inkMute
                 )

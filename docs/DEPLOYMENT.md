@@ -136,6 +136,24 @@ kilobytes; 200 of them land in the low tens of megabytes, well inside the free
 deletes the working directory to simulate a recycled container, and asserts that
 all 200 accounts and shelves come back, with sign-in working for the last one.
 
+### Keep the desk warm (free tier only)
+
+A free instance sleeps after ~15 quiet minutes, and the next reader waits 20–40
+seconds for it. Point a free uptime monitor at the ping route every 5–10 minutes:
+
+```
+https://<your-service>.onrender.com/api/ping
+```
+
+`/api/ping` answers in a millisecond and touches nothing — no store hydration, no
+database write. `/api/health` is for humans (it reads the database and reports
+layout, risk and pending rows); do not monitor that one.
+
+Clients already behave well when the instance is cold: after three seconds the
+page says "waking up your desk…", after twenty-five it offers a retry, and the
+landing copy is in the server-rendered HTML, so the first byte is never a blank
+screen.
+
 Keeping it lean is deliberate:
 
 - the activity feed is capped at 120 events;

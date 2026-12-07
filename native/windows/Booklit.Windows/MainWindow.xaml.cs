@@ -132,8 +132,10 @@ public sealed partial class MainWindow : Window
         ThemeSwitcher.Set(mode);
         StatusLabel.Text = mode switch
         {
-            ThemeSwitcher.Dark => "dark stock",
-            ThemeSwitcher.Light => "paper",
+            ThemeSwitcher.Dark => "night reading",
+            ThemeSwitcher.Light => "warm paper",
+            ThemeSwitcher.Sepia => "eye-care",
+            ThemeSwitcher.Eink => "paper · e-ink",
             _ => "following the system",
         };
     }

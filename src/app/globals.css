@@ -25,6 +25,8 @@
     --on-accent: #fbf7ef;
     --accent-soft: #d7e8e0;
     --press: rgba(27, 23, 18, 0.16);
+    --danger: #a33a2a;
+    --warn: #b4761f;
     --grain: 0.5;
   }
 
@@ -45,7 +47,87 @@
     --on-accent: #12100c;
     --accent-soft: #1f3a30;
     --press: rgba(0, 0, 0, 0.5);
+    --danger: #e48d7b;
+    --warn: #e0a860;
     --grain: 0.16;
+  }
+
+  /* Eye-Care: the same paper, aged. Lower contrast on purpose — long sessions
+     should not feel like staring at a lit screen. */
+  .sepia {
+    color-scheme: light;
+    --paper: #f2e4cb;
+    --surface: #f7ecd8;
+    --surface-2: #ebdcc0;
+    --line: #ddcaa8;
+    --line-strong: #c9b28c;
+    --ink: #3b2e1f;
+    --ink-soft: #6b5943;
+    --ink-mute: #8d7a61;
+    --accent: #7a5a2a;
+    --accent-deep: #5c421c;
+    --accent-hover: #5c421c;
+    --on-accent: #f7ecd8;
+    --accent-soft: #e6d3ad;
+    --press: rgba(59, 46, 31, 0.16);
+    --danger: #8c3a2a;
+    --warn: #8a5f1c;
+    --grain: 0.42;
+  }
+
+  /* Paper / E-Ink: no shadows, no gradients, no texture. Hierarchy comes from
+     space and type weight; every surface is separated by a single 1px rule. */
+  .eink {
+    color-scheme: light;
+    --paper: #f4f4f1;
+    --surface: #fafaf8;
+    --surface-2: #eeeeea;
+    --line: #c9c9c2;
+    --line-strong: #9a9a92;
+    --ink: #14140f;
+    --ink-soft: #43433c;
+    --ink-mute: #6a6a61;
+    --accent: #14140f;
+    --accent-deep: #000000;
+    --accent-hover: #2a2a24;
+    --on-accent: #fafaf8;
+    --accent-soft: #e6e6e1;
+    --press: rgba(20, 20, 15, 0.2);
+    --danger: #14140f;
+    --warn: #43433c;
+    --grain: 0;
+  }
+
+  .eink body,
+  .eink .card-paper,
+  .eink .card-paper-lift {
+    background-image: none !important;
+    box-shadow: none !important;
+    border: 1px solid var(--line-strong) !important;
+  }
+  .eink .marker,
+  .eink .paper-ruled {
+    background-image: none !important;
+    background-color: transparent !important;
+    border-bottom: 2px solid var(--ink);
+  }
+  .eink * {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+    text-shadow: none !important;
+    filter: none !important;
+  }
+  .eink .btn-primary,
+  .eink .btn-tear {
+    box-shadow: none !important;
+    border-radius: 0.35rem;
+  }
+  .eink .btn-tear {
+    clip-path: none;
+  }
+  .sepia .card-paper-lift,
+  .eink .card-paper-lift {
+    box-shadow: none;
   }
 
   /* `clip` rather than `hidden`: hidden turns the viewport into a scroll
@@ -283,6 +365,11 @@
     animation: marker-slide 220ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
   }
 
+  /* A sheet laid on the desk: used for dialogs and the note composer. */
+  .anim-rise {
+    animation: sheet-in 220ms cubic-bezier(0.16, 0.84, 0.3, 1) both;
+  }
+
   .card-paper-lift {
     @apply card-paper;
     box-shadow:
@@ -334,6 +421,94 @@
     opacity: 0.5;
     transform: none;
     box-shadow: none;
+  }
+
+  /* The one solid action on a page: spruce ink on paper, never a glassy gradient. */
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.7rem 1.05rem;
+    border-radius: 0.85rem;
+    background-color: var(--accent);
+    color: var(--on-accent);
+    border: 1px solid var(--accent-deep);
+    font-size: 0.8125rem;
+    font-weight: 650;
+    letter-spacing: 0.01em;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      0 10px 22px -18px rgba(27, 23, 18, 0.85);
+    transition:
+      background-color 160ms ease-out,
+      border-color 160ms ease-out,
+      box-shadow 160ms ease-out,
+      color 160ms ease-out;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+  .btn-primary:active:not(:disabled) {
+    transform: none;
+    box-shadow: inset 0 2px 6px var(--press);
+  }
+  .btn-primary:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+  .btn-primary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  /* "Tear out the page": the destructive action, drawn as a torn sheet. */
+  .btn-tear {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.7rem 1.15rem 0.95rem;
+    border: 1px solid color-mix(in srgb, var(--danger, #a33a2a) 70%, transparent);
+    border-bottom: none;
+    border-radius: 0.7rem 0.7rem 0 0;
+    background-color: var(--danger, #a33a2a);
+    color: #fdf7f5;
+    font-size: 0.8125rem;
+    font-weight: 650;
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% 88%,
+      92% 100%,
+      84% 88%,
+      76% 100%,
+      68% 88%,
+      60% 100%,
+      52% 88%,
+      44% 100%,
+      36% 88%,
+      28% 100%,
+      20% 88%,
+      12% 100%,
+      4% 88%,
+      0 96%
+    );
+    transition: background-color 160ms ease-out, opacity 160ms ease-out;
+  }
+  .btn-tear:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--danger, #a33a2a) 88%, #000 12%);
+  }
+  .btn-tear:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .btn-tear:focus-visible {
+    outline: 2px solid var(--danger, #a33a2a);
+    outline-offset: 3px;
   }
 
   .btn-ghost {

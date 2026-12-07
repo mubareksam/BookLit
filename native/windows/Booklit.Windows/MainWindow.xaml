@@ -125,13 +125,22 @@
                             </StackPanel>
                         </Border>
                         <!-- Signing in is a door inside the app, never a wall in front of it. -->
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <Button Content="System" Tag="system" Style="{StaticResource GhostButton}"
-                                    FontSize="10" MinWidth="0" Padding="8,4" Click="Appearance_Click" />
-                            <Button Content="Paper" Tag="light" Style="{StaticResource GhostButton}"
-                                    FontSize="10" MinWidth="0" Padding="8,4" Click="Appearance_Click" />
-                            <Button Content="Dark" Tag="dark" Style="{StaticResource GhostButton}"
-                                    FontSize="10" MinWidth="0" Padding="8,4" Click="Appearance_Click" />
+                        <StackPanel Orientation="Vertical" Spacing="3">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <Button Content="System" Tag="system" Style="{StaticResource GhostButton}"
+                                        FontSize="10" MinWidth="0" Padding="8,4" Click="Appearance_Click" />
+                                <Button Content="Paper" Tag="light" Style="{StaticResource GhostButton}"
+                                        FontSize="10" MinWidth="0" Padding="8,4" Click="Appearance_Click" />
+                                <Button Content="Dark" Tag="dark" Style="{StaticResource GhostButton}"
+                                        FontSize="10" MinWidth="0" Padding="8,4" Click="Appearance_Click" />
+                            </StackPanel>
+                            <!-- Eye-care and e-ink are stocks, not filters: same four in every client. -->
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <Button Content="Eye-care" Tag="sepia" Style="{StaticResource GhostButton}"
+                                        FontSize="10" MinWidth="0" Padding="8,4" Click="Appearance_Click" />
+                                <Button Content="E-Ink" Tag="eink" Style="{StaticResource GhostButton}"
+                                        FontSize="10" MinWidth="0" Padding="8,4" Click="Appearance_Click" />
+                            </StackPanel>
                         </StackPanel>
                         <Button x:Name="AccountButton" Content="Sign in / create account"
                                 Style="{StaticResource GhostButton}" Click="Account_Click" />
