@@ -47,6 +47,7 @@ import {
 } from '@/lib/db/dexie';
 import { estimateUserGenreSpeed } from '@/lib/domain/speedModel';
 import { findCurableStrikeSession, scoreReadingSession } from '@/lib/domain/verificationEngine';
+import { evaluateEreaderSeal } from '@/lib/domain/ereaderSeal';
 import { haptic } from '@/lib/haptics';
 import {
   applyThemePreference,
@@ -90,6 +91,17 @@ interface SessionEvidencePayload {
   endScan?: SessionScanPayload | null;
   /** Signed receipt from a passed possession challenge. */
   challengeReceipt?: string | null;
+  /**
+   * E-book sessions: foreground time, the pages turned in the app, the words
+   * typed from those pages, and the timed checks. Judged by `ereaderSeal.ts`.
+   */
+  ereader?: {
+    wallSeconds?: number;
+    foregroundSeconds?: number;
+    pageTurns?: { at: number; page: number }[];
+    anchors?: { page: number; text: string; at: number }[];
+    probes?: { asked: number; passed: number } | null;
+  } | null;
   /** Digital reading: what the reader actually had on screen. */
   digital?: {
     visiblePageRatio?: number;
@@ -1424,10 +1436,28 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      // The E-Reader Seal, judged here with the same rules the server uses for the
+      // native clients. Time is credited between turned pages, in the foreground.
+      const seal =
+        draft.medium === 'ebook'
+          ? evaluateEreaderSeal({
+              wallSeconds:
+                evidence?.ereader?.wallSeconds ??
+                Math.max(1, Math.round((endedAt.getTime() - new Date(startedAtIso).getTime()) / 1000)),
+              foregroundSeconds: evidence?.ereader?.foregroundSeconds ?? 0,
+              startPage: draft.start_page,
+              endPage: payload.endPage,
+              pageTurns: evidence?.ereader?.pageTurns ?? [],
+              anchors: evidence?.ereader?.anchors ?? [],
+              probes: evidence?.ereader?.probes ?? null,
+            })
+          : null;
+
       const scoring = scoreReadingSession({
         medium: draft.medium,
         book,
         wpmBand,
+        ereaderSeal: seal,
         startedAtIso,
         endedAtIso: endedAt.toISOString(),
         monotonicElapsedSeconds: monotonicSeconds,
@@ -1548,6 +1578,42 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         is_cure_for_session_id: curedTargetSession?.id ?? null,
         synced: isOnline,
         notes: payload.notes,
+        // The proof travels with the session into the database.
+        evidence: {
+          scan:
+            startEvidence || endEvidence || challengeResult
+              ? {
+                  start: startEvidence
+                    ? {
+                        verdict: startEvidence.verdict,
+                        textMatchRatio: startEvidence.textMatchRatio,
+                        geometryScore: startEvidence.geometryScore,
+                        flatScreenSuspected: startEvidence.flatScreenSuspected,
+                      }
+                    : null,
+                  end: endEvidence
+                    ? {
+                        verdict: endEvidence.verdict,
+                        textMatchRatio: endEvidence.textMatchRatio,
+                        geometryScore: endEvidence.geometryScore,
+                        flatScreenSuspected: endEvidence.flatScreenSuspected,
+                      }
+                    : null,
+                  challenge: challengeResult,
+                  underReview,
+                }
+              : null,
+          ereaderSeal: seal,
+          digital: evidence?.digital
+            ? {
+                visiblePageRatio: evidence.digital.visiblePageRatio ?? null,
+                eligiblePages: evidence.digital.eligiblePages ?? null,
+                chunkDwellSatisfied: evidence.digital.chunkDwellSatisfied ?? null,
+                comprehensionProbes: evidence.digital.comprehensionProbes ?? null,
+                aggregateWpm,
+              }
+            : null,
+        },
       };
 
       const createdEvents: VerificationEvent[] = [];

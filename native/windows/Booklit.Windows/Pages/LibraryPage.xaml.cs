@@ -126,11 +126,65 @@ public sealed partial class LibraryPage : Page
         {
             logButton.Click += async (_, _) => await SessionDialog.StartAsync(XamlRoot, book);
         }
+        // The shelf's own actions: moved bookmark, closed book, waiting pile.
+        // Each one is a server write, so the phone and the website agree.
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            Margin = new Thickness(0, 4, 0, 0),
+        };
+        actions.Children.Add(ShelfButton("Move the bookmark", async () =>
+        {
+            var box = new TextBox
+            {
+                Text = book.CurrentPage.ToString(),
+                Header = $"Page you are on (of {book.PageCount})",
+                Style = (Style)Application.Current.Resources["InkTextBox"],
+            };
+            var dialog = new ContentDialog
+            {
+                Title = book.Title,
+                Content = box,
+                PrimaryButtonText = "Save",
+                CloseButtonText = "Not now",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = XamlRoot,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            if (!int.TryParse(box.Text, out var page) || page < 0) return;
+            await App.Api.UpdateBookAsync(book.Id, currentPage: page);
+            Render();
+        }));
+        actions.Children.Add(ShelfButton(book.Status == "finished" ? "Re-read" : "Finished", async () =>
+        {
+            await App.Api.UpdateBookAsync(book.Id, status: "finished");
+            Render();
+        }));
+        actions.Children.Add(ShelfButton("Waiting pile", async () =>
+        {
+            await App.Api.UpdateBookAsync(book.Id, status: "tbr");
+            Render();
+        }));
+        info.Children.Add(actions);
+
         Grid.SetColumn(info, 1);
         grid.Children.Add(info);
 
         card.Child = grid;
         return card;
+    }
+
+    private static Button ShelfButton(string label, Func<Task> onClick)
+    {
+        var button = new Button
+        {
+            Content = label,
+            Style = (Style)Application.Current.Resources["GhostButton"],
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        button.Click += async (_, _) => await onClick();
+        return button;
     }
 
     private void Reading_Click(object sender, RoutedEventArgs e) { _filter = "reading"; Render(); }

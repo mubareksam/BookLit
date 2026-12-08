@@ -549,6 +549,137 @@ for (const file of [
   );
 }
 
+// ---- The E-Reader Seal, on every client ------------------------------------
+//
+// An e-book session is proved by pages turned, not by pressing Start. Every
+// client must collect the same four things and send them to the same judge, and
+// none of them may still offer a "still reading?" tap that measures nothing.
+
+const androidSessionFlow = read(
+  'native/android/app/src/main/java/com/booklit/reader/ui/screens/SessionFlow.kt'
+);
+const androidViewModel = read('native/android/app/src/main/java/com/booklit/reader/BooklitViewModel.kt');
+const androidRepo = read('native/android/app/src/main/java/com/booklit/reader/data/BooklitRepository.kt');
+const windowsRunner = read('native/windows/Booklit.Windows/Services/SessionRunner.cs');
+const windowsDialog = read('native/windows/Booklit.Windows/Pages/SessionDialog.cs');
+
+for (const [name, source] of [
+  ['Android view model', androidViewModel],
+  ['Windows session runner', windowsRunner],
+] as const) {
+  for (const signal of ['foregroundseconds', 'pageturns', 'anchors', 'probes']) {
+    assert.ok(
+      source.toLowerCase().includes(signal),
+      `${name} must collect the seal's ${signal}`
+    );
+  }
+}
+assert.ok(
+  androidRepo.includes('ereader') && androidRepo.includes('medium'),
+  'the Android repository must forward the medium and the seal payload'
+);
+assert.ok(
+  windowsDialog.includes('foregroundSeconds') && windowsDialog.includes('pageTurns'),
+  'the Windows dialog must send the seal payload it collected'
+);
+
+assert.ok(
+  androidSessionFlow.includes('Turned the page') && androidSessionFlow.includes('onTurnPage'),
+  'the Android session sheet must seal a reading by turning pages'
+);
+assert.ok(
+  androidViewModel.includes('fun turnPage') && androidViewModel.includes('fun saveAnchor'),
+  'the Android view model must record turns and recall anchors'
+);
+assert.ok(
+  androidViewModel.includes('LifecycleEventEffect') || androidSessionFlow.includes('LifecycleEventEffect'),
+  'Android must count foreground time from the real lifecycle, not a guess'
+);
+assert.ok(
+  androidSessionFlow.includes('setAppForeground') || androidSessionFlow.includes('onForeground'),
+  'the Android sheet must report foreground state to the seal'
+);
+assert.ok(
+  windowsRunner.includes('TurnPage') && windowsRunner.includes('NoteForeground'),
+  'Windows must turn pages and track window focus for the seal'
+);
+assert.ok(
+  windowsDialog.includes('EreaderPayload') && windowsApi.includes('["medium"] = medium'),
+  'Windows must send the medium and the seal payload to the server'
+);
+assert.ok(
+  windowsRunner.includes('CreditedMinutes') && windowsDialog.includes('CreditedMinutes'),
+  'Windows must show credited reading time, not the wall clock'
+);
+
+// The fake flow is gone everywhere. A presence tap that credits an absent reader
+// is exactly what this round removed.
+const webRunner = read('src/components/SessionRunnerModal.tsx');
+for (const [name, source] of [
+  ['web', webRunner],
+  ['Android', androidSessionFlow],
+  ['Windows', windowsDialog],
+] as const) {
+  assert.ok(
+    !source.includes('Still reading? Tap to confirm'),
+    `${name} must not ask for a presence tap that proves nothing`
+  );
+}
+assert.ok(
+  webRunner.includes('evaluateEreaderSeal') === false,
+  'the seal is evaluated in the session store, not inside the component'
+);
+assert.ok(
+  read('src/context/BooklitContext.tsx').includes('evaluateEreaderSeal'),
+  'the web session store must seal e-book sessions with the shared rules'
+);
+assert.ok(
+  read('src/app/api/sessions/score/route.ts').includes('evaluateEreaderSeal'),
+  'the server must seal native e-book sessions itself rather than trusting the client'
+);
+
+// ---- Books are created by the server, not by the client --------------------
+//
+// A client that invents a book id can shelve the same book twice, once per
+// device, and a client that pushes a whole record overwrites fields it never
+// saw. `/api/books` is the one writer.
+
+assert.ok(
+  fs.existsSync(path.join(root, 'src/app/api/books/route.ts')),
+  '/api/books must exist: one server-side writer for books, status and progress'
+);
+const booksRoute = read('src/app/api/books/route.ts');
+for (const action of ["'add'", "'update'", "'remove'"]) {
+  assert.ok(booksRoute.includes(action), `/api/books must handle ${action}`);
+}
+assert.ok(
+  booksRoute.includes('crypto.randomUUID()'),
+  'the server, not the phone, must decide a new book id'
+);
+assert.ok(
+  !androidRepo.includes('book-${UUID.randomUUID()}'),
+  'Android must not invent book ids any more'
+);
+assert.ok(
+  androidRepo.includes('api.book(') && androidRepo.includes('updateBook'),
+  'Android must add and change books through the server'
+);
+assert.ok(
+  !windowsApi.includes('book-{Guid.NewGuid()}'),
+  'Windows must not invent book ids any more'
+);
+assert.ok(
+  windowsApi.includes('"/api/books"') && windowsApi.includes('UpdateBookAsync'),
+  'Windows must add and change books through the server'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/screens/BookSheet.kt').includes(
+    'onStatus'
+  ),
+  'Android must offer the shelf actions (finished, waiting pile, set aside)'
+);
+
 console.log(
   '✓ Native client invariants verified (Compose + WinUI 3, bearer auth, shared scoring, notes, four stocks in every client, iOS PWA metadata, CI artifacts).'
 );
+console.log('✓ E-Reader Seal parity verified (pages turned, foreground clock, recall anchors, no presence taps).');

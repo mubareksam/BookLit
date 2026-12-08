@@ -19,6 +19,9 @@ import com.booklit.reader.data.SessionVerdict
 import com.booklit.reader.data.Snapshot
 import java.time.Instant
 import java.util.UUID
+import kotlin.random.Random
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +58,8 @@ data class UiState(
     val duels: List<DuelRow> = emptyList(),
     /** A session in progress: the clock, the pages and the evidence. */
     val session: LiveSession? = null,
+    /** The book whose actions are open: status, page, the pile, removal. */
+    val bookSheet: Book? = null,
     val verdict: SessionVerdict? = null,
     val moreOpen: Boolean = false
 ) {
@@ -72,6 +77,12 @@ data class UiState(
 }
 
 /** The three steps of an honest log: open the book, read, close it. */
+/** One page turned while reading, and when (seconds into the session). */
+data class PageTurn(val at: Long, val page: Int)
+
+/** A few words typed from the page just finished — proof the words changed. */
+data class RecallAnchor(val page: Int, val at: Long, val text: String)
+
 data class LiveSession(
     val book: Book,
     val step: Int = 0,
@@ -92,9 +103,32 @@ data class LiveSession(
     val challengeBusy: Boolean = false,
     /** Signed receipt: this reader answered for an earlier page. */
     val challengeReceipt: String? = null,
-    val challengeNote: String? = null
+    val challengeNote: String? = null,
+    /**
+     * Paper or e-reader. The two are not the same kind of evidence: paper is
+     * proved by a scan of the page, an e-reader by pages actually turned.
+     */
+    val medium: String = "physical",
+    /** The pages turned in the app, in order. This is the e-reader's evidence. */
+    val pageTurns: List<PageTurn> = emptyList(),
+    val anchors: List<RecallAnchor> = emptyList(),
+    /** Seconds the app was actually in front. Background time is never credited. */
+    val foregroundSeconds: Long = 0L,
+    val probesAsked: Int = 0,
+    val probesPassed: Int = 0,
+    /** A timed check is open and only a page turn can answer it. */
+    val probeOpen: Boolean = false,
+    val probeSecondsLeft: Int = 0,
+    /** Every fourth turn asks for a few words from the page just finished. */
+    val anchorsDue: Boolean = false,
+    val anchorDraft: String = "",
+    val sealNote: String? = null
 ) {
     val minutes: Double get() = Math.round(elapsedSeconds / 6.0) / 10.0
+    val isEreader: Boolean get() = medium == "ebook"
+    /** Where the reader is now, according to the turns they recorded. */
+    val pageNow: Int get() = startPage + pageTurns.size + 1
+    val creditedMinutes: Double get() = Math.round(foregroundSeconds / 6.0) / 10.0
 }
 
 class BooklitViewModel(application: Application) : AndroidViewModel(application) {
@@ -263,6 +297,18 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
 
     private var clock: Job? = null
 
+    /**
+     * Whether the app is in front. Background time is not reading time, and the
+     * e-reader seal measures the difference instead of taking the phone's word.
+     */
+    private var appForeground = true
+
+    fun setAppForeground(value: Boolean) {
+        appForeground = value
+    }
+
+    private var probeJob: Job? = null
+
     /** Starts the monotonic clock. Elapsed time is measured, never typed in. */
     fun startClock() {
         val current = _state.value.session ?: return
@@ -274,14 +320,20 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
                 startedAtIso = if (current.startedAtIso.isBlank()) Instant.now().toString() else current.startedAtIso
             )
         )
+        if (current.medium == "ebook") scheduleProbes()
         clock?.cancel()
         clock = viewModelScope.launch {
             while (true) {
                 delay(1000)
                 val live = _state.value.session ?: break
                 if (!live.running) break
+                val counting = live.medium == "ebook" && appForeground
                 _state.value = _state.value.copy(
-                    session = live.copy(elapsedSeconds = live.elapsedSeconds + 1)
+                    session = live.copy(
+                        elapsedSeconds = live.elapsedSeconds + 1,
+                        foregroundSeconds =
+                            if (counting) live.foregroundSeconds + 1 else live.foregroundSeconds
+                    )
                 )
             }
         }
@@ -289,17 +341,129 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
 
     fun pauseClock() {
         clock?.cancel()
-        updateSession { it.copy(running = false) }
+        probeJob?.cancel()
+        updateSession { it.copy(running = false, probeOpen = false, probeSecondsLeft = 0) }
     }
 
     fun finishReading() {
         clock?.cancel()
-        updateSession { it.copy(step = 2, running = false) }
+        probeJob?.cancel()
+        updateSession {
+            it.copy(
+                step = 2,
+                running = false,
+                endPage = if (it.isEreader) it.pageNow.toString() else it.endPage
+            )
+        }
     }
 
     fun cancelSession() {
         clock?.cancel()
+        probeJob?.cancel()
         _state.value = _state.value.copy(session = null)
+    }
+
+    // --- The E-Reader Seal, on the phone ------------------------------------
+
+    fun setMedium(medium: String) {
+        updateSession { it.copy(medium = medium) }
+    }
+
+    /**
+     * A page turn: the one action an e-reader reader actually performs.
+     *
+     * It records when and where, answers any timed check that is open, and every
+     * fourth turn asks for the opening words of the page just left, so the next
+     * session can be proved against the same reader's own transcript.
+     */
+    fun turnPage() {
+        val live = _state.value.session ?: return
+        if (!live.isEreader) return
+        val page = live.pageNow
+        val answered = live.probeOpen
+        val nextCount = live.pageTurns.size + 1
+        _state.value = _state.value.copy(
+            session = live.copy(
+                pageTurns = live.pageTurns + PageTurn(at = live.elapsedSeconds, page = page),
+                endPage = page.toString(),
+                probeOpen = false,
+                probeSecondsLeft = 0,
+                probesPassed = if (answered) live.probesPassed + 1 else live.probesPassed,
+                anchorsDue = nextCount % 4 == 0,
+                anchorDraft = "",
+                sealNote = when {
+                    answered -> "Timed check answered by turning the page."
+                    nextCount % 4 == 0 -> "Type the opening words of page ${page - 1}."
+                    else -> live.sealNote
+                }
+            )
+        )
+    }
+
+    fun updateAnchorDraft(text: String) {
+        updateSession { it.copy(anchorDraft = text) }
+    }
+
+    fun saveAnchor() {
+        val live = _state.value.session ?: return
+        val text = live.anchorDraft.trim()
+        if (text.split(Regex("\\s+")).count { it.isNotBlank() } < 3) {
+            updateSession { it.copy(sealNote = "A few words, not one — type the opening of that page.") }
+            return
+        }
+        _state.value = _state.value.copy(
+            session = live.copy(
+                anchors = live.anchors + RecallAnchor(page = live.pageNow - 1, at = live.elapsedSeconds, text = text),
+                anchorsDue = false,
+                anchorDraft = "",
+                sealNote = null
+            )
+        )
+    }
+
+    /**
+     * Timed checks, every 4–9 minutes, answered only by turning a page.
+     *
+     * They are not a "still reading?" button. Someone who walked away has nothing
+     * to turn, the window closes, and the check fails by silence.
+     */
+    private fun scheduleProbes() {
+        probeJob?.cancel()
+        probeJob = viewModelScope.launch {
+            while (true) {
+                delay((4 + Random.nextLong(5)) * 60_000L)
+                val live = _state.value.session ?: break
+                if (!live.isEreader || !live.running) continue
+                _state.value = _state.value.copy(
+                    session = live.copy(
+                        probeOpen = true,
+                        probeSecondsLeft = 120,
+                        probesAsked = live.probesAsked + 1,
+                        sealNote = "Turn the page to keep this session sealed."
+                    )
+                )
+                var left = 120
+                while (left > 0) {
+                    delay(1_000L)
+                    left -= 1
+                    val now = _state.value.session ?: break
+                    if (!now.probeOpen) break
+                    _state.value = _state.value.copy(
+                        session = now.copy(probeSecondsLeft = left)
+                    )
+                }
+                val after = _state.value.session ?: break
+                if (after.probeOpen) {
+                    _state.value = _state.value.copy(
+                        session = after.copy(
+                            probeOpen = false,
+                            probeSecondsLeft = 0,
+                            sealNote = "A timed check was missed."
+                        )
+                    )
+                }
+            }
+        }
     }
 
     private var challengeToken: String? = null
@@ -389,13 +553,25 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
 
     fun submitSession() {
         val live = _state.value.session ?: return
-        val endPage = live.endPage.toIntOrNull()
+        val endPage = if (live.isEreader) live.pageNow else live.endPage.toIntOrNull()
         if (endPage == null) {
             _state.value = _state.value.copy(error = "Enter the page you stopped on.")
             return
         }
         if (endPage <= live.startPage) {
             _state.value = _state.value.copy(error = "The end page has to be past the start page.")
+            return
+        }
+        if (live.isEreader && live.pageTurns.isEmpty()) {
+            _state.value = _state.value.copy(
+                error = "No page was turned, so no reading happened. Turn the page as you finish each one."
+            )
+            return
+        }
+        if (live.isEreader && live.anchorsDue) {
+            _state.value = _state.value.copy(
+                error = "Type the opening words of the page you just finished first."
+            )
             return
         }
         if (live.elapsedSeconds < 60) {
@@ -418,7 +594,40 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
                     notes = "",
                     startScan = live.startScan,
                     endScan = live.endScan,
-                    challengeReceipt = live.challengeReceipt
+                    challengeReceipt = live.challengeReceipt,
+                    medium = live.medium,
+                    ereader = if (live.isEreader) {
+                        JSONObject()
+                            .put("wallSeconds", live.elapsedSeconds)
+                            .put("foregroundSeconds", live.foregroundSeconds)
+                            .put(
+                                "pageTurns",
+                                JSONArray().apply {
+                                    live.pageTurns.forEach { turn ->
+                                        put(JSONObject().put("at", turn.at).put("page", turn.page))
+                                    }
+                                }
+                            )
+                            .put(
+                                "anchors",
+                                JSONArray().apply {
+                                    live.anchors.forEach { anchor ->
+                                        put(
+                                            JSONObject()
+                                                .put("page", anchor.page)
+                                                .put("at", anchor.at)
+                                                .put("text", anchor.text)
+                                        )
+                                    }
+                                }
+                            )
+                            .put(
+                                "probes",
+                                JSONObject()
+                                    .put("asked", live.probesAsked)
+                                    .put("passed", live.probesPassed)
+                            )
+                    } else null
                 )
                 val snapshot = repository.snapshot()
                 _state.value = _state.value.copy(
@@ -562,6 +771,78 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
             _state.value = _state.value.copy(searching = true)
             val results = runCatching { repository.search(query) }.getOrDefault(emptyList())
             _state.value = _state.value.copy(searching = false, searchResults = results)
+        }
+    }
+
+    // --- The book sheet: every action a website reader has ------------------
+    // Status, progress and rating are written through the server, so the shelf
+    // on the phone and the shelf in the browser are the same shelf.
+
+    fun openBook(book: Book) {
+        _state.value = _state.value.copy(bookSheet = book)
+    }
+
+    fun closeBook() {
+        _state.value = _state.value.copy(bookSheet = null)
+    }
+
+    fun setBookStatus(book: Book, status: String) {
+        if (!requireAccount()) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true, error = null)
+            try {
+                val snapshot = repository.updateBook(book.id, status = status)
+                _state.value = _state.value.copy(
+                    busy = false,
+                    snapshot = snapshot,
+                    bookSheet = snapshot.books.firstOrNull { it.id == book.id },
+                    notice = when (status) {
+                        "finished" -> "“${book.title}” closed. That is a book read."
+                        "tbr" -> "“${book.title}” put on the waiting pile."
+                        "paused" -> "“${book.title}” set aside."
+                        else -> "“${book.title}” is back in your hands."
+                    }
+                )
+            } catch (err: Exception) {
+                _state.value = _state.value.copy(busy = false, error = err.message ?: "The book did not save.")
+            }
+        }
+    }
+
+    fun updateBookPage(book: Book, page: Int) {
+        if (!requireAccount()) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true, error = null)
+            try {
+                val snapshot = repository.updateBook(book.id, currentPage = page)
+                val updated = snapshot.books.firstOrNull { it.id == book.id }
+                _state.value = _state.value.copy(
+                    busy = false,
+                    snapshot = snapshot,
+                    bookSheet = updated,
+                    notice = updated?.let { "Page ${it.currentPage} of ${it.pageCount} saved." }
+                )
+            } catch (err: Exception) {
+                _state.value = _state.value.copy(busy = false, error = err.message ?: "The page did not save.")
+            }
+        }
+    }
+
+    fun removeBook(book: Book) {
+        if (!requireAccount()) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true, error = null)
+            try {
+                val snapshot = repository.removeBook(book.id)
+                _state.value = _state.value.copy(
+                    busy = false,
+                    snapshot = snapshot,
+                    bookSheet = null,
+                    notice = "“${book.title}” taken off the shelf."
+                )
+            } catch (err: Exception) {
+                _state.value = _state.value.copy(busy = false, error = err.message ?: "The book did not go away.")
+            }
         }
     }
 

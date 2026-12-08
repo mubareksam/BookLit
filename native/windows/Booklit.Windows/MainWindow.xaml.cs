@@ -28,7 +28,18 @@ public sealed partial class MainWindow : Window
 
         // The session bar keeps its own clock: one tick a second, only while a
         // session is running.
-        _clockTick.Tick += (_, _) => UpdateSessionBar();
+        _clockTick.Tick += (_, _) =>
+        {
+            SessionRunner.Current?.Tick(DateTimeOffset.Now);
+            UpdateSessionBar();
+        };
+
+        // Losing focus is the desktop's way of walking away from the book.
+        Activated += (_, args) =>
+        {
+            SessionRunner.Current?.NoteForeground(
+                args.WindowActivationState != WindowActivationState.Deactivated);
+        };
         SessionRunner.Changed += () =>
         {
             DispatcherQueue.TryEnqueue(() =>
@@ -101,7 +112,12 @@ public sealed partial class MainWindow : Window
         var wasHidden = SessionBar.Visibility != Visibility.Visible;
         SessionBar.Visibility = Visibility.Visible;
         SessionBook.Text = $"{live.Book.Title} · from page {live.StartPage}";
-        SessionClock.Text = $"{live.ClockLabel} · {live.Minutes:0.0} min on the clock";
+        SessionClock.Text = live.IsEreader
+            ? $"{live.ClockLabel} · {live.CreditedMinutes:0.0} min in front · {live.PageTurns.Count} pages turned"
+                + (live.ProbeOpen ? $" · turn the page within {live.ProbeSecondsLeft}s" : string.Empty)
+                + (live.SealNote is { } note ? $" · {note}" : string.Empty)
+            : $"{live.ClockLabel} · {live.Minutes:0.0} min on the clock";
+        TurnPageButton.Visibility = live.IsEreader ? Visibility.Visible : Visibility.Collapsed;
         if (wasHidden) _clockTick.Start();
     }
 
@@ -116,6 +132,12 @@ public sealed partial class MainWindow : Window
             }
             await Task.CompletedTask;
         });
+        UpdateSessionBar();
+    }
+
+    private void TurnPage_Click(object sender, RoutedEventArgs e)
+    {
+        SessionRunner.Current?.TurnPage();
         UpdateSessionBar();
     }
 

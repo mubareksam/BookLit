@@ -178,6 +178,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="●" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" Margin="10,0,10,0" VerticalAlignment="Center">
@@ -186,9 +187,12 @@
                                 <TextBlock x:Name="SessionClock" FontFamily="Consolas" FontSize="10"
                                            Foreground="{StaticResource InkMuteBrush}" />
                             </StackPanel>
-                            <Button Grid.Column="2" Content="Finish" Style="{StaticResource LetterpressButton}"
+                            <Button x:Name="TurnPageButton" Grid.Column="2" Content="Turned the page"
+                                    Visibility="Collapsed" Style="{StaticResource GhostButton}"
+                                    MinWidth="130" Height="34" Margin="0,0,6,0" Click="TurnPage_Click" />
+                            <Button Grid.Column="3" Content="Finish" Style="{StaticResource LetterpressButton}"
                                     MinWidth="110" Height="34" Margin="0,0,6,0" Click="FinishSession_Click" />
-                            <Button Grid.Column="3" Content="Discard" Style="{StaticResource GhostButton}"
+                            <Button Grid.Column="4" Content="Discard" Style="{StaticResource GhostButton}"
                                     MinWidth="92" Height="34" Click="DiscardSession_Click" />
                         </Grid>
                     </Border>

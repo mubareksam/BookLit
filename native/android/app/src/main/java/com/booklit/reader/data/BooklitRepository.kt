@@ -131,44 +131,49 @@ class BooklitRepository(context: Context) {
      * row is written in the same shape the website writes, including the genre
      * and difficulty the pace model needs, so ETAs stay accurate everywhere.
      */
+    /**
+     * Adds a book from the catalog and returns the refreshed snapshot.
+     *
+     * The server creates the row, finds an existing one if the reader already has
+     * this book, and fills in the fields the pace model needs. The phone no longer
+     * invents an id, so the same book cannot be shelved twice under two names.
+     */
     suspend fun addBook(hit: SearchHit, status: String = "reading"): Snapshot {
         val token = requireToken()
-        val now = Instant.now().toString()
-        val bookId = "book-${UUID.randomUUID()}"
-        val book = JSONObject()
-            .put("id", bookId)
-            .put("user_id", userId())
+        val body = JSONObject()
+            .put("action", "add")
             .put("title", hit.title)
             .put("author", hit.author)
-            .put("isbn", hit.isbn.ifBlank { null } ?: JSONObject.NULL)
+            .put("isbn", hit.isbn)
+            .put("pageCount", hit.pageCount)
             .put("genre", JSONArray(hit.genre))
-            .put("subgenre", JSONArray())
-            .put("page_count", hit.pageCount)
-            .put("current_page", 0)
-            .put("word_count_estimate", hit.pageCount * 280)
-            .put("difficulty_band", hit.difficulty)
-            .put("cover_url", JSONObject.NULL)
+            .put("difficulty", hit.difficulty)
             .put("description", hit.description)
-            .put("source", "manual")
             .put("status", status)
-            .put("medium_default", "physical")
-            .put("rating", JSONObject.NULL)
-            .put("finished_at", JSONObject.NULL)
-            .put("sample_passages", JSONArray())
-            .put("created_at", now)
-            .put("updated_at", now)
+        api.book(baseUrl, token, body)
+        return api.loadSnapshot(baseUrl, token)
+    }
 
-        val items = JSONArray().put(
-            JSONObject()
-                .put("id", bookId)
-                .put("user_id", userId())
-                .put("entity", "book")
-                .put("operation", "upsert")
-                .put("payload", book)
-                .put("created_at", now)
-                .put("attempts", 0)
-        )
-        api.push(baseUrl, token, items)
+    /** Changes a book's status, page or rating — merged server-side, nothing lost. */
+    suspend fun updateBook(
+        bookId: String,
+        status: String? = null,
+        currentPage: Int? = null,
+        rating: Int? = null
+    ): Snapshot {
+        val token = requireToken()
+        val body = JSONObject().put("action", "update").put("bookId", bookId)
+        status?.let { body.put("status", it) }
+        currentPage?.let { body.put("currentPage", it) }
+        rating?.let { body.put("rating", it) }
+        api.book(baseUrl, token, body)
+        return api.loadSnapshot(baseUrl, token)
+    }
+
+    /** Takes a book off the shelf, and off the waiting pile with it. */
+    suspend fun removeBook(bookId: String): Snapshot {
+        val token = requireToken()
+        api.book(baseUrl, token, JSONObject().put("action", "remove").put("bookId", bookId))
         return api.loadSnapshot(baseUrl, token)
     }
 
@@ -192,12 +197,14 @@ class BooklitRepository(context: Context) {
         notes: String,
         startScan: PageScanPayload? = null,
         endScan: PageScanPayload? = null,
-        challengeReceipt: String? = null
+        challengeReceipt: String? = null,
+        medium: String = "physical",
+        ereader: JSONObject? = null
     ): ScoredSession {
         val token = requireToken()
         val body = JSONObject()
             .put("bookId", book.id)
-            .put("medium", "physical")
+            .put("medium", medium)
             .put("startPage", startPage)
             .put("endPage", endPage)
             .put("startedAt", startedAtIso)
@@ -213,6 +220,9 @@ class BooklitRepository(context: Context) {
         startScan?.let { body.put("startScan", it.toJson()) }
         endScan?.let { body.put("endScan", it.toJson()) }
         challengeReceipt?.let { body.put("challengeReceipt", it) }
+        // An e-reader session travels with its page turns, its foreground seconds
+        // and its recall anchors. The server judges them; the app does not.
+        ereader?.let { body.put("ereader", it) }
 
         val scored = api.scoreSession(baseUrl, token, body)
         val now = Instant.now().toString()

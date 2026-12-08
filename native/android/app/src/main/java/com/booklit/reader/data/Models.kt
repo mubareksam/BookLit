@@ -404,7 +404,14 @@ data class SessionVerdict(
     val strikeIssued: Boolean,
     val challengeEligible: Boolean,
     val flags: List<String>,
-    val hasLineEvidence: Boolean
+    val hasLineEvidence: Boolean,
+    /**
+     * For an e-book session: what the seal credited and why. Null for paper,
+     * where the page scans are the evidence.
+     */
+    val sealVerdict: String? = null,
+    val sealCreditedSeconds: Int = 0,
+    val sealReasons: List<String> = emptyList()
 )
 
 data class ScoredSession(

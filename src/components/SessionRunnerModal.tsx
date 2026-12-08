@@ -75,9 +75,7 @@ export function SessionRunnerModal() {
   // verifies paced progress checkpoints + live presence taps + voice evidence.
   const [ereaderStartPercent, setEreaderStartPercent] = useState<number>(0);
   const [ereaderEndPercent, setEreaderEndPercent] = useState<number>(0);
-  const [presence, setPresence] = useState<{ checks: number; passes: number; pending: number | null }>(
-    { checks: 0, passes: 0, pending: null }
-  );
+
 
   // Live Camera Only state (NO file upload allowed!)
   const [scanTarget, setScanTarget] = useState<'start' | 'end' | 'challenge'>('start');
@@ -87,6 +85,36 @@ export function SessionRunnerModal() {
   const [challengeBusy, setChallengeBusy] = useState(false);
   const [challengeReceipt, setChallengeReceipt] = useState<string | null>(null);
   const [challengeNote, setChallengeNote] = useState<string | null>(null);
+
+  // --- The E-Reader Seal ---------------------------------------------------
+  // Foreground seconds, the pages turned as they were read, the words typed from
+  // those pages, and the timed checks. This is what replaces "still reading? tap".
+  const [foregroundSeconds, setForegroundSeconds] = useState(0);
+  const [pageTurns, setPageTurns] = useState<{ at: number; page: number }[]>([]);
+  const [anchors, setAnchors] = useState<{ page: number; text: string; at: number }[]>([]);
+  const [anchorDraft, setAnchorDraft] = useState('');
+  const [anchorsDue, setAnchorsDue] = useState(false);
+  const [sealProbes, setSealProbes] = useState({ asked: 0, passed: 0 });
+  const [probeDeadline, setProbeDeadline] = useState<number | null>(null);
+  const [sealNote, setSealNote] = useState<string | null>(null);
+  const foregroundRef = useRef(0);
+  const lastTickRef = useRef<number>(0);
+  const probeDeadlineRef = useRef<number | null>(null);
+
+  /** Every new session starts with an empty seal: no turns, no credit. */
+  const resetSeal = () => {
+    foregroundRef.current = 0;
+    lastTickRef.current = Date.now();
+    probeDeadlineRef.current = null;
+    setForegroundSeconds(0);
+    setPageTurns([]);
+    setAnchors([]);
+    setAnchorDraft('');
+    setAnchorsDue(false);
+    setSealProbes({ asked: 0, passed: 0 });
+    setProbeDeadline(null);
+    setSealNote(null);
+  };
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [startScanResult, setStartScanResult] = useState<PageScanAnalysis | null>(null);
@@ -175,7 +203,7 @@ export function SessionRunnerModal() {
     setGeneratedQuestion(null);
     setScanError(null);
     setVoiceError(null);
-    setPresence({ checks: 0, passes: 0, pending: null });
+    resetSeal();
 
     if (activeDraft) {
       setSelectedBookId(activeDraft.book_id);
@@ -254,6 +282,19 @@ export function SessionRunnerModal() {
     updateTick();
     const timer = window.setInterval(updateTick, 1000);
 
+    // The e-reader clock: one second at a time, and only while this tab is in
+    // front. Switching tabs or locking the phone stops it, because a book you are
+    // not looking at is not being read.
+    lastTickRef.current = Date.now();
+    const foregroundTimer = window.setInterval(() => {
+      const now = Date.now();
+      const delta = Math.max(0, Math.min(3000, now - lastTickRef.current)) / 1000;
+      lastTickRef.current = now;
+      if (document.visibilityState !== 'visible') return;
+      foregroundRef.current += delta;
+      setForegroundSeconds(Math.round(foregroundRef.current));
+    }, 1000);
+
     let hiddenSince: number | null = null;
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
@@ -271,28 +312,51 @@ export function SessionRunnerModal() {
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.clearInterval(timer);
+      window.clearInterval(foregroundTimer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [sessionModalOpen, step, activeDraft, updateSessionDraft]);
 
-  // E-Reader presence prompts: a gentle tap confirms the reader is still there.
+  // Timed presence checks, e-reader only.
+  //
+  // They are not answered by tapping "yes": they are answered by *turning the
+  // page*. A reader who has left the room has nothing to turn, and the check
+  // fails on its own. The interval is deliberately irregular.
   useEffect(() => {
     if (!sessionModalOpen || step !== 'live_reading' || medium !== 'ebook') return;
-    const id = window.setInterval(() => {
-      setPresence((prev) =>
-        prev.pending !== null ? prev : { ...prev, checks: prev.checks + 1, pending: Date.now() }
-      );
-    }, 60000);
-    return () => window.clearInterval(id);
-  }, [sessionModalOpen, step, medium]);
 
-  useEffect(() => {
-    if (presence.pending === null) return;
-    const id = window.setTimeout(() => {
-      setPresence((prev) => ({ ...prev, pending: null }));
-    }, 30000);
-    return () => window.clearTimeout(id);
-  }, [presence.pending]);
+    let cancelled = false;
+    let timer: number;
+
+    const scheduleNext = () => {
+      const wait = (4 + Math.random() * 5) * 60 * 1000; // 4–9 minutes
+      timer = window.setTimeout(() => {
+        if (cancelled) return;
+        setSealProbes((prev) => ({ ...prev, asked: prev.asked + 1 }));
+        const deadline = Date.now() + 120_000;
+        probeDeadlineRef.current = deadline;
+        setProbeDeadline(deadline);
+        // Missing it is the answer: the check fails by silence.
+        timer = window.setTimeout(() => {
+          if (cancelled) return;
+          if (probeDeadlineRef.current === deadline) {
+            probeDeadlineRef.current = null;
+            setProbeDeadline(null);
+            setSealNote('A timed check was missed.');
+          }
+          scheduleNext();
+        }, 120_000);
+      }, wait);
+    };
+
+    scheduleNext();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      probeDeadlineRef.current = null;
+      setProbeDeadline(null);
+    };
+  }, [sessionModalOpen, step, medium]);
 
   // Reference passage: prefer actual OCR-scanned page text if extracted, else book sample passage
   const referenceExcerpt = useMemo(() => {
@@ -550,7 +614,7 @@ export function SessionRunnerModal() {
               activeStrikeCount: user?.strike_count ?? 0,
             }),
       });
-      setPresence({ checks: 0, passes: 0, pending: null });
+      resetSeal();
       setLiveSeconds(0);
       setStep('live_reading');
       return;
@@ -858,6 +922,51 @@ export function SessionRunnerModal() {
     await finalizeSessionNow(compRes);
   };
 
+  /** The page the reader is on now, derived from the turns they have recorded. */
+  const ereaderPageNow = (activeDraft?.start_page ?? startPage) + pageTurns.length + 1;
+  const ANCHOR_EVERY = 4;
+
+  /**
+   * A page turn is the unit of e-reader reading.
+   *
+   * It records when it happened and which page it was, and it answers a timed
+   * check if one is open. Every fourth turn asks for a few words from the page
+   * just finished, so that later the same reader can be asked to prove they still
+   * have the book — and so that a session cannot be three hours of one page.
+   */
+  const recordPageTurn = () => {
+    if (!activeDraft) return;
+    const at = Math.round(liveSeconds);
+    const page = ereaderPageNow;
+    setPageTurns((prev) => [...prev, { at, page }]);
+    setEndPage(page);
+
+    if (probeDeadlineRef.current !== null) {
+      probeDeadlineRef.current = null;
+      setProbeDeadline(null);
+      setSealProbes((prev) => ({ ...prev, passed: prev.passed + 1 }));
+      setSealNote('Timed check answered.');
+    }
+
+    // Every fourth page asks for a few words from the page just finished.
+    if ((pageTurns.length + 1) % ANCHOR_EVERY === 0) {
+      setAnchorsDue(true);
+      setAnchorDraft('');
+    }
+  };
+
+  const saveAnchor = () => {
+    const text = anchorDraft.trim();
+    if (text.split(/\s+/).filter(Boolean).length < 3) {
+      setSealNote('A few words, not one — type the opening of that page.');
+      return;
+    }
+    setAnchors((prev) => [...prev, { page: ereaderPageNow - 1, text, at: Math.round(liveSeconds) }]);
+    setAnchorsDue(false);
+    setAnchorDraft('');
+    setSealNote(null);
+  };
+
   /**
    * Ask the server which page to prove, then photograph it.
    *
@@ -925,8 +1034,10 @@ export function SessionRunnerModal() {
       ereaderEndPercent: ereaderSealed
         ? Math.max(ereaderStartPercent || 0, Math.min(100, ereaderEndPercent || 0))
         : undefined,
-      ereaderAttentionChecks: ereaderSealed ? presence.checks : undefined,
-      ereaderAttentionChecksPassed: ereaderSealed ? presence.passes : undefined,
+      // Timed checks, counted from what actually happened: asked by the app,
+      // answered only by turning a page.
+      ereaderAttentionChecks: isEreader ? sealProbes.asked : undefined,
+      ereaderAttentionChecksPassed: isEreader ? sealProbes.passed : undefined,
       evidence: {
         // Numbers only. The frames stay in this tab.
         startScan: startScanResult
@@ -946,15 +1057,21 @@ export function SessionRunnerModal() {
             }
           : null,
         challengeReceipt,
+        // The seal: what the reader did with the book, not what the clock did.
+        ereader: isEreader
+          ? {
+              wallSeconds: Math.round(liveSeconds),
+              foregroundSeconds,
+              pageTurns,
+              anchors,
+              probes: sealProbes,
+            }
+          : null,
         digital: isEreader
           ? {
               // The website has no reader surface — people read physical books or
               // their own device — so it cannot count pages that appeared on screen,
-              // and it will not pretend to. Those numbers are left out; the engine
-              // scores what is missing as unmeasured, never as a pass. The native
-              // clients, which do have an in-app reader, send the real ratio.
-              chunkDwellSatisfied:
-                presence.checks > 0 ? presence.passes >= Math.ceil(presence.checks * 0.8) : undefined,
+              // and it will not pretend to. The seal above is what it can prove.
               comprehensionProbes: mergedDraft.comprehension_result
                 ? {
                     asked: 1,
@@ -1087,7 +1204,7 @@ export function SessionRunnerModal() {
                         E-Reader Checkpoint Seal
                       </div>
                       <p className="text-[11px] text-zinc-500">
-                        No page scan needed · paced progress + presence taps + voice
+                        No page scan needed · pages turned in front + recall anchors
                       </p>
                     </div>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 font-semibold shrink-0">
@@ -1127,8 +1244,9 @@ export function SessionRunnerModal() {
                   </div>
 
                   <p className="text-[11px] text-zinc-500 leading-relaxed">
-                    Tap to confirm a presence prompt while you read. Booklit checks impossible pace,
-                    missed presence taps, your live voice clip, and a passage question.
+                    Start the clock and read with Booklit in front. Time is credited between the
+                    pages you turn; every fourth page asks for a few words from the one you
+                    finished. Walking away credits nothing.
                   </p>
                 </div>
               )}
@@ -1288,23 +1406,59 @@ export function SessionRunnerModal() {
                 </div>
 
                 <p className="text-[11px] text-zinc-400">
-                  Lock your screen freely while reading—session draft is saved offline.
+                  {isEreader
+                    ? 'Keep this tab in front. Time is only credited between pages you turn.'
+                    : 'Lock your screen freely while reading—session draft is saved offline.'}
                 </p>
 
-                {isEreader && presence.pending !== null && (
-                  <button
-                    type="button"
-                    onClick={() => setPresence((prev) => ({ ...prev, passes: prev.passes + 1, pending: null }))}
-                    className="w-full py-2.5 rounded-xl bg-amber-400 text-amber-950 text-xs font-bold animate-pulse"
-                  >
-                    Still reading? Tap to confirm
-                  </button>
-                )}
-
                 {isEreader && (
-                  <div className="text-[10px] text-zinc-500">
-                    E-reader seal · {presence.passes}/{presence.checks} presence taps · start{' '}
-                    {ereaderStartPercent}%
+                  <div className="space-y-2 pt-1">
+                    {/* A page turn is the thing a reader actually does. */}
+                    <button
+                      type="button"
+                      disabled={anchorsDue}
+                      onClick={recordPageTurn}
+                      className="w-full py-2.5 rounded-xl bg-amber-400 text-amber-950 text-xs font-bold disabled:opacity-40"
+                    >
+                      Turned the page → p.{ereaderPageNow}
+                    </button>
+
+                    {anchorsDue && (
+                      <div className="text-left space-y-1.5">
+                        <p className="text-[11px] text-zinc-300">
+                          Type the first few words of the page you just finished ({`p.${ereaderPageNow - 1}`}).
+                          No looking back at the screen.
+                        </p>
+                        <div className="flex gap-2">
+                          <input
+                            value={anchorDraft}
+                            onChange={(event) => setAnchorDraft(event.target.value)}
+                            placeholder="The words on that page…"
+                            className="flex-1 rounded-lg bg-white/10 border border-white/15 px-2.5 py-1.5 text-[11px] text-white placeholder:text-zinc-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={saveAnchor}
+                            className="shrink-0 px-3 py-1.5 rounded-lg bg-white/15 text-[11px] font-semibold text-white"
+                          >
+                            Save
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {probeDeadline !== null && (
+                      <p className="text-[11px] text-amber-300 animate-pulse">
+                        Turn the page within {Math.max(0, Math.ceil((probeDeadline - Date.now()) / 1000))}s to
+                        keep this session sealed.
+                      </p>
+                    )}
+
+                    <div className="text-[10px] text-zinc-500 leading-snug">
+                      Seal · {pageTurns.length} pages turned · {Math.round(foregroundSeconds / 60)}m in front ·{' '}
+                      {sealProbes.passed}/{sealProbes.asked} timed checks
+                      {sealNote ? ` · ${sealNote}` : ''}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1428,8 +1582,8 @@ export function SessionRunnerModal() {
                       />
                     </div>
                     <p className="text-[10px] text-zinc-500">
-                      Presence taps {presence.passes}/{presence.checks} · pace must match your normal
-                      speed.
+                      Timed checks {sealProbes.passed}/{sealProbes.asked} · only a page turn answers
+                      one.
                     </p>
                   </div>
                 )}

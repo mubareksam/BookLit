@@ -13,6 +13,7 @@ import {
   rememberTranscript,
 } from '@/lib/server/scanService';
 import { writeServerStore } from '@/lib/server/store';
+import { evaluateEreaderSeal, type EreaderSeal } from '@/lib/domain/ereaderSeal';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,6 +58,18 @@ interface ScoreBody {
   challengeReceipt?: string | null;
   /** Digital reading only: pages seen, chunk dwell, probe history, aggregate pace. */
   digital?: DigitalPayload | null;
+  /**
+   * E-book sessions: what the reader did, not what the clock did. Foreground
+   * seconds, the pages they turned as they read, and the words they typed from
+   * those pages. Judged by `ereaderSeal.ts`, the same rules on every client.
+   */
+  ereader?: {
+    wallSeconds?: number;
+    foregroundSeconds?: number;
+    pageTurns?: { at: number; page: number }[];
+    anchors?: { page: number; text: string; at: number }[];
+    probes?: { asked: number; passed: number } | null;
+  } | null;
 }
 
 interface ScanPayload {
@@ -148,6 +161,28 @@ export async function POST(req: NextRequest) {
   const startLine = cleanLine(body.startLine);
   const endLine = cleanLine(body.endLine);
   const hasLineEvidence = startLine.length >= 12 && endLine.length >= 12 && startLine !== endLine;
+
+  // --- The E-Reader Seal, judged here rather than trusted from the client ----
+  const wallSeconds =
+    typeof body.monotonicSeconds === 'number' && body.monotonicSeconds > 0
+      ? body.monotonicSeconds
+      : Math.max(1, Math.round((Date.parse(endedAt.toISOString()) - startedAt.getTime()) / 1000));
+
+  let seal: EreaderSeal | null = null;
+  if (body.medium === 'ebook' && body.ereader) {
+    seal = evaluateEreaderSeal({
+      wallSeconds,
+      foregroundSeconds:
+        typeof body.ereader.foregroundSeconds === 'number'
+          ? body.ereader.foregroundSeconds
+          : 0,
+      startPage,
+      endPage,
+      pageTurns: Array.isArray(body.ereader.pageTurns) ? body.ereader.pageTurns : [],
+      anchors: Array.isArray(body.ereader.anchors) ? body.ereader.anchors : [],
+      probes: body.ereader.probes ?? null,
+    });
+  }
 
   // --- Scan evidence, judged here rather than trusted from the client --------
   const startJudgement = body.startScan
@@ -254,6 +289,7 @@ export async function POST(req: NextRequest) {
           aggregateWpm: aggregateWpmFor(store, book.id, viewer.id),
         }
       : null,
+    ereaderSeal: seal,
     recentVerificationEvents7d: recentEvents7d,
     recentSessions7d,
   });
@@ -317,6 +353,52 @@ export async function POST(req: NextRequest) {
     is_cure_for_session_id: null,
     synced: true,
     notes: (body.notes ?? '').slice(0, 400),
+    // Stored with the session, in the database, so the proof survives the tab.
+    evidence: {
+      scan:
+        startJudgement || endJudgement || challenge
+          ? {
+              start: startJudgement
+                ? {
+                    verdict: startJudgement.verdict.verdict,
+                    textMatchRatio: startJudgement.verdict.textMatchRatio,
+                    geometryScore: startJudgement.verdict.geometryScore,
+                    flatScreenSuspected: startJudgement.verdict.flatScreenSuspected,
+                  }
+                : null,
+              end: endJudgement
+                ? {
+                    verdict: endJudgement.verdict.verdict,
+                    textMatchRatio: endJudgement.verdict.textMatchRatio,
+                    geometryScore: endJudgement.verdict.geometryScore,
+                    flatScreenSuspected: endJudgement.verdict.flatScreenSuspected,
+                  }
+                : null,
+              challenge: challenge ?? null,
+              underReview,
+            }
+          : null,
+      ereaderSeal: seal,
+      digital: body.digital
+        ? {
+            visiblePageRatio:
+              typeof body.digital.visiblePageRatio === 'number' ? body.digital.visiblePageRatio : null,
+            eligiblePages:
+              typeof body.digital.eligiblePages === 'number' ? body.digital.eligiblePages : null,
+            chunkDwellSatisfied:
+              typeof body.digital.chunkDwellSatisfied === 'boolean'
+                ? body.digital.chunkDwellSatisfied
+                : null,
+            comprehensionProbes: body.digital.comprehensionProbes
+              ? {
+                  asked: Number(body.digital.comprehensionProbes.asked ?? 0),
+                  passed: Number(body.digital.comprehensionProbes.passed ?? 0),
+                }
+              : null,
+            aggregateWpm: aggregateWpmFor(store, book.id, viewer.id),
+          }
+        : null,
+    },
   };
 
   const finished = book.page_count > 0 && endPage >= book.page_count;
@@ -356,6 +438,17 @@ export async function POST(req: NextRequest) {
       honestyAfter: after.score,
       honestyDelta: honestyDelta(before, after),
       minutesLogged: scoring.actualMinutes,
+      /** For e-book sessions: what the seal credited, and why it did not credit more. */
+      seal: seal
+        ? {
+            verdict: seal.verdict,
+            creditedSeconds: seal.creditedSeconds,
+            coverage: seal.coverage,
+            turns: seal.turns,
+            medianDwellSeconds: seal.medianDwellSeconds,
+            reasons: seal.reasons,
+          }
+        : null,
       wordsPerMinute: scoring.wpmObserved,
       expectedMinutes: scoring.predictedMinutes,
       hasLineEvidence,

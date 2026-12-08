@@ -59,6 +59,7 @@ import com.booklit.reader.ui.screens.AddBookDialog
 import com.booklit.reader.ui.screens.AnalyticsScreen
 import com.booklit.reader.ui.screens.ArenaScreen
 import com.booklit.reader.ui.screens.AuthScreen
+import com.booklit.reader.ui.screens.BookSheet
 import com.booklit.reader.ui.screens.FeedScreen
 import com.booklit.reader.ui.screens.LibraryScreen
 import com.booklit.reader.ui.screens.NotesScreen
@@ -175,7 +176,7 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
                     Destination.Library -> LibraryScreen(
                         books = state.snapshot.books,
                         onAddBook = { needsAccount { addBookOpen = true } },
-                        onOpenBook = { book -> needsAccount { viewModel.beginSession(book) } }
+                        onOpenBook = { book -> needsAccount { viewModel.openBook(book) } }
                     )
 
                     Destination.Feed -> FeedScreen(
@@ -280,7 +281,30 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
                 onResume = viewModel::startClock,
                 onFinishReading = viewModel::finishReading,
                 onSubmit = viewModel::submitSession,
-                onCancel = viewModel::cancelSession
+                onCancel = viewModel::cancelSession,
+                onMedium = viewModel::setMedium,
+                onTurnPage = viewModel::turnPage,
+                onAnchorDraft = viewModel::updateAnchorDraft,
+                onSaveAnchor = viewModel::saveAnchor,
+                onForeground = viewModel::setAppForeground
+            )
+        }
+    }
+
+    // One book, and what can be done with it. Every action is a server write.
+    state.bookSheet?.let { book ->
+        SheetScaffold(onDismiss = viewModel::closeBook) {
+            BookSheet(
+                book = book,
+                busy = state.busy,
+                onStartReading = {
+                    viewModel.closeBook()
+                    viewModel.beginSession(book)
+                },
+                onStatus = { status -> viewModel.setBookStatus(book, status) },
+                onPage = { page -> viewModel.updateBookPage(book, page) },
+                onRemove = { viewModel.removeBook(book) },
+                onClose = viewModel::closeBook
             )
         }
     }

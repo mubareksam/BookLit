@@ -84,6 +84,22 @@ export interface SessionScoringInput {
     /** Median WPM of other readers of this book, when there are enough of them. */
     aggregateWpm?: number | null;
   } | null;
+  /**
+   * The E-Reader Seal (`ereaderSeal.ts`): foreground time, page turns and recall
+   * anchors. Absent for paper sessions, and for clients too old to send it.
+   */
+  ereaderSeal?: {
+    verdict: 'sealed' | 'thin' | 'reject';
+    creditedSeconds: number;
+    coverage: number;
+    turns: number;
+    claimedPages: number;
+    medianDwellSeconds: number;
+    impossibleTurns: number;
+    repeatedAnchors: number;
+    longestGapSeconds: number;
+    reasons: string[];
+  } | null;
   recentVerificationEvents7d: VerificationEvent[];
   recentSessions7d: ReadingSession[];
 }
@@ -260,7 +276,18 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
   const startMs = new Date(input.startedAtIso).getTime();
   const endMs = new Date(input.endedAtIso).getTime();
   const wallMinutes = Math.max(0.25, (endMs - startMs) / 60000);
-  const actualMinutes = Math.round(wallMinutes * 100) / 100;
+
+  // An e-book session is credited by the seal, never by the wall clock: time with
+  // the app behind another window, or with a page that was never turned, is not
+  // reading. Paper sessions have no seal and keep their measured minutes.
+  const seal = input.ereaderSeal ?? null;
+  const creditedMinutes =
+    seal && seal.verdict !== 'reject'
+      ? Math.max(0, seal.creditedSeconds / 60)
+      : seal
+        ? 0
+        : wallMinutes;
+  const actualMinutes = Math.round(Math.max(0, creditedMinutes) * 100) / 100;
 
   let pagesRead = Math.max(0, input.endPage - input.startPage);
 
@@ -290,17 +317,20 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
   });
 
   const wpmObserved =
-    pagesRead > 0 ? Math.round((pagesRead * wordsPerPage) / Math.max(0.25, actualMinutes)) : 0;
+    pagesRead > 0 && actualMinutes > 0
+      ? Math.round((pagesRead * wordsPerPage) / Math.max(0.25, actualMinutes))
+      : 0;
 
+  // What the e-reader session proved. A claim of "e-reader" earns nothing on its
+  // own; a held seal is the only thing that does.
+  const ereaderSealHeld = Boolean(seal && seal.verdict === 'sealed');
   const ereaderSeal = Boolean(input.ereaderCheckpointVerified);
-  const baseTrustScore = input.hasTier1ScanOrImport ? 86 : ereaderSeal ? 80 : 74;
+  const baseTrustScore = input.hasTier1ScanOrImport ? 86 : ereaderSealHeld ? 80 : 74;
 
   let trustScore = baseTrustScore;
-  let verificationTier: VerificationTier = input.hasTier1ScanOrImport
-    ? 'passive'
-    : ereaderSeal
-    ? 'passive'
-    : 'none';
+  // Being *called* an e-reader session is worth nothing on its own; the seal
+  // below is what promotes a session.
+  let verificationTier: VerificationTier = input.hasTier1ScanOrImport ? 'passive' : 'none';
   let shouldEscalateNextSession = false;
   let clockAnomaly = false;
   let duplicateFrameDetected = false;
@@ -310,7 +340,7 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
     input.wpmBand.personal95thWpm * 2,
     input.wpmBand.genreCeilingWpm * 2
   );
-  if (pagesRead >= 2 && wpmObserved > speedCeilingTrigger) {
+  if (actualMinutes >= 0.5 && pagesRead >= 2 && wpmObserved > speedCeilingTrigger) {
     trustScore -= 38;
     independentAdverseSignals.push('implausible_speed');
     flags.push({
@@ -324,7 +354,9 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
 
   if (typeof input.monotonicElapsedSeconds === 'number' && input.monotonicElapsedSeconds > 0) {
     const monoMinutes = input.monotonicElapsedSeconds / 60;
-    if (Math.abs(actualMinutes - monoMinutes) > 2.5) {
+    // An e-book's credited minutes come from the seal, not from the timer, so
+    // they are meant to diverge from the monotonic clock.
+    if (!seal && Math.abs(actualMinutes - monoMinutes) > 2.5) {
       clockAnomaly = true;
       trustScore -= 34;
       independentAdverseSignals.push('clock_anomaly');
@@ -372,7 +404,6 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
 
   // --- E-READER PATH: Paced Progress Checkpoints (no OCR page scan possible on e-ink) ---
   if (ereaderSeal) {
-    verificationTier = 'active';
     const startPct = Math.max(0, Math.min(100, input.ereaderStartPercent ?? 0));
     const endPct = Math.max(0, Math.min(100, input.ereaderEndPercent ?? 0));
     const progressed = endPct > startPct;
@@ -543,6 +574,11 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
     verificationTier = 'active';
   }
 
+  if (seal && seal.verdict === 'sealed') {
+    trustScore += 5;
+    verificationTier = 'active';
+  }
+
   if (scan?.challenge?.attempted) {
     if (scan.challenge.passed) {
       trustScore += 5;
@@ -636,6 +672,77 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
     }
   }
 
+  // --- The E-Reader Seal: pages turned, not minutes claimed ----------------
+  if (seal) {
+    if (seal.verdict === 'reject') {
+      trustScore -= 30;
+      independentAdverseSignals.push('ereader_unsealed');
+      flags.push({
+        code: 'ereader_unsealed',
+        severity: 'escalated',
+        label: 'E-Reader Session Was Not Sealed',
+        explanation:
+          seal.reasons[0] ??
+          'No pages were turned while the app was in front, so no reading time was credited.',
+        cureHint: 'Keep Booklit in front while you read, and turn the page in the app as you go.',
+      });
+    } else if (seal.verdict === 'thin') {
+      trustScore -= 12;
+      flags.push({
+        code: 'ereader_thin_seal',
+        severity: 'soft',
+        label: 'E-Reader Session Only Partly Proved',
+        explanation:
+          seal.reasons[0] ??
+          'Some of the session could not be tied to pages you turned.',
+        cureHint: 'Turn each page in the app and keep it in front; the whole session counts then.',
+      });
+    }
+
+    if (seal.turns > 0 && seal.claimedPages > 0 && seal.turns < seal.claimedPages * 0.6) {
+      flags.push({
+        code: 'ereader_pages_unproven',
+        severity: 'soft',
+        label: 'Pages Claimed Without Turns',
+        explanation: `You moved ${seal.claimedPages} pages and turned ${seal.turns} in the app. Only the turned pages count.`,
+        cureHint: 'Tap "Turned the page" as you read, not at the end.',
+      });
+    }
+
+    if (seal.repeatedAnchors > 0) {
+      trustScore -= 20;
+      independentAdverseSignals.push('ereader_anchor_repeated');
+      flags.push({
+        code: 'ereader_anchor_repeated',
+        severity: 'escalated',
+        label: 'The Same Words on Different Pages',
+        explanation:
+          'A recall note was repeated word for word from another page, which is what a copied line looks like.',
+        cureHint: 'Type the opening words of the page you actually finished.',
+      });
+    }
+
+    if (seal.coverage < 0.55) {
+      flags.push({
+        code: 'ereader_backgrounded',
+        severity: 'soft',
+        label: 'Booklit Was Behind Another App',
+        explanation: `Booklit was in front for ${Math.round(seal.coverage * 100)}% of the session. The rest was not counted.`,
+        cureHint: 'Read with Booklit in front; the clock only runs there.',
+      });
+    }
+
+    if (seal.longestGapSeconds > 15 * 60) {
+      flags.push({
+        code: 'ereader_stalled',
+        severity: 'soft',
+        label: 'Long Stretch With No Page Turn',
+        explanation: `The longest stretch without a turn was ${Math.round(seal.longestGapSeconds / 60)} minutes, and is not credited.`,
+        cureHint: 'Turn the page as you finish it; a page cannot be read for half an hour.',
+      });
+    }
+  }
+
   if (input.comprehensionCheck) {
     if (input.comprehensionCheck.result === 'pass') {
       trustScore += 6;
@@ -674,6 +781,9 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
     Boolean(scan?.challenge?.attempted && !scan.challenge.passed) ||
     Boolean(scan?.underReview);
 
+  // An e-book session is only verifiable if the seal held: pages turned, in the
+  // foreground, at a human pace. A client saying "this was an e-reader" is not
+  // evidence, and neither is ticking a box.
   const verified =
     !strikeIssued &&
     !duplicateFrameDetected &&
@@ -681,7 +791,7 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
     !scanDisqualified &&
     trustScore >= 58 &&
     pagesRead > 0 &&
-    (input.hasTier1ScanOrImport || ereaderSeal);
+    (input.hasTier1ScanOrImport || ereaderSealHeld);
 
   // Competitive Challenge Eligibility: strictly requires BOTH live camera scans, distinct frames, real timer, and voice check when strict mode is active
   const bothLiveScans = Boolean(input.liveCameraStart && input.liveCameraEnd);

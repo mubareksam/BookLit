@@ -1,6 +1,7 @@
 package com.booklit.reader.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.booklit.reader.LiveSession
 import com.booklit.reader.data.SessionVerdict
 import com.booklit.reader.ui.components.Chip
@@ -74,9 +77,21 @@ fun SessionFlowSheet(
     onResume: () -> Unit,
     onFinishReading: () -> Unit,
     onSubmit: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onMedium: (String) -> Unit,
+    onTurnPage: () -> Unit,
+    onAnchorDraft: (String) -> Unit,
+    onSaveAnchor: () -> Unit,
+    onForeground: (Boolean) -> Unit
 ) {
     val colors = paperInk
+
+    // The seal needs to know when the app is actually in front. Background time
+    // is not reading time, and the phone is the only thing that knows.
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { onForeground(true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { onForeground(true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onForeground(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { onForeground(false) }
 
     Column(
         modifier = Modifier
@@ -120,11 +135,33 @@ fun SessionFlowSheet(
                     placeholder = "Type the opening words…"
                 )
                 SpacerH(Space.md)
-                ScanButton(
-                    scanned = session.startScan,
-                    onScanned = onStartScan,
-                    idleLabel = "Scan the page you are opening"
-                )
+                SectionLabel("What are you reading on?")
+                SpacerH(Space.xs)
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    MediumChoice(
+                        label = "Paper book",
+                        selected = !session.isEreader,
+                        onClick = { onMedium("physical") }
+                    )
+                    MediumChoice(
+                        label = "E-reader",
+                        selected = session.isEreader,
+                        onClick = { onMedium("ebook") }
+                    )
+                }
+                SpacerH(Space.sm)
+                if (!session.isEreader) {
+                    ScanButton(
+                        scanned = session.startScan,
+                        onScanned = onStartScan,
+                        idleLabel = "Scan the page you are opening"
+                    )
+                } else {
+                    HandNote(
+                        "An e-reader cannot be photographed. Booklit seals these sessions " +
+                            "with pages turned while the app is in front — nothing else."
+                    )
+                }
                 SpacerH(Space.md)
                 LetterpressButton(
                     label = "Start the clock",
@@ -148,12 +185,49 @@ fun SessionFlowSheet(
                     )
                     SpacerH(2.dp)
                     Text(
-                        text = "on page ${session.startPage} of ${session.book.title}",
+                        text = if (session.isEreader) {
+                            "p.${session.pageNow} · ${session.creditedMinutes}m in front · " +
+                                "${session.pageTurns.size} pages turned"
+                        } else {
+                            "on page ${session.startPage} of ${session.book.title}"
+                        },
                         style = BooklitType.small,
                         color = colors.inkMute,
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center
                     )
+                }
+                if (session.isEreader) {
+                    SpacerH(Space.sm)
+                    if (session.probeOpen) {
+                        HandNote("Turn the page within ${session.probeSecondsLeft}s to keep this session sealed.")
+                        SpacerH(Space.xs)
+                    }
+                    LetterpressButton(
+                        label = "Turned the page → p.${session.pageNow}",
+                        onClick = onTurnPage,
+                        glyph = InkGlyph.Book
+                    )
+                    if (session.anchorsDue) {
+                        SpacerH(Space.xs)
+                        Text(
+                            text = "Type the first few words of page ${session.pageNow - 1}, from memory.",
+                            style = BooklitType.small,
+                            color = colors.inkSoft
+                        )
+                        SpacerH(2.dp)
+                        InkField(
+                            value = session.anchorDraft,
+                            onValueChange = onAnchorDraft,
+                            label = "First words on that page"
+                        )
+                        SpacerH(2.dp)
+                        GhostButton(label = "Save the words", onClick = onSaveAnchor)
+                    }
+                    session.sealNote?.let { note ->
+                        SpacerH(2.dp)
+                        HandNote(note)
+                    }
                 }
                 SpacerH(Space.sm)
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -180,16 +254,23 @@ fun SessionFlowSheet(
                         glyph = InkGlyph.Check
                     )
                 }
-                SpacerH(Space.sm)
-                ChallengeCard(
-                    session = session,
-                    onRequest = onRequestChallenge,
-                    onScan = onChallengeScan
-                )
+                if (!session.isEreader) {
+                    SpacerH(Space.sm)
+                    ChallengeCard(
+                        session = session,
+                        onRequest = onRequestChallenge,
+                        onScan = onChallengeScan
+                    )
+                }
                 SpacerH(Space.sm)
                 HandNote(
-                    if (session.running) "Keep the phone face-down. The timer keeps counting."
-                    else "Paused. Resuming continues the same session."
+                    when {
+                        session.isEreader && session.running ->
+                            "Time only counts between pages you turn, while Booklit is in front."
+                        session.isEreader -> "Paused. A paused session credits nothing."
+                        session.running -> "Keep the phone face-down. The timer keeps counting."
+                        else -> "Paused. Resuming continues the same session."
+                    }
                 )
             }
 
@@ -197,14 +278,20 @@ fun SessionFlowSheet(
                 SectionLabel("Step 3 · close it")
                 SpacerH(Space.xs)
                 Text(
-                    text = "${session.minutes} minutes measured. Now the page you reached and the " +
-                        "last line you read — that is the evidence the server scores.",
+                    text = if (session.isEreader) {
+                        "${session.creditedMinutes} minutes in front of the book across " +
+                            "${session.pageTurns.size} pages turned. That — not the clock — is " +
+                            "what the server credits."
+                    } else {
+                        "${session.minutes} minutes measured. Now the page you reached and the " +
+                            "last line you read — that is the evidence the server scores."
+                    },
                     style = BooklitType.prose,
                     color = colors.inkSoft
                 )
                 SpacerH(Space.md)
                 InkField(
-                    value = session.endPage,
+                    value = if (session.isEreader) session.pageNow.toString() else session.endPage,
                     onValueChange = onEndPage,
                     label = "Page you stopped on",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
@@ -216,12 +303,14 @@ fun SessionFlowSheet(
                     label = "Last line you read",
                     placeholder = "Type the last words you saw…"
                 )
-                SpacerH(Space.md)
-                ScanButton(
-                    scanned = session.endScan,
-                    onScanned = onEndScan,
-                    idleLabel = "Scan the page you closed on"
-                )
+                if (!session.isEreader) {
+                    SpacerH(Space.md)
+                    ScanButton(
+                        scanned = session.endScan,
+                        onScanned = onEndScan,
+                        idleLabel = "Scan the page you closed on"
+                    )
+                }
                 SpacerH(Space.md)
                 LetterpressButton(
                     label = if (session.saving) "Scoring…" else "Log this session",
@@ -232,11 +321,36 @@ fun SessionFlowSheet(
                 SpacerH(Space.xs)
                 GhostButton(label = "Discard", onClick = onCancel)
                 SpacerH(Space.xs)
-                HandNote("The server decides the honesty score, not the app.")
+                HandNote(
+                    if (session.isEreader) "The seal decides what is credited. The server decides the score."
+                    else "The server decides the honesty score, not the app."
+                )
             }
         }
 
         SpacerH(Space.lg)
+    }
+}
+
+/**
+ * Paper or e-reader, chosen plainly. The two are different kinds of evidence and
+ * the app says so before the clock starts, not after.
+ */
+@Composable
+private fun MediumChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = paperInk
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(Radius.chip))
+            .background(if (selected) colors.accentSoft else colors.surfaceAlt)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+    ) {
+        Text(
+            text = label,
+            style = BooklitType.small,
+            color = if (selected) colors.ink else colors.inkMute
+        )
     }
 }
 
@@ -373,6 +487,15 @@ fun VerdictSheet(verdict: SessionVerdict, onDismiss: () -> Unit) {
         )
         SpacerH(Space.xs)
         HandNote(verdict.message.ifBlank { "Session recorded." })
+        verdict.sealVerdict?.let { seal ->
+            SpacerH(Space.xs)
+            HandNote(
+                "E-reader seal: $seal · " +
+                    "${Math.round(verdict.sealCreditedSeconds / 60.0)} of ${verdict.minutes} " +
+                    "minutes credited from pages turned." +
+                    (verdict.sealReasons.firstOrNull()?.let { " $it" } ?: "")
+            )
+        }
         SpacerH(Space.md)
 
         Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {

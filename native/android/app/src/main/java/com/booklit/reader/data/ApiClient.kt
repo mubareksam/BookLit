@@ -87,6 +87,23 @@ class ApiClient {
             json.optString("status") == "synced"
         }
 
+    /**
+     * A book, written by the server.
+     *
+     * The app does not invent ids and does not push whole records: it asks for a
+     * book to be added or changed, and the server answers with the row it now
+     * holds. That row is the same one the website reads.
+     */
+    suspend fun book(baseUrl: String, token: String, body: JSONObject): JSONObject =
+        withContext(Dispatchers.IO) {
+            val json = request("POST", "$baseUrl/api/books", body.toString(), token)
+            json.optJSONObject("book") ?: throw ApiException(
+                500,
+                null,
+                json.optString("error").ifBlank { "The server did not return the book." }
+            )
+        }
+
     suspend fun search(baseUrl: String, query: String): List<SearchHit> =
         withContext(Dispatchers.IO) {
             val json = getJson("$baseUrl/api/books/search?q=${encode(query)}", null)
@@ -248,7 +265,13 @@ class ApiClient {
                     strikeIssued = verdictJson.optBoolean("strikeIssued", false),
                     challengeEligible = verdictJson.optBoolean("challengeEligible", false),
                     flags = flags,
-                    hasLineEvidence = verdictJson.optBoolean("hasLineEvidence", false)
+                    hasLineEvidence = verdictJson.optBoolean("hasLineEvidence", false),
+                    sealVerdict = verdictJson.optJSONObject("seal")?.optString("verdict")
+                        ?.takeIf { it.isNotBlank() },
+                    sealCreditedSeconds = verdictJson.optJSONObject("seal")
+                        ?.optInt("creditedSeconds", 0) ?: 0,
+                    sealReasons = verdictJson.optJSONObject("seal")?.optJSONArray("reasons")
+                        ?.toStringList() ?: emptyList()
                 )
             )
         }

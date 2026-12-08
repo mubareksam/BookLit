@@ -178,36 +178,51 @@ public sealed class ApiClient
         return json["recoveryCode"]?.GetValue<string>();
     }
 
-    public async Task<Snapshot> AddBookAsync(SearchHit hit)
+    /// <summary>
+    /// Shelves a book. The server creates the row (and finds the existing one if
+    /// this reader already has the book), so no id is invented here and the same
+    /// book cannot be shelved twice under two names.
+    /// </summary>
+    public async Task<Snapshot> AddBookAsync(SearchHit hit, string status = "reading")
     {
-        var now = DateTime.UtcNow.ToString("o");
-        var bookId = $"book-{Guid.NewGuid()}";
-        var book = new JsonObject
+        var json = await PostAsync("/api/books", new JsonObject
         {
-            ["id"] = bookId,
-            ["user_id"] = UserId,
+            ["action"] = "add",
             ["title"] = hit.Title,
             ["author"] = hit.Author,
             ["isbn"] = string.IsNullOrWhiteSpace(hit.Isbn) ? null : hit.Isbn,
+            ["pageCount"] = hit.PageCount,
             ["genre"] = new JsonArray(hit.Genre.Select(g => (JsonNode?)g).ToArray()),
-            ["subgenre"] = new JsonArray(),
-            ["page_count"] = hit.PageCount,
-            ["current_page"] = 0,
-            ["word_count_estimate"] = hit.PageCount * 280,
-            ["difficulty_band"] = hit.Difficulty,
-            ["cover_url"] = null,
+            ["difficulty"] = hit.Difficulty,
             ["description"] = hit.Description,
-            ["source"] = "manual",
-            ["status"] = "reading",
-            ["medium_default"] = "physical",
-            ["rating"] = null,
-            ["finished_at"] = null,
-            ["sample_passages"] = new JsonArray(),
-            ["created_at"] = now,
-            ["updated_at"] = now,
-        };
+            ["status"] = status,
+        });
+        if (json?["book"] is null) throw new ApiException(500, "The server did not return the book.");
+        return await GetSnapshotAsync();
+    }
 
-        await PushAsync(new JsonArray(SyncItem(bookId, "book", book, now)));
+    /// <summary>
+    /// Changes a book's status, page or rating. Only the fields sent are merged,
+    /// so the word count the pace model reads is never overwritten with nothing.
+    /// </summary>
+    public async Task<Snapshot> UpdateBookAsync(
+        string bookId,
+        string? status = null,
+        int? currentPage = null,
+        int? rating = null)
+    {
+        var body = new JsonObject { ["action"] = "update", ["bookId"] = bookId };
+        if (status is not null) body["status"] = status;
+        if (currentPage is not null) body["currentPage"] = currentPage.Value;
+        if (rating is not null) body["rating"] = rating.Value;
+        await PostAsync("/api/books", body);
+        return await GetSnapshotAsync();
+    }
+
+    /// <summary>Takes a book off the shelf, and off the waiting pile with it.</summary>
+    public async Task<Snapshot> RemoveBookAsync(string bookId)
+    {
+        await PostAsync("/api/books", new JsonObject { ["action"] = "remove", ["bookId"] = bookId });
         return await GetSnapshotAsync();
     }
 
@@ -297,7 +312,9 @@ public sealed class ApiClient
         long monotonicSeconds,
         PageScan? startScan = null,
         PageScan? endScan = null,
-        string? challengeReceipt = null)
+        string? challengeReceipt = null,
+        string medium = "physical",
+        JsonObject? ereader = null)
     {
         if (!IsSignedIn) throw new ApiException(401, "Sign in to log a session.");
         if (endPage <= startPage)
@@ -308,7 +325,7 @@ public sealed class ApiClient
         var json = await PostAsync("/api/sessions/score", new JsonObject
         {
             ["bookId"] = book.Id,
-            ["medium"] = "physical",
+            ["medium"] = medium,
             ["startPage"] = startPage,
             ["endPage"] = endPage,
             ["startedAt"] = startedAt.ToString("o"),
@@ -325,6 +342,9 @@ public sealed class ApiClient
         if (startScan is not null) json["startScan"] = ScanJson(startScan);
         if (endScan is not null) json["endScan"] = ScanJson(endScan);
         if (!string.IsNullOrWhiteSpace(challengeReceipt)) json["challengeReceipt"] = challengeReceipt;
+        // An e-reader session travels with its page turns and foreground seconds;
+        // the server seals it, this app never scores itself.
+        if (ereader is not null) json["ereader"] = ereader;
 
         var session = json["session"] as JsonObject
             ?? throw new ApiException(500, "The server did not return a session.");

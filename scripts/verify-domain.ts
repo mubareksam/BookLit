@@ -7,6 +7,7 @@ import {
   scoreReadingSession,
 } from '../src/lib/domain/verificationEngine';
 import { computeSignatureDistance } from '../src/lib/domain/ocrService';
+import { evaluateEreaderSeal } from '../src/lib/domain/ereaderSeal';
 import {
   FINISHED_BOOK_POINT,
   JOURNEY_LEVELS,
@@ -380,8 +381,23 @@ function runDomainTests() {
 
   // 12. E-Reader seal: no page scan possible, so paced checkpoints + presence +
   //     voice + comprehension must still verify and stay challenge eligible.
+  // A genuinely-read e-book session: 22 pages turned at a human pace, the tab in
+  // front the whole time, every timed check answered. This is the only kind of
+  // e-book session that can verify — "checkpoint verified" alone proves nothing.
+  const genuineSeal = evaluateEreaderSeal({
+    wallSeconds: 22 * 60,
+    foregroundSeconds: 21 * 60,
+    startPage: 200,
+    endPage: 222,
+    pageTurns: Array.from({ length: 22 }, (_, i) => ({ at: 30 + i * 55, page: 201 + i })),
+    anchors: [{ page: 208, text: 'the tide came in without a sound', at: 700 }],
+    probes: { asked: 2, passed: 2 },
+  });
+  assert.equal(genuineSeal.verdict, 'sealed');
+
   const ereaderScoring = scoreReadingSession({
     medium: 'ebook',
+    ereaderSeal: genuineSeal,
     book: litBook,
     wpmBand: litSpeed,
     startedAtIso: '2026-11-24T15:00:00Z',
@@ -417,6 +433,14 @@ function runDomainTests() {
 
   // E-reader sessions with no position progress can never verify
   const ereaderStalled = scoreReadingSession({
+    ereaderSeal: evaluateEreaderSeal({
+      wallSeconds: 20 * 60,
+      foregroundSeconds: 19 * 60,
+      startPage: 200,
+      endPage: 200,
+      pageTurns: [],
+      probes: { asked: 0, passed: 0 },
+    }),
     medium: 'ebook',
     book: litBook,
     wpmBand: litSpeed,
@@ -435,8 +459,21 @@ function runDomainTests() {
   assert.equal(ereaderStalled.verified, false);
   assert(ereaderStalled.flags.some((f) => f.code === 'ereader_no_progress'));
 
-  // E-reader readers who only track "% read" (no page numbers) still verify
+  // E-reader readers who only track "% read" (no page numbers) still verify, as
+  // long as they were actually turning pages — the seal counts turns, not numbers.
+  const percentSeal = evaluateEreaderSeal({
+    wallSeconds: 25 * 60,
+    foregroundSeconds: 24 * 60,
+    startPage: 45,
+    endPage: 45,
+    pageTurns: Array.from({ length: 24 }, (_, i) => ({ at: 20 + i * 58, page: 45 })),
+    anchors: [{ page: 45, text: 'the captain would not say her name', at: 800 }],
+    probes: { asked: 2, passed: 2 },
+  });
+  assert.equal(percentSeal.verdict, 'sealed');
+
   const ereaderPercentOnly = scoreReadingSession({
+    ereaderSeal: percentSeal,
     medium: 'ebook',
     book: litBook,
     wpmBand: litSpeed,
@@ -675,6 +712,133 @@ function runDomainTests() {
   assert.deepEqual(streakShelves(9).rows, streakShelves(9).rows);
   assert.equal(streakShelves(0).rows[0].every((book) => !book.filled), true);
   console.log('✓ Habit engine (Journey levels, shelf streak) verified.');
+
+  // --- The E-Reader Seal: start-and-walk-away must earn nothing ------------
+  const walkAway = evaluateEreaderSeal({
+    wallSeconds: 3600,
+    foregroundSeconds: 60,
+    startPage: 10,
+    endPage: 40,
+    pageTurns: [],
+    anchors: [],
+    probes: { asked: 3, passed: 0 },
+  });
+  assert.equal(walkAway.verdict, 'reject');
+  assert.equal(walkAway.creditedSeconds, 0, 'an hour with no page turned is worth nothing');
+
+  // A reader who turns pages steadily, in front of the app, is credited.
+  const honest = evaluateEreaderSeal({
+    wallSeconds: 1800,
+    foregroundSeconds: 1740,
+    startPage: 10,
+    endPage: 26,
+    pageTurns: Array.from({ length: 16 }, (_, i) => ({ at: 60 + i * 105, page: 11 + i })),
+    anchors: [
+      { page: 14, text: 'the harbour was still that morning', at: 420 },
+      { page: 22, text: 'she counted the stairs twice', at: 1260 },
+    ],
+    probes: { asked: 3, passed: 3 },
+  });
+  assert.equal(honest.verdict, 'sealed');
+  assert(honest.creditedSeconds > 1500, 'honest reading keeps its minutes');
+  assert.equal(honest.coverage, 0.967);
+
+  // A long stall in the middle is not credited, even though the tab stayed open.
+  const stalled = evaluateEreaderSeal({
+    wallSeconds: 3600,
+    foregroundSeconds: 3500,
+    startPage: 10,
+    endPage: 24,
+    pageTurns: [
+      { at: 60, page: 11 },
+      { at: 120, page: 12 },
+      { at: 2400, page: 13 }, // 38 minutes on "one page"
+      { at: 2520, page: 14 },
+    ],
+    probes: { asked: 2, passed: 1 },
+  });
+  assert.notEqual(stalled.verdict, 'sealed', 'a 38-minute page is not a page');
+  assert(stalled.creditedSeconds < 1800, 'the stalled stretch is not credited');
+  assert(stalled.longestGapSeconds >= 15 * 60);
+
+  // Blurred through in seconds: pages turned faster than reading.
+  const blurred = evaluateEreaderSeal({
+    wallSeconds: 600,
+    foregroundSeconds: 590,
+    startPage: 1,
+    endPage: 40,
+    pageTurns: Array.from({ length: 40 }, (_, i) => ({ at: i * 3, page: 2 + i })),
+    probes: { asked: 2, passed: 2 },
+  });
+  assert.notEqual(blurred.verdict, 'sealed');
+  assert.equal(blurred.impossibleTurns > 0, true);
+
+  // The same words on different pages is a copied line, not a read page.
+  const copied = evaluateEreaderSeal({
+    wallSeconds: 1800,
+    foregroundSeconds: 1750,
+    startPage: 1,
+    endPage: 13,
+    pageTurns: Array.from({ length: 12 }, (_, i) => ({ at: 60 + i * 120, page: 2 + i })),
+    anchors: [
+      { page: 4, text: 'a room with a green door', at: 400 },
+      { page: 9, text: 'a room with a green door', at: 900 },
+    ],
+    probes: { asked: 2, passed: 2 },
+  });
+  assert.equal(copied.repeatedAnchors, 1);
+  assert.notEqual(copied.verdict, 'sealed');
+
+  // Claiming 40 pages having turned 6 is a thin seal.
+  const claimed = evaluateEreaderSeal({
+    wallSeconds: 1800,
+    foregroundSeconds: 1750,
+    startPage: 1,
+    endPage: 41,
+    pageTurns: Array.from({ length: 6 }, (_, i) => ({ at: 60 + i * 240, page: 2 + i })),
+    probes: { asked: 2, passed: 2 },
+  });
+  assert.notEqual(claimed.verdict, 'sealed');
+
+  // The engine must not verify an e-book session the seal refused — and must not
+  // credit its minutes.
+  const ereaderBase = {
+    medium: 'ebook' as const,
+    book: litBook,
+    wpmBand: litSpeed,
+    startedAtIso: '2026-11-24T14:00:00Z',
+    endedAtIso: '2026-11-24T14:30:00Z',
+    monotonicElapsedSeconds: 30 * 60,
+    startPage: 10,
+    endPage: 26,
+    liveCameraStart: false,
+    liveCameraEnd: false,
+    recentVerificationEvents7d: [],
+    recentSessions7d: [],
+  };
+  const refused = scoreReadingSession({
+    ...ereaderBase,
+    medium: 'ebook',
+    ereaderCheckpointVerified: true,
+    ereaderSeal: walkAway,
+    hasTier1ScanOrImport: false,
+  });
+  assert.equal(refused.verified, false);
+  assert.equal(refused.actualMinutes, 0);
+  assert.equal(refused.verificationTier, 'none');
+  assert(refused.flags.some((flag) => flag.code === 'ereader_unsealed'));
+
+  const sealedScoring = scoreReadingSession({
+    ...ereaderBase,
+    medium: 'ebook',
+    ereaderCheckpointVerified: true,
+    ereaderSeal: honest,
+    hasTier1ScanOrImport: false,
+  });
+  assert.equal(sealedScoring.verified, true);
+  assert.equal(sealedScoring.verificationTier, 'active');
+  assert(sealedScoring.actualMinutes > 20);
+  console.log('✓ E-Reader Seal (foreground clock, page turns, recall anchors) verified.');
 
   console.log('✓ All 13 Booklit v3 social, 1v1 duel, e-reader & anti-cheat invariants verified.');
 }

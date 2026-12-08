@@ -263,6 +263,12 @@ export interface SessionFlag {
     | 'scan_flat_screen'
     | 'scan_challenge_failed'
     | 'scan_under_review'
+    | 'ereader_unsealed'
+    | 'ereader_thin_seal'
+    | 'ereader_pages_unproven'
+    | 'ereader_anchor_repeated'
+    | 'ereader_backgrounded'
+    | 'ereader_stalled'
     | 'low_visibility'
     | 'chunk_skipped'
     | 'speed_vs_aggregate';
@@ -337,6 +343,41 @@ export interface ReadingSession {
   is_cure_for_session_id?: string | null;
   synced?: boolean;
   notes?: string;
+  /**
+   * What proved this session, stored beside it rather than recomputed later:
+   * scan verdicts, the possession challenge, the E-Reader Seal and the digital
+   * counters. This is the record a moderator reads, and it lives in the database
+   * with the session, not only in a client's memory.
+   */
+  evidence?: SessionEvidence | null;
+}
+
+export interface SessionEvidence {
+  scan?: {
+    start?: { verdict: string; textMatchRatio: number | null; geometryScore: number | null; flatScreenSuspected: boolean } | null;
+    end?: { verdict: string; textMatchRatio: number | null; geometryScore: number | null; flatScreenSuspected: boolean } | null;
+    challenge?: { attempted: boolean; passed: boolean; page?: number } | null;
+    underReview?: boolean;
+  } | null;
+  ereaderSeal?: {
+    verdict: 'sealed' | 'thin' | 'reject';
+    creditedSeconds: number;
+    coverage: number;
+    turns: number;
+    claimedPages: number;
+    medianDwellSeconds: number;
+    impossibleTurns: number;
+    repeatedAnchors: number;
+    longestGapSeconds: number;
+    reasons: string[];
+  } | null;
+  digital?: {
+    visiblePageRatio?: number | null;
+    eligiblePages?: number | null;
+    chunkDwellSatisfied?: boolean | null;
+    comprehensionProbes?: { asked: number; passed: number } | null;
+    aggregateWpm?: number | null;
+  } | null;
 }
 
 export interface VerificationEvent {
