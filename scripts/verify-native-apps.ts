@@ -878,6 +878,37 @@ assert.ok(
     sealKt.includes('fun creditedSeconds'),
   'both clients must implement the same credit sum'
 );
+
+// The desktop carries the same rule in C#. Its constants must be the same
+// seconds, or the number on the Windows screen is not the server's number.
+const creditCs = read('native/windows/Booklit.Windows/Services/EreaderCredit.cs');
+for (const [tsName, csName] of [
+  ['MAX_DWELL_SECONDS', 'MAX_DWELL_SECONDS'],
+  ['TAIL_DWELL_SECONDS', 'TAIL_DWELL_SECONDS'],
+  ['IMPOSSIBLE_DWELL_SECONDS', 'IMPOSSIBLE_DWELL_SECONDS'],
+] as const) {
+  const tsMatch = new RegExp(`export const ${tsName} = ([^;]+);`).exec(sealTs);
+  const csMatch = new RegExp(`public const int ${csName} = (\\d+);`).exec(creditCs);
+  const tsRaw = (tsMatch?.[1] ?? '').replace(/\s+/g, '');
+  const tsSeconds = tsRaw.includes('*60') ? String(Number(tsRaw.split('*')[0]) * 60) : tsRaw;
+  assert.ok(tsSeconds.length > 0 && csMatch, `${tsName} must be a declared constant in both files`);
+  assert.equal(
+    csMatch![1],
+    tsSeconds,
+    `${tsName} must be the same number of seconds in ereaderSeal.ts and EreaderCredit.cs`
+  );
+}
+assert.ok(
+  creditCs.includes('public static long CreditedSeconds') &&
+    read('native/windows/Booklit.Windows/Services/SessionRunner.cs').includes('EreaderCredit.CreditedSeconds'),
+  'the desktop session must show the minutes the seal would credit'
+);
+assert.ok(
+  !read('native/windows/Booklit.Windows/Services/SessionRunner.cs').includes(
+    'CreditedMinutes => Math.Round(_foregroundSeconds'
+  ),
+  'the desktop must not credit foreground time as if the clock were proof'
+);
 assert.ok(
   androidViewModel.includes('creditedSecondsNow'),
   'the Android session must show the minutes the seal would credit'

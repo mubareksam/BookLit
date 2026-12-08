@@ -113,7 +113,7 @@ public sealed partial class MainWindow : Window
         SessionBar.Visibility = Visibility.Visible;
         SessionBook.Text = $"{live.Book.Title} · from page {live.StartPage}";
         SessionClock.Text = live.IsEreader
-            ? $"{live.ClockLabel} · {live.CreditedMinutes:0.0} min in front · {live.PageTurns.Count} pages turned"
+            ? $"{live.ClockLabel} · {live.CreditedMinutes:0.0} min credited · {live.PageTurns.Count} pages turned"
                 + (live.ProbeOpen ? $" · turn the page within {live.ProbeSecondsLeft}s" : string.Empty)
                 + (live.SealNote is { } note ? $" · {note}" : string.Empty)
             : $"{live.ClockLabel} · {live.Minutes:0.0} min on the clock";

@@ -160,7 +160,7 @@ public static class SessionDialog
         var clock = new TextBlock
         {
             Text = live.IsEreader
-                ? $"{live.CreditedMinutes:0.0} minutes in front · {live.PageTurns.Count} pages turned · {live.ProbesPassed}/{live.ProbesAsked} timed checks"
+                ? $"{live.CreditedMinutes:0.0} minutes credited · {live.PageTurns.Count} pages turned · {live.ProbesPassed}/{live.ProbesAsked} timed checks"
                 : $"{live.ClockLabel} on the clock · {live.Minutes:0.0} minutes",
             FontFamily = new FontFamily("Consolas"),
             FontSize = 11,

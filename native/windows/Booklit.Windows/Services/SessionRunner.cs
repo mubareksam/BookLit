@@ -77,7 +77,14 @@ public sealed class LiveSession
     /// <summary>Where the reader is now, according to the turns they recorded.</summary>
     public int PageNow => StartPage + PageTurns.Count + 1;
 
-    public double CreditedMinutes => Math.Round(_foregroundSeconds / 6.0) / 10.0;
+    /// <summary>
+    /// What the seal would credit *right now*: the same sum the server performs
+    /// with the same turns. Foreground time alone is not credit — the clock says
+    /// how long the window was awake, the pages say how much was read.
+    /// </summary>
+    public long CreditedSeconds => EreaderCredit.CreditedSeconds(PageTurns, ElapsedSeconds, _foregroundSeconds);
+
+    public double CreditedMinutes => Math.Round(CreditedSeconds / 6.0) / 10.0;
 
     /// <summary>
     /// Called when the window is activated or deactivated. A book you are not
