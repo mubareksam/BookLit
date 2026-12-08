@@ -26,6 +26,31 @@
 
             <Border Style="{StaticResource PaperCard}">
                 <StackPanel Spacing="8">
+                    <TextBlock Text="YOUR PAGE" Style="{StaticResource LabelText}" />
+                    <TextBlock Style="{StaticResource BodyText}"
+                               Text="The name readers see, a few words about you, who is allowed to see the page, and your daily goal. Written through the same profile row the website and the phone write." />
+                    <TextBlock Text="Name" Style="{StaticResource LabelText}" />
+                    <TextBox x:Name="NameBox" MaxLength="40" PlaceholderText="Your name" />
+                    <TextBlock Text="A few words about you" Style="{StaticResource LabelText}" />
+                    <TextBox x:Name="BioBox" MaxLength="120" TextWrapping="Wrap" AcceptsReturn="False"
+                             PlaceholderText="What you read and why" />
+                    <TextBlock Text="Who can see it" Style="{StaticResource LabelText}" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <RadioButton x:Name="PublicChoice" GroupName="visibility" Content="Anyone" />
+                        <RadioButton x:Name="ReadersChoice" GroupName="visibility" Content="Readers" />
+                        <RadioButton x:Name="PrivateChoice" GroupName="visibility" Content="Tethers only" />
+                    </StackPanel>
+                    <TextBlock Text="Daily goal (minutes)" Style="{StaticResource LabelText}" />
+                    <NumberBox x:Name="GoalBox" Minimum="5" Maximum="480" SmallChange="5" SpinButtonPlacementMode="Compact"
+                               HorizontalAlignment="Left" Width="160" />
+                    <Button x:Name="SaveProfileButton" Content="Save my page" Style="{StaticResource LetterpressButton}"
+                            Click="SaveProfile_Click" />
+                    <TextBlock x:Name="ProfileStatus" Style="{StaticResource BodyText}" IsTextSelectionEnabled="True" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource PaperCard}">
+                <StackPanel Spacing="8">
                     <TextBlock Text="RECOVERY" Style="{StaticResource LabelText}" />
                     <TextBlock Style="{StaticResource BodyText}"
                                Text="A recovery code resets your password without email. It is shown once; the server keeps only a salted hash, so save it somewhere off this machine." />

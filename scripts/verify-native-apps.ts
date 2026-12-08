@@ -808,6 +808,25 @@ assert.ok(
   'the profile write must carry the server-side field names'
 );
 
+// ---- Your own page is editable in all four clients --------------------------
+const winProfileXaml = read('native/windows/Booklit.Windows/Pages/ProfilePage.xaml');
+const winProfileCode = read('native/windows/Booklit.Windows/Pages/ProfilePage.xaml.cs');
+assert.ok(
+  read('native/windows/Booklit.Windows/Models.cs').includes('ToPatch(') &&
+    read('native/windows/Booklit.Windows/Services/ApiClient.cs').includes('SyncItem(reader.Id, "profile"'),
+  'the desktop must write the profile row through /api/sync like every other client'
+);
+for (const control of ['NameBox', 'BioBox', 'GoalBox', 'SaveProfileButton']) {
+  assert.ok(winProfileXaml.includes(`x:Name="${control}"`), `the desktop profile must expose ${control}`);
+}
+for (const word of ['SaveProfileAsync', 'ChosenVisibility()', 'profile_visibility']) {
+  assert.ok(
+    winProfileCode.includes(word) || read('native/windows/Booklit.Windows/Models.cs').includes(word),
+    `the desktop profile editor is missing ${word}`
+  );
+}
+assert.ok(read('native/android/app/src/main/java/com/booklit/reader/ui/screens/ProfileScreen.kt').includes('Save my page'));
+
 // ---- The arena must exist on the desktop too -------------------------------
 //
 // Challenges and duels are the one place two readers' numbers sit side by side,

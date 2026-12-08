@@ -496,6 +496,19 @@ public sealed class ApiClient
         await PushAsync(new JsonArray(SyncItem(note.Id, "note", payload, now)));
     }
 
+    /// <summary>
+    /// Write this reader's own page: name, a few words, who may see it, and the
+    /// daily goal. One `profile` upsert through `/api/sync` — the same route the
+    /// website writes, so a change here is a change there and on the phone.
+    /// </summary>
+    public async Task SaveProfileAsync(Reader reader, string displayName, string bio, string visibility, int goalTarget)
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to edit your page.");
+        var now = DateTimeOffset.UtcNow.ToString("o");
+        var payload = reader.ToPatch(displayName, bio, visibility, goalTarget);
+        await PushAsync(new JsonArray(SyncItem(reader.Id, "profile", payload, now)));
+    }
+
     public async Task DeleteNoteAsync(string noteId)
     {
         if (!IsSignedIn) throw new ApiException(401, "Sign in to delete a note.");

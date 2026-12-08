@@ -10,7 +10,9 @@ public sealed record Reader(
     string GoalType,
     int GoalTarget,
     int StreakCount,
-    int StrikeCount)
+    int StrikeCount,
+    string Bio = "",
+    string Visibility = "readers")
 {
     public static Reader? From(JsonElement? element)
     {
@@ -23,8 +25,29 @@ public sealed record Reader(
             GoalType: Text(json, "reading_goal_type", "minutes_day"),
             GoalTarget: Int(json, "reading_goal_target", 30),
             StreakCount: Int(json, "streak_count"),
-            StrikeCount: Int(json, "strike_count"));
+            StrikeCount: Int(json, "strike_count"),
+            Bio: Text(json, "bio"),
+            Visibility: Text(json, "profile_visibility", "readers") is { Length: > 0 } visibility
+                ? visibility
+                : "readers");
     }
+
+    /// <summary>
+    /// The row this reader would write to `profiles` — the same field names the
+    /// website and the phone send, so one page is the same page everywhere.
+    /// </summary>
+    public System.Text.Json.Nodes.JsonObject ToPatch(
+        string displayName,
+        string bio,
+        string visibility,
+        int goalTarget) => new()
+    {
+        ["id"] = Id,
+        ["display_name"] = displayName.Trim(),
+        ["bio"] = bio.Trim().Length > 120 ? bio.Trim()[..120] : bio.Trim(),
+        ["profile_visibility"] = visibility,
+        ["reading_goal_target"] = goalTarget,
+    };
 
     internal static string Text(JsonElement json, string name, string fallback = "") =>
         json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String

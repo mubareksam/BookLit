@@ -15,6 +15,7 @@ public sealed partial class ProfilePage : Page
     {
         var reader = MainWindow.Shell?.CurrentReader;
         NameLabel.Text = reader?.DisplayName ?? "Reader";
+        FillEditor(reader);
         HandleLabel.Text = reader is null ? "" : $"@{reader.Username} · {reader.Email}";
         BuildLabel.Text = "Booklit for Windows · WinUI 3 · native, no embedded browser";
         ServerLabel.Text = $"Server: {App.Api.BaseUrl}";
@@ -33,12 +34,72 @@ public sealed partial class ProfilePage : Page
         {
             var snapshot = await App.Api.GetSnapshotAsync();
             MainWindow.Shell?.SetReader(snapshot.Reader ?? reader);
+            FillEditor(snapshot.Reader ?? reader);
             HonestyLabel.Text = $"{snapshot.AverageHonesty}/1000 HONEST";
             StatsLabel.Text = $"{snapshot.Books.Count} books · {snapshot.Sessions.Count} sessions · {snapshot.Reader?.StreakCount ?? reader?.StreakCount ?? 0}-day streak";
         }
         catch (Exception ex)
         {
             StatsLabel.Text = ex.Message;
+        }
+    }
+
+    /// <summary>Fill the editor from the account the shell is holding.</summary>
+    private void FillEditor(Reader? reader)
+    {
+        if (reader is null) return;
+        NameBox.Text = reader.DisplayName;
+        BioBox.Text = reader.Bio;
+        GoalBox.Value = reader.GoalTarget;
+        var visibility = string.IsNullOrWhiteSpace(reader.Visibility) ? "readers" : reader.Visibility;
+        PublicChoice.IsChecked = visibility == "public";
+        ReadersChoice.IsChecked = visibility == "readers";
+        PrivateChoice.IsChecked = visibility == "private";
+    }
+
+    private string ChosenVisibility() =>
+        PublicChoice.IsChecked == true ? "public"
+        : PrivateChoice.IsChecked == true ? "private"
+        : "readers";
+
+    private async void SaveProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var reader = MainWindow.Shell?.CurrentReader;
+        if (reader is null || !App.Api.IsSignedIn)
+        {
+            ProfileStatus.Text = "Sign in to edit your page.";
+            return;
+        }
+
+        var name = NameBox.Text.Trim();
+        if (name.Length == 0)
+        {
+            ProfileStatus.Text = "A page needs a name.";
+            return;
+        }
+
+        var goal = double.IsNaN(GoalBox.Value) ? reader.GoalTarget : (int)Math.Round(GoalBox.Value);
+        SaveProfileButton.IsEnabled = false;
+        ProfileStatus.Text = "Saving…";
+        try
+        {
+            await App.Api.SaveProfileAsync(reader, name, BioBox.Text, ChosenVisibility(), Math.Clamp(goal, 5, 480));
+            var snapshot = await App.Api.GetSnapshotAsync();
+            if (snapshot.Reader is { } saved)
+            {
+                MainWindow.Shell?.SetReader(saved);
+                FillEditor(saved);
+                NameLabel.Text = saved.DisplayName;
+            }
+            ProfileStatus.Text = "Saved. The same page is on your phone and in the browser.";
+        }
+        catch (Exception ex)
+        {
+            ProfileStatus.Text = ex.Message;
+        }
+        finally
+        {
+            SaveProfileButton.IsEnabled = true;
         }
     }
 
