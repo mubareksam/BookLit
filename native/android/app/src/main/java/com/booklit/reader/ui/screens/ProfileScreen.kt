@@ -62,7 +62,8 @@ fun ProfileScreen(
     onTestServer: () -> Unit = {},
     onServerUrlChange: (String) -> Unit = {},
     onAppearance: (String) -> Unit = {},
-    onOpenMore: () -> Unit = {}
+    onOpenMore: () -> Unit = {},
+    onSaveProfile: (String, String, String, Int) -> Unit = { _, _, _, _ -> }
 ) {
     val colors = paperInk
     val reader = state.reader
@@ -99,6 +100,109 @@ fun ProfileScreen(
                                 color = colors.inkMute
                             )
                         }
+                    }
+                }
+            }
+        }
+
+        if (reader != null) {
+            Reveal(index = 1) {
+                var editing by remember(reader.id) { mutableStateOf(false) }
+                var name by remember(reader.id) { mutableStateOf(reader.displayName) }
+                var bio by remember(reader.id) { mutableStateOf(reader.bio) }
+                var visibility by remember(reader.id) { mutableStateOf(reader.visibility) }
+                var goal by remember(reader.id) { mutableStateOf(reader.goalTarget.toString()) }
+
+                PaperCard(padding = Space.md) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SectionLabel("Your page")
+                        Box(Modifier.weight(1f))
+                        TextAction(
+                            label = if (editing) "Close" else "Edit",
+                            onClick = { editing = !editing }
+                        )
+                    }
+                    if (!editing) {
+                        SpacerH(4.dp)
+                        Text(
+                            text = if (reader.bio.isBlank()) {
+                                "No words about yourself yet. A bio is what another reader sees " +
+                                    "before they tether with you."
+                            } else {
+                                reader.bio
+                            },
+                            style = BooklitType.prose,
+                            color = colors.inkSoft
+                        )
+                        SpacerH(6.dp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Chip(
+                                when (reader.visibility) {
+                                    "private" -> "Only tethers see me"
+                                    "readers" -> "Readers see me"
+                                    else -> "Anyone can find me"
+                                }
+                            )
+                            Chip("goal ${reader.goalTarget}/day")
+                        }
+                    } else {
+                        SpacerH(Space.sm)
+                        InkField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = "Your name"
+                        )
+                        SpacerH(Space.sm)
+                        InkField(
+                            value = bio,
+                            onValueChange = { bio = if (it.length <= 120) it else bio },
+                            label = "A few words about you",
+                            placeholder = "reads at night, loses bookmarks"
+                        )
+                        SpacerH(Space.sm)
+                        SectionLabel("Who can see your page")
+                        SpacerH(4.dp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                "public" to "Anyone",
+                                "readers" to "Readers",
+                                "private" to "Tethers"
+                            ).forEach { (value, label) ->
+                                val active = visibility == value
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(Radius.chip))
+                                        .background(if (active) colors.accentSoft else colors.surfaceAlt)
+                                        .clickable { visibility = value }
+                                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = BooklitType.small,
+                                        color = if (active) colors.ink else colors.inkMute
+                                    )
+                                }
+                            }
+                        }
+                        SpacerH(Space.sm)
+                        InkField(
+                            value = goal,
+                            onValueChange = { goal = it.filter { ch -> ch.isDigit() } },
+                            label = "Daily goal in minutes",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+                        SpacerH(Space.sm)
+                        LetterpressButton(
+                            label = "Save my page",
+                            onClick = {
+                                val target = goal.toIntOrNull()?.coerceIn(1, 2000) ?: reader.goalTarget
+                                onSaveProfile(name, bio, visibility, target)
+                                editing = false
+                            },
+                            glyph = InkGlyph.Check
+                        )
+                        SpacerH(2.dp)
+                        HandNote("Saved to your account, on every device.")
                     }
                 }
             }

@@ -995,6 +995,36 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Editing your own page: name, bio, privacy, daily goal. */
+    fun saveProfile(displayName: String, bio: String, visibility: String, goalTarget: Int) {
+        val reader = _state.value.reader ?: return
+        if (!requireAccount()) return
+        val name = displayName.trim().ifBlank { reader.displayName }
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true, error = null)
+            try {
+                repository.saveProfile(reader, name, bio, visibility, goalTarget)
+                val snapshot = repository.snapshot()
+                _state.value = _state.value.copy(
+                    busy = false,
+                    snapshot = snapshot,
+                    reader = snapshot.reader ?: reader.copy(
+                        displayName = name,
+                        bio = bio.trim(),
+                        visibility = visibility,
+                        goalTarget = goalTarget
+                    ),
+                    notice = "Your page is saved."
+                )
+            } catch (err: Exception) {
+                _state.value = _state.value.copy(
+                    busy = false,
+                    error = err.message ?: "Your page did not save."
+                )
+            }
+        }
+    }
+
     fun addBook(hit: SearchHit, onDone: () -> Unit) {
         if (!requireAccount()) return
         viewModelScope.launch {

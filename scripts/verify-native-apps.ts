@@ -784,6 +784,30 @@ assert.ok(
   'Windows needs the discovery shapes it parses'
 );
 
+// ---- You can edit your own page from the phone ------------------------------
+//
+// The website has always let a reader change their name, their bio and who may
+// find them. A phone that can only read the profile is a different product.
+
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/data/BooklitRepository.kt').includes(
+    'suspend fun saveProfile'
+  ),
+  'Android must be able to write the profile it shows'
+);
+assert.ok(
+  androidViewModel.includes('fun saveProfile'),
+  'the Android view model must expose profile editing'
+);
+const androidProfile = read('native/android/app/src/main/java/com/booklit/reader/ui/screens/ProfileScreen.kt');
+for (const field of ['Your name', 'A few words about you', 'Who can see your page', 'Save my page']) {
+  assert.ok(androidProfile.includes(field), `the Android profile must offer "${field}"`);
+}
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/data/Models.kt').includes('fun toPatch'),
+  'the profile write must carry the server-side field names'
+);
+
 console.log(
   '✓ Native client invariants verified (Compose + WinUI 3, bearer auth, shared scoring, notes, four stocks in every client, iOS PWA metadata, CI artifacts).'
 );

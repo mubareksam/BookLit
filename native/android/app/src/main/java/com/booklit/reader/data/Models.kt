@@ -20,8 +20,21 @@ data class Reader(
     val goalTarget: Int,
     val streakCount: Int,
     val strikeCount: Int,
-    val lastVerifiedSessionAt: String?
+    val lastVerifiedSessionAt: String?,
+    /** The few words a reader writes about themselves. Shown on their public page. */
+    val bio: String = "",
+    /** public | readers | private — who may see their page. */
+    val visibility: String = "public"
 ) {
+    /** The fields this app is allowed to change, in the server's own names. */
+    fun toPatch(displayName: String, bio: String, visibility: String, goalTarget: Int): JSONObject =
+        JSONObject()
+            .put("id", id)
+            .put("display_name", displayName.trim())
+            .put("bio", bio.trim().take(120))
+            .put("profile_visibility", visibility)
+            .put("reading_goal_target", goalTarget)
+
     companion object {
         fun from(json: JSONObject?): Reader? {
             if (json == null) return null
@@ -35,7 +48,10 @@ data class Reader(
                 streakCount = json.optInt("streak_count", 0),
                 strikeCount = json.optInt("strike_count", 0),
                 lastVerifiedSessionAt = json.optString("last_verified_session_at")
-                    .takeIf { it.isNotBlank() && it != "null" }
+                    .takeIf { it.isNotBlank() && it != "null" },
+                bio = json.optString("bio"),
+                visibility = json.optString("profile_visibility", "public")
+                    .ifBlank { "public" }
             )
         }
     }

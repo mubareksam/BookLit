@@ -118,6 +118,19 @@ class BooklitRepository(context: Context) {
         return localNotes()
     }
 
+    /**
+     * Changes the reader's own page: name, a few words about themselves, who may
+     * see it, and the daily goal. Written through the same `/api/sync` profile
+     * entity the website uses, so a change here is a change there.
+     */
+    suspend fun saveProfile(reader: Reader, displayName: String, bio: String, visibility: String, goalTarget: Int) {
+        val token = requireToken()
+        val now = Instant.now().toString()
+        val patch = reader.toPatch(displayName, bio, visibility, goalTarget)
+        val items = JSONArray().put(syncItem(reader.id, "profile", patch, now))
+        api.push(baseUrl, token, items)
+    }
+
     /** The session draft on disk: null clears it. */
     fun saveSessionDraft(json: String?) {
         store.sessionDraftJson = json

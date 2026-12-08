@@ -243,7 +243,8 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
                         onTestServer = viewModel::probeServer,
                         onServerUrlChange = viewModel::saveServerUrl,
                         onAppearance = viewModel::setAppearance,
-                        onOpenMore = { viewModel.setMoreOpen(true) }
+                        onOpenMore = { viewModel.setMoreOpen(true) },
+                        onSaveProfile = viewModel::saveProfile
                     )
                 }
             }
