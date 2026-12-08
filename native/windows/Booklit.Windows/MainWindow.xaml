@@ -89,6 +89,15 @@
                                 <TextBlock Text="Feed &amp; readers" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
+                        <Button x:Name="DiscoverNav" Style="{StaticResource RailButton}" Click="DiscoverNav_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Path Width="17" Height="17" VerticalAlignment="Center"
+                                      Stroke="{StaticResource InkSoftBrush}" StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M10.4,3.6 A6.8,6.8 0 1 1 10.3,3.6 M15.4,15.4 L20.2,20.2" />
+                                <TextBlock Text="Discover" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="NotesNav" Style="{StaticResource RailButton}" Click="NotesNav_Click">
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <Path Width="17" Height="17" VerticalAlignment="Center"

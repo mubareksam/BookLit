@@ -9,6 +9,8 @@ import com.booklit.reader.data.BooklitRepository
 import com.booklit.reader.data.FeedEntry
 import com.booklit.reader.data.Reader
 import com.booklit.reader.data.ChallengeRow
+import com.booklit.reader.data.DiscoveredBook
+import com.booklit.reader.data.Discovery
 import com.booklit.reader.data.DuelRow
 import com.booklit.reader.data.Note
 import com.booklit.reader.data.PublicProfile
@@ -60,6 +62,9 @@ data class UiState(
     val session: LiveSession? = null,
     /** The book whose actions are open: status, page, the pile, removal. */
     val bookSheet: Book? = null,
+    /** The server's shortlist of readers and books for this reader. */
+    val discovery: Discovery? = null,
+    val discoveryLoading: Boolean = false,
     val verdict: SessionVerdict? = null,
     val moreOpen: Boolean = false
 ) {
@@ -929,6 +934,63 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
                 )
             } catch (err: Exception) {
                 _state.value = _state.value.copy(busy = false, error = err.message ?: "The book did not go away.")
+            }
+        }
+    }
+
+    // --- Discovery ----------------------------------------------------------
+    // Ranked on the server, from this reader's own shelf: the same list the
+    // website shows, not a phone-sized guess at it.
+
+    fun loadDiscover(force: Boolean = false) {
+        if (repository.hasSession.not()) return
+        if (state.value.discoveryLoading) return
+        if (!force && state.value.discovery != null) return
+        _state.value = _state.value.copy(discoveryLoading = true)
+        viewModelScope.launch {
+            try {
+                val discovery = repository.discovery()
+                _state.value = _state.value.copy(discovery = discovery, discoveryLoading = false)
+            } catch (err: Exception) {
+                _state.value = _state.value.copy(
+                    discoveryLoading = false,
+                    error = err.message ?: "The shelf could not be read just now."
+                )
+            }
+        }
+    }
+
+    /** Shelves a book the server suggested, by title and author, through /api/books. */
+    fun addDiscoveredBook(book: DiscoveredBook, onDone: () -> Unit = {}) {
+        if (!requireAccount()) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true, error = null)
+            try {
+                val snapshot = repository.addBook(
+                    SearchHit(
+                        title = book.title,
+                        author = book.author,
+                        isbn = book.isbn,
+                        pageCount = book.pageCount,
+                        genre = book.genre.ifEmpty { listOf("general_nonfiction") },
+                        difficulty = book.difficulty,
+                        description = book.description
+                    )
+                )
+                _state.value = _state.value.copy(
+                    busy = false,
+                    snapshot = snapshot,
+                    discovery = _state.value.discovery?.let { current ->
+                        current.copy(books = current.books.filterNot { it.title == book.title })
+                    },
+                    notice = "“${book.title}” is on your shelf."
+                )
+                onDone()
+            } catch (err: Exception) {
+                _state.value = _state.value.copy(
+                    busy = false,
+                    error = err.message ?: "That book did not save."
+                )
             }
         }
     }

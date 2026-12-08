@@ -129,6 +129,18 @@ public sealed class ApiClient
         return Snapshot.From(JsonNodeToElement(json["syncedSnapshot"]));
     }
 
+    /// <summary>
+    /// The server's shortlist of readers and books for this reader.
+    /// Ranked server-side from their own shelf, so the desktop gets the same
+    /// answers as the browser and the phone.
+    /// </summary>
+    public async Task<Discovery> GetDiscoveryAsync(int limit = 8)
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to see who reads like you.");
+        var json = await GetAsync($"/api/discover?limit={limit}");
+        return Discovery.From(JsonNodeToElement(json));
+    }
+
     public async Task<IReadOnlyList<FeedEntry>> GetFeedAsync()
     {
         try

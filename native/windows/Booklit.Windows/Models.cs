@@ -263,3 +263,128 @@ public sealed record TbrCard(Book Book)
     /// <summary>Minutes at an unhurried 238 words per minute, ~280 words a page.</summary>
     public int EstimatedMinutes => Math.Max(15, (int)Math.Round(Book.PageCount * 280 / 238.0));
 }
+
+/// <summary>
+/// The server's shortlist: what this reader's taste is, who reads like them, and
+/// what they have not met yet. Mirrors `ReaderMatch` and `BookMatch` in
+/// `src/lib/domain/discovery.ts` — the ranking is the server's, not this app's.
+/// </summary>
+public sealed record TasteSummary(
+    IReadOnlyList<string> TopGenres,
+    string Summary,
+    double Confidence,
+    int MinutesPerDay,
+    int FinishedCount)
+{
+    public static TasteSummary? From(JsonElement? element)
+    {
+        if (element is not { } json || json.ValueKind != JsonValueKind.Object) return null;
+        return new TasteSummary(
+            TopGenres: Strings(json, "topGenres"),
+            Summary: Reader.Text(json, "summary"),
+            Confidence: json.TryGetProperty("confidence", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetDouble() : 0,
+            MinutesPerDay: Reader.Int(json, "minutesPerDay"),
+            FinishedCount: Reader.Int(json, "finishedCount"));
+    }
+
+    internal static List<string> Strings(JsonElement json, string name)
+    {
+        if (!json.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Array) return new();
+        return value.EnumerateArray()
+            .Where(item => item.ValueKind == JsonValueKind.String)
+            .Select(item => item.GetString() ?? string.Empty)
+            .Where(text => text.Length > 0)
+            .ToList();
+    }
+}
+
+public sealed record DiscoveredReader(
+    string UserId,
+    string Username,
+    string DisplayName,
+    int Score,
+    IReadOnlyList<string> SharedGenres,
+    IReadOnlyList<string> Reasons,
+    IReadOnlyList<string> CurrentlyReading,
+    bool IsTethered,
+    int VerifiedMinutesTotal,
+    int StreakCount)
+{
+    public static DiscoveredReader From(JsonElement json) => new(
+        UserId: Reader.Text(json, "userId"),
+        Username: Reader.Text(json, "username"),
+        DisplayName: Reader.Text(json, "displayName") is { Length: > 0 } name ? name : Reader.Text(json, "username"),
+        Score: json.TryGetProperty("score", out var score) && score.ValueKind == JsonValueKind.Number
+            ? (int)Math.Round(score.GetDouble())
+            : 0,
+        SharedGenres: TasteSummary.Strings(json, "sharedGenres"),
+        Reasons: TasteSummary.Strings(json, "reasons"),
+        CurrentlyReading: TasteSummary.Strings(json, "currentlyReading"),
+        IsTethered: json.TryGetProperty("isTethered", out var tethered) && tethered.ValueKind == JsonValueKind.True,
+        VerifiedMinutesTotal: json.TryGetProperty("verifiedMinutesTotal", out var minutes) && minutes.ValueKind == JsonValueKind.Number
+            ? (int)Math.Round(minutes.GetDouble())
+            : 0,
+        StreakCount: Reader.Int(json, "streakCount"));
+}
+
+public sealed record DiscoveredBook(
+    string Title,
+    string Author,
+    string Isbn,
+    int PageCount,
+    IReadOnlyList<string> Genre,
+    int Difficulty,
+    string Description,
+    int EstimatedMinutes,
+    IReadOnlyList<string> Reasons)
+{
+    public double EstimatedHours => Math.Round(EstimatedMinutes / 6.0) / 10.0;
+
+    public static DiscoveredBook? From(JsonElement json)
+    {
+        if (!json.TryGetProperty("seed", out var seed) || seed.ValueKind != JsonValueKind.Object) return null;
+        return new DiscoveredBook(
+            Title: Reader.Text(seed, "title"),
+            Author: Reader.Text(seed, "author", "Unknown"),
+            Isbn: Reader.Text(seed, "isbn"),
+            PageCount: Reader.Int(seed, "page_count"),
+            Genre: TasteSummary.Strings(seed, "genre"),
+            Difficulty: Reader.Int(seed, "difficulty_band", 3),
+            Description: Reader.Text(seed, "description"),
+            EstimatedMinutes: Reader.Int(json, "estimatedMinutes"),
+            Reasons: TasteSummary.Strings(json, "reasons"));
+    }
+}
+
+public sealed record Discovery(
+    TasteSummary? Taste,
+    IReadOnlyList<DiscoveredReader> Readers,
+    IReadOnlyList<DiscoveredBook> Books)
+{
+    public bool IsEmpty => Readers.Count == 0 && Books.Count == 0;
+
+    public static Discovery From(JsonElement json)
+    {
+        var readers = new List<DiscoveredReader>();
+        if (json.TryGetProperty("readers", out var readerArray) && readerArray.ValueKind == JsonValueKind.Array)
+        {
+            readers.AddRange(readerArray.EnumerateArray()
+                .Where(item => item.ValueKind == JsonValueKind.Object)
+                .Select(DiscoveredReader.From));
+        }
+
+        var books = new List<DiscoveredBook>();
+        if (json.TryGetProperty("books", out var bookArray) && bookArray.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in bookArray.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.Object))
+            {
+                if (DiscoveredBook.From(item) is { } book) books.Add(book);
+            }
+        }
+
+        return new Discovery(
+            Taste: TasteSummary.From(json.TryGetProperty("taste", out var taste) ? taste : null),
+            Readers: readers,
+            Books: books);
+    }
+}

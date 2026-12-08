@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +61,7 @@ import com.booklit.reader.ui.screens.AnalyticsScreen
 import com.booklit.reader.ui.screens.ArenaScreen
 import com.booklit.reader.ui.screens.AuthScreen
 import com.booklit.reader.ui.screens.BookSheet
+import com.booklit.reader.ui.screens.DiscoverScreen
 import com.booklit.reader.ui.screens.FeedScreen
 import com.booklit.reader.ui.screens.LibraryScreen
 import com.booklit.reader.ui.screens.NotesScreen
@@ -90,7 +92,8 @@ private enum class Destination(val label: String, val glyph: InkGlyph) {
     Profile("You", InkGlyph.Profile),
     Notes("Notes", InkGlyph.Plus),
     Arena("Arena", InkGlyph.Flame),
-    Analytics("Analytics", InkGlyph.Clock)
+    Analytics("Analytics", InkGlyph.Clock),
+    Discover("Discover", InkGlyph.Search)
 }
 
 /** The five that sit on the index strip. */
@@ -105,6 +108,7 @@ private val TABS = listOf(
 private val OVERFLOW = listOf(
     Destination.Notes,
     Destination.Arena,
+    Destination.Discover,
     Destination.Analytics
 )
 
@@ -208,6 +212,22 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
                         onSignIn = viewModel::openAuth,
                         onRefresh = viewModel::refresh
                     )
+
+                    Destination.Discover -> {
+                        // The shortlist is fetched when the page is opened, and kept
+                        // until the reader asks for another one.
+                        LaunchedEffect(destination) { viewModel.loadDiscover() }
+                        DiscoverScreen(
+                            discovery = state.discovery,
+                            loading = state.discoveryLoading,
+                            busy = state.busy,
+                            signedIn = !state.guest,
+                            onRefresh = { viewModel.loadDiscover(force = true) },
+                            onOpenReader = viewModel::openProfile,
+                            onShelve = { book -> viewModel.addDiscoveredBook(book) },
+                            onSignIn = viewModel::openAuth
+                        )
+                    }
 
                     Destination.Analytics -> AnalyticsScreen(
                         books = state.snapshot.books,

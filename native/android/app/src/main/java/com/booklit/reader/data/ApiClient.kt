@@ -202,6 +202,12 @@ class ApiClient {
     }
 
     /** The duels this reader is in, was invited to, or could join. */
+    /** The server's shortlist: readers who read like this one, and books they have not met. */
+    suspend fun discover(baseUrl: String, token: String, limit: Int = 8): Discovery =
+        withContext(Dispatchers.IO) {
+            Discovery.from(getJson("$baseUrl/api/discover?limit=$limit", token))
+        }
+
     suspend fun duels(baseUrl: String, token: String, userId: String?): List<DuelRow> =
         withContext(Dispatchers.IO) {
             val json = getJson("$baseUrl/api/duels", token)

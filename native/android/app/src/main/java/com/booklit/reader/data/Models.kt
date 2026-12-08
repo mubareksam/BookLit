@@ -624,3 +624,126 @@ data class SearchHit(
         )
     }
 }
+
+/**
+ * Discovery: what the server thinks this reader should meet next.
+ *
+ * Mirrors `Taste`, `ReaderMatch` and `BookMatch` in `src/lib/domain/discovery.ts`.
+ * The ranking happens on the server, against the catalogue and the reader's own
+ * shelf, so a phone and a browser get the same shortlist — the app never invents
+ * a recommendation of its own.
+ */
+data class TasteSummary(
+    val topGenres: List<String>,
+    val summary: String,
+    val confidence: Double,
+    val minutesPerDay: Int,
+    val finishedCount: Int
+) {
+    companion object {
+        fun from(json: JSONObject?): TasteSummary? {
+            if (json == null) return null
+            return TasteSummary(
+                topGenres = json.optJSONArray("topGenres").toStringList(),
+                summary = json.optString("summary"),
+                confidence = json.optDouble("confidence", 0.0),
+                minutesPerDay = json.optInt("minutesPerDay", 0),
+                finishedCount = json.optInt("finishedCount", 0)
+            )
+        }
+    }
+}
+
+data class DiscoveredReader(
+    val userId: String,
+    val username: String,
+    val displayName: String,
+    val score: Int,
+    val sharedGenres: List<String>,
+    val reasons: List<String>,
+    val isTethered: Boolean,
+    val isFollowing: Boolean,
+    val currentlyReading: List<String>,
+    val verifiedMinutesTotal: Int,
+    val streakCount: Int
+) {
+    companion object {
+        fun from(json: JSONObject): DiscoveredReader = DiscoveredReader(
+            userId = json.optString("userId"),
+            username = json.optString("username"),
+            displayName = json.optString("displayName").ifBlank { json.optString("username") },
+            score = Math.round(json.optDouble("score", 0.0)).toInt(),
+            sharedGenres = json.optJSONArray("sharedGenres").toStringList(),
+            reasons = json.optJSONArray("reasons").toStringList(),
+            isTethered = json.optBoolean("isTethered", false),
+            isFollowing = json.optBoolean("isFollowing", false),
+            currentlyReading = json.optJSONArray("currentlyReading").toStringList(),
+            verifiedMinutesTotal = Math.round(json.optDouble("verifiedMinutesTotal", 0.0)).toInt(),
+            streakCount = json.optInt("streakCount", 0)
+        )
+    }
+}
+
+data class DiscoveredBook(
+    val title: String,
+    val author: String,
+    val isbn: String,
+    val pageCount: Int,
+    val genre: List<String>,
+    val difficulty: Int,
+    val description: String,
+    val estimatedMinutes: Int,
+    val score: Int,
+    val reasons: List<String>
+) {
+    /** How long the server thinks this book takes *this reader*, in hours. */
+    val estimatedHours: Double get() = Math.round(estimatedMinutes / 6.0) / 10.0
+
+    companion object {
+        fun from(json: JSONObject): DiscoveredBook? {
+            val seed = json.optJSONObject("seed") ?: return null
+            return DiscoveredBook(
+                title = seed.optString("title"),
+                author = seed.optString("author", "Unknown"),
+                isbn = seed.optString("isbn"),
+                pageCount = seed.optInt("page_count", 0),
+                genre = seed.optJSONArray("genre").toStringList(),
+                difficulty = seed.optInt("difficulty_band", 3),
+                description = seed.optString("description"),
+                estimatedMinutes = json.optInt("estimatedMinutes", 0),
+                score = Math.round(json.optDouble("score", 0.0)).toInt(),
+                reasons = json.optJSONArray("reasons").toStringList()
+            )
+        }
+    }
+}
+
+data class Discovery(
+    val taste: TasteSummary?,
+    val readers: List<DiscoveredReader>,
+    val books: List<DiscoveredBook>
+) {
+    val isEmpty: Boolean get() = readers.isEmpty() && books.isEmpty()
+
+    companion object {
+        fun from(json: JSONObject): Discovery {
+            val readers = mutableListOf<DiscoveredReader>()
+            json.optJSONArray("readers")?.let { array ->
+                for (i in 0 until array.length()) {
+                    array.optJSONObject(i)?.let { readers.add(DiscoveredReader.from(it)) }
+                }
+            }
+            val books = mutableListOf<DiscoveredBook>()
+            json.optJSONArray("books")?.let { array ->
+                for (i in 0 until array.length()) {
+                    array.optJSONObject(i)?.let { DiscoveredBook.from(it)?.let(books::add) }
+                }
+            }
+            return Discovery(
+                taste = TasteSummary.from(json.optJSONObject("taste")),
+                readers = readers,
+                books = books
+            )
+        }
+    }
+}

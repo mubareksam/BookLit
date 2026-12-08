@@ -727,6 +727,63 @@ assert.ok(
   'the Windows add-a-book dialog needs the scan button'
 );
 
+// ---- Discovery: the same shortlist on every client -------------------------
+//
+// The website ranks readers and books against the reader's own shelf on the
+// server. A phone that invented its own recommendations would be a different
+// product with the same logo.
+
+const discoverScreen = read(
+  'native/android/app/src/main/java/com/booklit/reader/ui/screens/DiscoverScreen.kt'
+);
+assert.ok(
+  androidApi.includes('/api/discover'),
+  'Android must ask the server for discovery, not compute its own'
+);
+assert.ok(
+  androidViewModel.includes('fun loadDiscover') && androidViewModel.includes('fun addDiscoveredBook'),
+  'Android must load the shortlist and be able to shelve a suggestion'
+);
+for (const part of ['taste', 'readers', 'books']) {
+  assert.ok(
+    discoverScreen.includes(part),
+    `the Android Discover screen must show ${part}`
+  );
+}
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/NativeShell.kt').includes(
+    'Destination.Discover'
+  ),
+  'Discover must be a real destination in the Android shell'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/data/Models.kt').includes(
+    'data class Discovery'
+  ),
+  'Android needs the discovery shapes it parses'
+);
+
+// Windows shows the same shortlist on its own page.
+const windowsDiscover = read('native/windows/Booklit.Windows/Pages/DiscoverPage.xaml.cs');
+assert.ok(
+  read('native/windows/Booklit.Windows/Services/ApiClient.cs').includes('/api/discover'),
+  'Windows must ask the server for discovery too'
+);
+assert.ok(
+  windowsDiscover.includes('Taste') &&
+    windowsDiscover.includes('ReaderPanel') &&
+    windowsDiscover.includes('BookPanel'),
+  'the Windows Discover page must show taste, readers and books'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/MainWindow.xaml').includes('x:Name="DiscoverNav"'),
+  'Discover must be reachable from the Windows rail'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/Models.cs').includes('public sealed record Discovery'),
+  'Windows needs the discovery shapes it parses'
+);
+
 console.log(
   '✓ Native client invariants verified (Compose + WinUI 3, bearer auth, shared scoring, notes, four stocks in every client, iOS PWA metadata, CI artifacts).'
 );
