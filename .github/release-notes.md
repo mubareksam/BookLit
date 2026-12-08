@@ -27,6 +27,51 @@ Three independent things, because each one alone is easy to fake:
 Nothing was thrown away in the process: a partial pass goes to a human queue
 (`scan_under_review`, soft) instead of being silently credited or discarded.
 
+## E-readers: the timed session is gone
+
+The old e-reader flow was a stopwatch with a button. Start it, put the phone in
+your pocket, come back an hour later, tap "still reading?", and the hour was
+credited — a number that measured the clock and nothing else. It is gone on the
+website, on Android and on Windows. An e-book session now has to be **sealed**,
+and only time that a seal credits becomes reading minutes:
+
+- **The clock runs in the foreground.** Seconds are counted from the app's real
+  lifecycle (tab visibility on the web, `ON_START`/`ON_STOP` on Android, window
+  activation on Windows). Background time is not reading time.
+- **Time lives between page turns.** You tap **Turned the page** as you finish
+  each one. The stretch between two turns is credited, capped at fifteen minutes;
+  nothing is credited for a page you sat on for half an hour, and nothing before
+  the first turn — that is opening the book.
+- **A page has a floor.** Turns faster than six seconds are skips, and a median
+  faster than twenty seconds means the pages were not read. Forty pages in two
+  minutes is `thin`, not a session.
+- **The words have to change.** Every fourth page asks for the first few words of
+  the page just finished. The same sentence on two different pages is the
+  signature of someone not reading, and it fails the seal.
+- **Timed checks are answered by turning a page**, not by tapping "yes". Someone
+  who left the room has nothing to turn; the two-minute window closes and the
+  check fails by silence.
+
+Walking away now earns exactly zero (`ereader_unsealed`, escalated, −30, no
+verified tier, `actualMinutes` 0). A thin seal earns its credited minutes and a
+soft flag. The verdict says what was credited and why, in the same words on every
+client: *"6 of 43 minutes credited from pages turned."* An e-reader session can
+also be percent-only — the seal counts turns, not page numbers.
+
+## The shelf is written by the server
+
+Neither native client invents a book id any more. `POST /api/books` creates or
+finds a book (same ISBN, or same title and author), merges updates field by
+field, and deletes. Android gains the shelf actions that only the website had —
+move the bookmark, close the book, waiting pile, set aside, take it off the shelf
+— and Windows gains the same three on each card. Everything lands in the
+database, so a book shelved on the phone is on the shelf in the browser.
+
+The session's evidence now travels *with the session* into the database: the
+scan verdicts and their measurements, the possession answer, the whole seal
+(turns, coverage, dwell, anchors, checks) and the digital counters. A moderator
+reads the record, not a reconstruction of it.
+
 ## Digital reading
 
 - Only pages actually on screen count: below 60% visibility over a session with

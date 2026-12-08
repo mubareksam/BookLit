@@ -98,12 +98,16 @@ export function SessionRunnerModal() {
   const [probeDeadline, setProbeDeadline] = useState<number | null>(null);
   const [sealNote, setSealNote] = useState<string | null>(null);
   const foregroundRef = useRef(0);
+  // The seal's own zero: when the clock was actually started, so time spent on
+  // the setup screen is not counted as reading time.
+  const sealStartRef = useRef(0);
   const lastTickRef = useRef<number>(0);
   const probeDeadlineRef = useRef<number | null>(null);
 
   /** Every new session starts with an empty seal: no turns, no credit. */
   const resetSeal = () => {
     foregroundRef.current = 0;
+    sealStartRef.current = 0;
     lastTickRef.current = Date.now();
     probeDeadlineRef.current = null;
     setForegroundSeconds(0);
@@ -286,6 +290,7 @@ export function SessionRunnerModal() {
     // front. Switching tabs or locking the phone stops it, because a book you are
     // not looking at is not being read.
     lastTickRef.current = Date.now();
+    if (!sealStartRef.current) sealStartRef.current = Date.now();
     const foregroundTimer = window.setInterval(() => {
       const now = Date.now();
       const delta = Math.max(0, Math.min(3000, now - lastTickRef.current)) / 1000;
@@ -934,9 +939,13 @@ export function SessionRunnerModal() {
    * just finished, so that later the same reader can be asked to prove they still
    * have the book — and so that a session cannot be three hours of one page.
    */
+  /** Seconds since the clock was started — the only clock the seal trusts. */
+  const sealElapsed = () =>
+    sealStartRef.current ? Math.max(0, Math.round((Date.now() - sealStartRef.current) / 1000)) : 0;
+
   const recordPageTurn = () => {
     if (!activeDraft) return;
-    const at = Math.round(liveSeconds);
+    const at = sealElapsed();
     const page = ereaderPageNow;
     setPageTurns((prev) => [...prev, { at, page }]);
     setEndPage(page);
@@ -961,7 +970,7 @@ export function SessionRunnerModal() {
       setSealNote('A few words, not one — type the opening of that page.');
       return;
     }
-    setAnchors((prev) => [...prev, { page: ereaderPageNow - 1, text, at: Math.round(liveSeconds) }]);
+    setAnchors((prev) => [...prev, { page: ereaderPageNow - 1, text, at: sealElapsed() }]);
     setAnchorsDue(false);
     setAnchorDraft('');
     setSealNote(null);
@@ -1060,7 +1069,7 @@ export function SessionRunnerModal() {
         // The seal: what the reader did with the book, not what the clock did.
         ereader: isEreader
           ? {
-              wallSeconds: Math.round(liveSeconds),
+              wallSeconds: sealElapsed(),
               foregroundSeconds,
               pageTurns,
               anchors,
