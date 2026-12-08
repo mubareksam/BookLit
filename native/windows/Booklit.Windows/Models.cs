@@ -356,6 +356,145 @@ public sealed record DiscoveredBook(
     }
 }
 
+/// <summary>
+/// One challenge as the server ranks it: what is being counted, how much of it,
+/// and what this reader has actually earned. The participant list is the truth —
+/// a challenge has no score of its own that a client could inflate.
+/// </summary>
+public sealed record ChallengeRow(
+    string Id,
+    string Title,
+    string Description,
+    string CreatorName,
+    string Metric,
+    int TargetValue,
+    bool Strict,
+    string EndsAt,
+    int Participants,
+    bool Joined,
+    int MyValue)
+{
+    public string MetricLabel => Metric == "verified_pages" ? "pages" : "minutes";
+
+    public string TargetLabel => $"{TargetValue} {MetricLabel}";
+
+    public static ChallengeRow From(JsonElement json, string? userId)
+    {
+        var count = 0;
+        var joined = false;
+        var mine = 0;
+        var metric = Reader.Text(json, "metric", "verified_minutes");
+        if (json.TryGetProperty("participants", out var parts) && parts.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var part in parts.EnumerateArray())
+            {
+                if (part.ValueKind != JsonValueKind.Object) continue;
+                count++;
+                var partUser = Reader.Text(part, "userId");
+                if (userId is null || partUser != userId) continue;
+                joined = true;
+                mine = metric == "verified_pages"
+                    ? Reader.Int(part, "verifiedPages")
+                    : Reader.Int(part, "verifiedMinutes");
+            }
+        }
+        return new ChallengeRow(
+            Id: Reader.Text(json, "id"),
+            Title: Reader.Text(json, "title", "Reading challenge"),
+            Description: Reader.Text(json, "description"),
+            CreatorName: Reader.Text(json, "creator_name"),
+            Metric: metric,
+            TargetValue: Reader.Int(json, "target_value"),
+            Strict: json.TryGetProperty("strict_verification", out var strict) && strict.ValueKind == JsonValueKind.True,
+            EndsAt: Reader.Text(json, "ends_at"),
+            Participants: count,
+            Joined: joined,
+            MyValue: mine);
+    }
+}
+
+/// <summary>
+/// A duel: one reader against one reader over the same verified metric. Both
+/// sides come from the server's participant objects, so the two numbers on
+/// screen are the two numbers in the database.
+/// </summary>
+public sealed record DuelRow(
+    string Id,
+    string Title,
+    string Metric,
+    int TargetValue,
+    int DurationHours,
+    string Status,
+    string ChallengerName,
+    string ChallengerId,
+    string? OpponentName,
+    string? OpponentId,
+    string? InvitedUsername,
+    string? WinnerId,
+    string? MySide,
+    int MyProgress,
+    int RivalProgress)
+{
+    public bool IsMine => MySide is not null;
+
+    public bool AwaitingMe => Status == "open" && MySide is null;
+
+    public string MetricLabel => Metric == "verified_pages" ? "pages" : "minutes";
+
+    public static DuelRow From(JsonElement json, string? userId)
+    {
+        JsonElement? challenger = json.TryGetProperty("challenger", out var c) && c.ValueKind == JsonValueKind.Object ? c : null;
+        JsonElement? opponent = json.TryGetProperty("opponent", out var o) && o.ValueKind == JsonValueKind.Object ? o : null;
+        var challengerId = challenger is { } ch ? Reader.Text(ch, "userId") : string.Empty;
+        var opponentId = opponent is { } op ? Reader.Text(op, "userId") : null;
+        if (string.IsNullOrEmpty(opponentId)) opponentId = null;
+        var metric = Reader.Text(json, "metric", "verified_minutes");
+
+        static int Progress(JsonElement? node, string metric)
+        {
+            if (node is not { } json) return 0;
+            return metric == "verified_pages"
+                ? Reader.Int(json, "verifiedPages")
+                : Reader.Int(json, "verifiedMinutes");
+        }
+
+        static string Name(JsonElement node, string fallback)
+        {
+            var display = Reader.Text(node, "displayName");
+            if (display.Length > 0) return display;
+            var username = Reader.Text(node, "username");
+            return username.Length > 0 ? username : fallback;
+        }
+
+        var challengerProgress = Progress(challenger, metric);
+        var opponentProgress = Progress(opponent, metric);
+        string? mine = userId is null ? null
+            : userId == challengerId ? "challenger"
+            : opponentId is not null && userId == opponentId ? "opponent"
+            : null;
+
+        var invited = Reader.Text(json, "invited_username");
+        var winner = Reader.Text(json, "winner_user_id");
+
+        return new DuelRow(
+            Id: Reader.Text(json, "id"),
+            Title: Reader.Text(json, "title", "Duel"),
+            Metric: metric,
+            TargetValue: Reader.Int(json, "target_value"),
+            DurationHours: json.TryGetProperty("duration_hours", out var hours) && hours.ValueKind == JsonValueKind.Number ? hours.GetInt32() : 24,
+            Status: Reader.Text(json, "status", "open"),
+            ChallengerName: challenger is { } chn ? Name(chn, "A reader") : "A reader",
+            ChallengerId: challengerId,
+            OpponentName: opponent is { } opn ? Name(opn, "A reader") : null,
+            OpponentId: opponentId,
+            InvitedUsername: invited is "null" or "" ? null : invited,
+            WinnerId: winner is "null" or "" ? null : winner,
+            MySide: mine,
+            MyProgress: mine == "opponent" ? opponentProgress : challengerProgress,
+            RivalProgress: mine == "opponent" ? challengerProgress : opponentProgress);
+    }
+}
+
 public sealed record Discovery(
     TasteSummary? Taste,
     IReadOnlyList<DiscoveredReader> Readers,

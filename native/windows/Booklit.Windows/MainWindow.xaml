@@ -98,6 +98,15 @@
                                 <TextBlock Text="Discover" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
+                        <Button x:Name="ArenaNav" Style="{StaticResource RailButton}" Click="ArenaNav_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Path Width="17" Height="17" VerticalAlignment="Center"
+                                      Stroke="{StaticResource InkSoftBrush}" StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M12,3.4 L14,9 L19.8,9.4 L15.4,13 L16.8,18.6 L12,15.4 L7.2,18.6 L8.6,13 L4.2,9.4 L10,9 Z" />
+                                <TextBlock Text="Arena" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="NotesNav" Style="{StaticResource RailButton}" Click="NotesNav_Click">
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <Path Width="17" Height="17" VerticalAlignment="Center"

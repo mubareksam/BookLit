@@ -808,6 +808,27 @@ assert.ok(
   'the profile write must carry the server-side field names'
 );
 
+// ---- The arena must exist on the desktop too -------------------------------
+//
+// Challenges and duels are the one place two readers' numbers sit side by side,
+// so every client has to read them from the server rather than keep its own.
+const arenaPage = read('native/windows/Booklit.Windows/Pages/ArenaPage.xaml.cs');
+const arenaModels = read('native/windows/Booklit.Windows/Models.cs');
+const arenaApi = read('native/windows/Booklit.Windows/Services/ApiClient.cs');
+assert.ok(arenaApi.includes('"/api/challenges"') && arenaApi.includes('"/api/duels"'));
+assert.ok(arenaModels.includes('record ChallengeRow(') && arenaModels.includes('record DuelRow('));
+assert.ok(arenaPage.includes('JoinChallengeAsync') && arenaPage.includes('AnswerDuelAsync'));
+assert.ok(
+  read('native/windows/Booklit.Windows/MainWindow.xaml').includes('x:Name="ArenaNav"') &&
+    read('native/windows/Booklit.Windows/MainWindow.xaml.cs').includes('ArenaNav_Click'),
+  'the desktop rail must reach the arena'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/data/ApiClient.kt').includes('/api/challenges') &&
+    read('native/android/app/src/main/java/com/booklit/reader/data/ApiClient.kt').includes('/api/duels'),
+  'the phone reads the same arena endpoints'
+);
+
 // ---- The credit rule must not drift between the server and the phone --------
 //
 // A live counter that disagrees with the verdict is a lie told politely. The

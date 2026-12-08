@@ -143,6 +143,66 @@ public sealed class ApiClient
         return Discovery.From(element);
     }
 
+    /// <summary>The challenges the server is keeping score for, with my own share of each.</summary>
+    public async Task<IReadOnlyList<ChallengeRow>> GetChallengesAsync()
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to enter the arena.");
+        var json = await GetAsync("/api/challenges");
+        var element = JsonNodeToElement(json)
+            ?? throw new ApiException(500, "The server did not return the arena.");
+        var rows = new List<ChallengeRow>();
+        if (element.TryGetProperty("challenges", out var items) && items.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in items.EnumerateArray().Where(one => one.ValueKind == JsonValueKind.Object))
+            {
+                rows.Add(ChallengeRow.From(item, UserId));
+            }
+        }
+        return rows;
+    }
+
+    /// <summary>Enter a challenge. The server records the membership; the app only asks.</summary>
+    public async Task<bool> JoinChallengeAsync(string challengeId)
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to enter the arena.");
+        var json = await PostAsync("/api/challenges", new JsonObject
+        {
+            ["action"] = "join",
+            ["challengeId"] = challengeId,
+        });
+        return json["joined"]?.GetValue<bool>() ?? false;
+    }
+
+    /// <summary>The duels I am in, was invited to, or could take up.</summary>
+    public async Task<IReadOnlyList<DuelRow>> GetDuelsAsync()
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to see your duels.");
+        var json = await GetAsync("/api/duels");
+        var element = JsonNodeToElement(json)
+            ?? throw new ApiException(500, "The server did not return your duels.");
+        var rows = new List<DuelRow>();
+        if (element.TryGetProperty("duels", out var items) && items.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in items.EnumerateArray().Where(one => one.ValueKind == JsonValueKind.Object))
+            {
+                rows.Add(DuelRow.From(item, UserId));
+            }
+        }
+        return rows;
+    }
+
+    /// <summary>Accept or decline an invitation. Guards live on the server.</summary>
+    public async Task<bool> AnswerDuelAsync(string duelId, bool accept)
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to answer a duel.");
+        var json = await PostAsync("/api/duels", new JsonObject
+        {
+            ["action"] = accept ? "accept" : "decline",
+            ["duelId"] = duelId,
+        });
+        return json["ok"]?.GetValue<bool>() ?? true;
+    }
+
     public async Task<IReadOnlyList<FeedEntry>> GetFeedAsync()
     {
         try
