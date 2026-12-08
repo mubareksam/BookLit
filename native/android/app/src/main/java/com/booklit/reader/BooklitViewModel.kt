@@ -13,6 +13,8 @@ import com.booklit.reader.data.DiscoveredBook
 import com.booklit.reader.data.Discovery
 import com.booklit.reader.data.DuelRow
 import com.booklit.reader.data.Note
+import com.booklit.reader.data.PageTurn
+import com.booklit.reader.data.RecallAnchor
 import com.booklit.reader.data.PublicProfile
 import com.booklit.reader.data.ReadingSession
 import com.booklit.reader.data.ScoredSession
@@ -82,12 +84,6 @@ data class UiState(
 }
 
 /** The three steps of an honest log: open the book, read, close it. */
-/** One page turned while reading, and when (seconds into the session). */
-data class PageTurn(val at: Long, val page: Int)
-
-/** A few words typed from the page just finished — proof the words changed. */
-data class RecallAnchor(val page: Int, val at: Long, val text: String)
-
 data class LiveSession(
     val book: Book,
     val step: Int = 0,

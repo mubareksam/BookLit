@@ -763,3 +763,15 @@ data class Discovery(
         }
     }
 }
+
+/**
+ * One page turned while reading, and when (seconds into the session).
+ *
+ * These two live beside the other shapes the server sees, because the seal's
+ * credit rule (`EreaderSeal.kt`) and the session both need them, and the app's
+ * view model is not the place for a wire type.
+ */
+data class PageTurn(val at: Long, val page: Int)
+
+/** A few words typed from the page just finished — proof the words changed. */
+data class RecallAnchor(val page: Int, val at: Long, val text: String)

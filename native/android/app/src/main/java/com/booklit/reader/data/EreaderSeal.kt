@@ -34,10 +34,10 @@ object EreaderSeal {
         wallSeconds: Long,
         foregroundSeconds: Long
     ): Long {
-        val ordered = turns
-            .filter { it.at >= 0 }
-            .sortedBy { it.at }
-            .distinctBy { it.at }
+        val ordered: List<PageTurn> = turns
+            .filter { turn -> turn.at >= 0 }
+            .sortedBy { turn -> turn.at }
+            .distinctBy { turn -> turn.at }
 
         val wall = wallSeconds.coerceAtLeast(0)
         val foreground = foregroundSeconds.coerceIn(0, wall)
