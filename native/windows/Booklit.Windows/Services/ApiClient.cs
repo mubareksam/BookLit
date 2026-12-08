@@ -138,7 +138,9 @@ public sealed class ApiClient
     {
         if (!IsSignedIn) throw new ApiException(401, "Sign in to see who reads like you.");
         var json = await GetAsync($"/api/discover?limit={limit}");
-        return Discovery.From(JsonNodeToElement(json));
+        var element = JsonNodeToElement(json)
+            ?? throw new ApiException(500, "The server did not return a shortlist.");
+        return Discovery.From(element);
     }
 
     public async Task<IReadOnlyList<FeedEntry>> GetFeedAsync()
