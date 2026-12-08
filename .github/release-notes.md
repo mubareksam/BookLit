@@ -1,10 +1,14 @@
-# Booklit v1.6.0 — a photograph of a page is not proof. These are.
+# Booklit v1.7.0 — a clock is not proof. A page turned is.
 
-Booklit already asked for a live camera frame at both ends of a session. This
-round it starts *reading* those frames instead of trusting the client's word for
-them, adds the checks that a screenshot cannot pass, and gives the phone the
-things it was missing: a real desk for stickies, a shelf instead of a streak
-number, and duels.
+Two things get proved this round, and neither of them is a timer. A paper session
+is proved by what the camera recovered from the page and what the paper's shape
+says about it; an e-book session is proved by pages turned while the app was in
+front, and by a few words typed back from the page just finished. A stopwatch
+proves only that a stopwatch ran.
+
+Everything a session proves is now stored with the session in the database, the
+shelf is written by the server so no client can invent a book, and both native
+apps can scan a cover to shelve it.
 
 ## What a scan is judged on now
 

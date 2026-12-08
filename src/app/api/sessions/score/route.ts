@@ -110,7 +110,12 @@ export async function POST(req: NextRequest) {
 
   const startPage = Math.max(0, Math.round(body.startPage ?? 0));
   const endPage = Math.max(0, Math.round(body.endPage ?? 0));
-  if (endPage <= startPage) {
+  // An e-reader that only shows a percentage has no page numbers to move through;
+  // its progress is proved by the pages turned in the app, which the seal reads.
+  // Paper, and e-readers with pages, still have to move.
+  const percentOnlyReader =
+    body.medium === 'ebook' && (body.ereader?.pageTurns?.length ?? 0) > 0 && endPage === startPage;
+  if (endPage <= startPage && !percentOnlyReader) {
     return NextResponse.json(
       {
         error: 'An end page past the start page is what proves you moved.',

@@ -12,8 +12,8 @@ android {
         applicationId = "com.booklit.reader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.6.0"
+        versionCode = 15
+        versionName = "1.7.0"
 
         // The deployment this build talks to. CI overrides it:
         //   ./gradlew assembleRelease -PbooklitBaseUrl=https://booklit.example
