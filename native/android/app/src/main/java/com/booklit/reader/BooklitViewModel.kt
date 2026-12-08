@@ -146,6 +146,8 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
+        // An interrupted reading comes back before anything else is drawn.
+        if (repository.hasSession) restoreDraft()
         if (repository.hasSession) {
             refresh(initial = true)
         } else {
@@ -292,7 +294,89 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
 
     fun updateSession(transform: (LiveSession) -> LiveSession) {
         val current = _state.value.session ?: return
-        _state.value = _state.value.copy(session = transform(current))
+        val next = transform(current)
+        _state.value = _state.value.copy(session = next)
+        persistDraft(next)
+    }
+
+    // --- The draft on disk --------------------------------------------------
+    // A reading session is evidence. If the phone is killed mid-book, the pages
+    // turned and the words recalled are still there when the app comes back, and
+    // the session comes back paused rather than pretending the clock kept running.
+
+    private fun persistDraft(live: LiveSession) {
+        if (!live.running && live.pageTurns.isEmpty() && live.foregroundSeconds == 0L) return
+        runCatching {
+            val turns = JSONArray()
+            live.pageTurns.forEach { turns.put(JSONObject().put("at", it.at).put("page", it.page)) }
+            val anchors = JSONArray()
+            live.anchors.forEach {
+                anchors.put(JSONObject().put("page", it.page).put("at", it.at).put("text", it.text))
+            }
+            val json = JSONObject()
+                .put("book", live.book.toJson())
+                .put("medium", live.medium)
+                .put("startPage", live.startPage)
+                .put("startLine", live.startLine)
+                .put("startedAtIso", live.startedAtIso)
+                .put("elapsedSeconds", live.elapsedSeconds)
+                .put("foregroundSeconds", live.foregroundSeconds)
+                .put("pageTurns", turns)
+                .put("anchors", anchors)
+                .put("probesAsked", live.probesAsked)
+                .put("probesPassed", live.probesPassed)
+            repository.saveSessionDraft(json.toString())
+        }
+    }
+
+    private fun clearDraft() = repository.saveSessionDraft(null)
+
+    /** Brings an interrupted session back, paused, with everything it had collected. */
+    private fun restoreDraft() {
+        val raw = repository.sessionDraft() ?: return
+        runCatching {
+            val json = JSONObject(raw)
+            val book = Book.from(json.getJSONObject("book"))
+            val turns = mutableListOf<PageTurn>()
+            json.optJSONArray("pageTurns")?.let { array ->
+                for (i in 0 until array.length()) {
+                    array.optJSONObject(i)?.let {
+                        turns.add(PageTurn(at = it.optLong("at"), page = it.optInt("page")))
+                    }
+                }
+            }
+            val anchors = mutableListOf<RecallAnchor>()
+            json.optJSONArray("anchors")?.let { array ->
+                for (i in 0 until array.length()) {
+                    array.optJSONObject(i)?.let {
+                        anchors.add(
+                            RecallAnchor(
+                                page = it.optInt("page"),
+                                at = it.optLong("at"),
+                                text = it.optString("text")
+                            )
+                        )
+                    }
+                }
+            }
+            val live = LiveSession(
+                book = book,
+                step = 1,
+                startPage = json.optInt("startPage", 1),
+                startLine = json.optString("startLine"),
+                startedAtIso = json.optString("startedAtIso"),
+                elapsedSeconds = json.optLong("elapsedSeconds"),
+                running = false,
+                medium = json.optString("medium", "physical"),
+                pageTurns = turns,
+                anchors = anchors,
+                foregroundSeconds = json.optLong("foregroundSeconds"),
+                probesAsked = json.optInt("probesAsked"),
+                probesPassed = json.optInt("probesPassed"),
+                sealNote = "Recovered from the last session, paused. Press Resume to carry on."
+            )
+            _state.value = _state.value.copy(session = live)
+        }.onFailure { clearDraft() }
     }
 
     private var clock: Job? = null
@@ -328,13 +412,14 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
                 val live = _state.value.session ?: break
                 if (!live.running) break
                 val counting = live.medium == "ebook" && appForeground
-                _state.value = _state.value.copy(
-                    session = live.copy(
-                        elapsedSeconds = live.elapsedSeconds + 1,
-                        foregroundSeconds =
-                            if (counting) live.foregroundSeconds + 1 else live.foregroundSeconds
-                    )
+                val next = live.copy(
+                    elapsedSeconds = live.elapsedSeconds + 1,
+                    foregroundSeconds =
+                        if (counting) live.foregroundSeconds + 1 else live.foregroundSeconds
                 )
+                _state.value = _state.value.copy(session = next)
+                // The clock is written to disk twice a minute, not every second.
+                if (next.elapsedSeconds % 30 == 0L) persistDraft(next)
             }
         }
     }
@@ -360,6 +445,7 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
     fun cancelSession() {
         clock?.cancel()
         probeJob?.cancel()
+        clearDraft()
         _state.value = _state.value.copy(session = null)
     }
 
@@ -629,6 +715,7 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
                             )
                     } else null
                 )
+                clearDraft()
                 val snapshot = repository.snapshot()
                 _state.value = _state.value.copy(
                     session = null,

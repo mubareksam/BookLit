@@ -64,6 +64,22 @@ class SessionStore(context: Context) {
             prefs.edit().putString(KEY_NOTES, value).apply()
         }
 
+    /**
+     * A session in progress, kept on disk.
+     *
+     * Forty minutes of reading on a train, then the phone is killed for memory —
+     * the reading must not vanish with the process. The draft holds the clock, the
+     * pages turned, the words recalled and the checks, and it is restored paused:
+     * time that was not measured is not credited, but the evidence survives.
+     */
+    var sessionDraftJson: String?
+        get() = prefs.getString(KEY_SESSION_DRAFT, null)
+        set(value) {
+            prefs.edit().apply {
+                if (value == null) remove(KEY_SESSION_DRAFT) else putString(KEY_SESSION_DRAFT, value)
+            }.apply()
+        }
+
     private companion object {
         const val KEY_TOKEN = "token"
         const val KEY_USER_ID = "user_id"
@@ -73,6 +89,7 @@ class SessionStore(context: Context) {
         const val KEY_EMAIL = "email"
         const val KEY_APPEARANCE = "appearance"
         const val KEY_NOTES = "notes_json"
+        const val KEY_SESSION_DRAFT = "session_draft_json"
     }
 }
 

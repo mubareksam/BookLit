@@ -116,6 +116,13 @@ class BooklitRepository(context: Context) {
         return localNotes()
     }
 
+    /** The session draft on disk: null clears it. */
+    fun saveSessionDraft(json: String?) {
+        store.sessionDraftJson = json
+    }
+
+    fun sessionDraft(): String? = store.sessionDraftJson
+
     var appearance: String
         get() = store.appearance
         set(value) {

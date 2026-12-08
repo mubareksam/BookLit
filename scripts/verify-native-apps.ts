@@ -679,6 +679,19 @@ assert.ok(
   'Android must offer the shelf actions (finished, waiting pile, set aside)'
 );
 
+// A reading must survive the process dying: forty minutes of an e-book is not
+// re-readable because Android reclaimed the app.
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/data/SessionStore.kt').includes(
+    'sessionDraftJson'
+  ),
+  'Android must keep an in-progress session on disk'
+);
+assert.ok(
+  androidViewModel.includes('restoreDraft') && androidViewModel.includes('persistDraft'),
+  'Android must save a live session and bring it back paused'
+);
+
 console.log(
   '✓ Native client invariants verified (Compose + WinUI 3, bearer auth, shared scoring, notes, four stocks in every client, iOS PWA metadata, CI artifacts).'
 );

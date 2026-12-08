@@ -58,6 +58,19 @@ data class Book(
 
     val finished: Boolean get() = status == "finished"
 
+    /** The row as the server keeps it, minus what the app does not own. */
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("title", title)
+        .put("author", author)
+        .put("page_count", pageCount)
+        .put("current_page", currentPage)
+        .put("status", status)
+        .put("genre", JSONArray(genre))
+        .put("difficulty_band", difficulty)
+        .put("cover_url", coverUrl ?: JSONObject.NULL)
+        .put("rating", rating ?: JSONObject.NULL)
+
     companion object {
         fun from(json: JSONObject): Book = Book(
             id = json.optString("id"),
