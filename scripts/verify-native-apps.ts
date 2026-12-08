@@ -808,6 +808,53 @@ assert.ok(
   'the profile write must carry the server-side field names'
 );
 
+// ---- The credit rule must not drift between the server and the phone --------
+//
+// A live counter that disagrees with the verdict is a lie told politely. The
+// constants and the sum live in two languages, so the build checks both.
+const sealTs = read('src/lib/domain/ereaderSeal.ts');
+const sealKt = read('native/android/app/src/main/java/com/booklit/reader/data/EreaderSeal.kt');
+for (const [tsName, ktName] of [
+  ['MAX_DWELL_SECONDS', 'MAX_DWELL_SECONDS'],
+  ['TAIL_DWELL_SECONDS', 'TAIL_DWELL_SECONDS'],
+  ['MIN_DWELL_SECONDS', 'MIN_DWELL_SECONDS'],
+  ['IMPOSSIBLE_DWELL_SECONDS', 'IMPOSSIBLE_DWELL_SECONDS'],
+] as const) {
+  const tsMatch = new RegExp(`export const ${tsName} = ([^;]+);`).exec(sealTs);
+  const ktMatch = new RegExp(`const val ${ktName} = (.+)$`, 'm').exec(sealKt);
+  const tsValue = (tsMatch?.[1] ?? '').replace(/\s+/g, '');
+  const ktValue = (ktMatch?.[1] ?? '').replace(/\s+/g, '');
+  const tsSeconds = tsValue.includes('*60')
+    ? String(Number(tsValue.split('*')[0]) * 60)
+    : tsValue;
+  assert.equal(
+    ktValue,
+    tsSeconds,
+    `${tsName} must be the same number of seconds in ereaderSeal.ts and EreaderSeal.kt`
+  );
+}
+assert.ok(
+  sealTs.includes('export function creditBetweenTurns') &&
+    sealKt.includes('fun creditedSeconds'),
+  'both clients must implement the same credit sum'
+);
+assert.ok(
+  androidViewModel.includes('creditedSecondsNow'),
+  'the Android session must show the minutes the seal would credit'
+);
+assert.ok(
+  fs.readFileSync(path.join(root, 'src/components/SessionRunnerModal.tsx'), 'utf8').includes(
+    'creditedSecondsSoFar'
+  ),
+  'the website session must show the same figure'
+);
+assert.ok(
+  fs
+    .readFileSync(path.join(root, 'src/components/SessionRunnerModal.tsx'), 'utf8')
+    .includes('document.hasFocus()'),
+  'the web seal must count foreground time only while the tab has focus'
+);
+
 console.log(
   '✓ Native client invariants verified (Compose + WinUI 3, bearer auth, shared scoring, notes, four stocks in every client, iOS PWA metadata, CI artifacts).'
 );

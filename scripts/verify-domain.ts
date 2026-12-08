@@ -7,7 +7,7 @@ import {
   scoreReadingSession,
 } from '../src/lib/domain/verificationEngine';
 import { computeSignatureDistance } from '../src/lib/domain/ocrService';
-import { evaluateEreaderSeal } from '../src/lib/domain/ereaderSeal';
+import { creditedSecondsSoFar, evaluateEreaderSeal } from '../src/lib/domain/ereaderSeal';
 import { findIsbnInText, isIsbn, isIsbn10, isIsbn13 } from '../src/lib/domain/isbn';
 import {
   FINISHED_BOOK_POINT,
@@ -800,6 +800,29 @@ function runDomainTests() {
     probes: { asked: 2, passed: 2 },
   });
   assert.notEqual(claimed.verdict, 'sealed');
+
+  // The live counter is the verdict, taken early: same turns, same sum.
+  const liveTurns = [
+    { at: 60, page: 11 },
+    { at: 180, page: 12 },
+    { at: 300, page: 13 },
+  ];
+  // 120 + 120 between turns, plus the 100 seconds of the page still being read.
+  assert.equal(creditedSecondsSoFar(liveTurns, 400, 380), 340);
+  assert.equal(creditedSecondsSoFar([], 900, 900), 0, 'no turns is no credit, at any point');
+  const liveSeal = evaluateEreaderSeal({
+    wallSeconds: 400,
+    foregroundSeconds: 380,
+    startPage: 10,
+    endPage: 14,
+    pageTurns: liveTurns,
+    probes: { asked: 0, passed: 0 },
+  });
+  assert.equal(
+    liveSeal.creditedSeconds,
+    creditedSecondsSoFar(liveTurns, 400, 380),
+    'the number on screen and the number in the database are the same number'
+  );
 
   // The engine must not verify an e-book session the seal refused — and must not
   // credit its minutes.

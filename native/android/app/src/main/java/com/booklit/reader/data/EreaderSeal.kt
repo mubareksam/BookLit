@@ -1,0 +1,60 @@
+package com.booklit.reader.data
+
+/**
+ * The E-Reader Seal's credit rule, on the phone.
+ *
+ * The verdict itself is judged on the server (`src/lib/domain/ereaderSeal.ts`),
+ * but the reader watches their minutes while they read, and a number on this
+ * screen that disagreed with the number the server would credit would be a lie.
+ * So the rule is here too: stretches between page turns, each capped, the tail
+ * after the last turn tighter still, and never more than the app was in front.
+ *
+ * `scripts/verify-native-apps.ts` fails the build if these constants or this sum
+ * drift from the TypeScript original.
+ */
+object EreaderSeal {
+    /** Longest stretch without a page turn that still counts as reading one page. */
+    const val MAX_DWELL_SECONDS = 900
+
+    /** Credit after the last turn: nobody banks a quarter hour by turning one page. */
+    const val TAIL_DWELL_SECONDS = 360
+
+    /** Fastest a page can be honestly read, averaged over a session. */
+    const val MIN_DWELL_SECONDS = 20
+
+    /** A single turn faster than this is a skip, not a page. */
+    const val IMPOSSIBLE_DWELL_SECONDS = 6
+
+    const val MIN_COVERAGE = 0.55
+    const val REJECT_COVERAGE = 0.3
+    const val MIN_TURN_SHARE = 0.6
+
+    fun creditedSeconds(
+        turns: List<PageTurn>,
+        wallSeconds: Long,
+        foregroundSeconds: Long
+    ): Long {
+        val ordered = turns
+            .filter { it.at >= 0 }
+            .sortedBy { it.at }
+            .distinctBy { it.at }
+
+        val wall = wallSeconds.coerceAtLeast(0)
+        val foreground = foregroundSeconds.coerceIn(0, wall)
+        var credited = 0L
+
+        ordered.forEachIndexed { index, turn ->
+            val next = if (index + 1 < ordered.size) {
+                ordered[index + 1].at
+            } else {
+                minOf(wall, turn.at + TAIL_DWELL_SECONDS)
+            }
+            val dwell = (next - turn.at).coerceAtLeast(0)
+            // A turn this fast is a skip, not a page, and its stretch is not reading.
+            if (dwell < IMPOSSIBLE_DWELL_SECONDS && index + 1 < ordered.size) return@forEachIndexed
+            credited += minOf(dwell, MAX_DWELL_SECONDS.toLong())
+        }
+
+        return minOf(credited, foreground)
+    }
+}

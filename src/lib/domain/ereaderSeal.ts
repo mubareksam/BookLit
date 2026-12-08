@@ -115,6 +115,61 @@ function anchorKey(text: string): string {
     .trim();
 }
 
+/**
+ * The credit rule itself, in one place.
+ *
+ * The verdict and the live counter both need it: a session's minutes are the sum
+ * of the stretches between page turns, each capped, the tail after the last turn
+ * tighter still, and never more than the app was actually in front. If the reader
+ * watches the number as they read, it is this function doing the counting.
+ */
+export function creditBetweenTurns(
+  turns: PageTurn[],
+  wallSeconds: number,
+  foregroundSeconds: number
+): { credited: number; dwells: number[]; impossibleTurns: number; longestGap: number } {
+  const ordered = [...turns]
+    .filter((turn) => Number.isFinite(turn.at) && turn.at >= 0)
+    .sort((a, b) => a.at - b.at)
+    .filter((turn, index, all) => index === 0 || turn.at !== all[index - 1].at);
+
+  const wall = Math.max(0, Math.round(wallSeconds || 0));
+  const foreground = Math.min(wall, Math.max(0, Math.round(foregroundSeconds || 0)));
+
+  let credited = 0;
+  let impossibleTurns = 0;
+  const dwells: number[] = [];
+  let longestGap = 0;
+
+  for (let i = 0; i < ordered.length; i += 1) {
+    const at = ordered[i].at;
+    const next =
+      i + 1 < ordered.length ? ordered[i + 1].at : Math.min(wall, at + TAIL_DWELL_SECONDS);
+    const dwell = Math.max(0, next - at);
+    dwells.push(dwell);
+    longestGap = Math.max(longestGap, dwell);
+    if (dwell < IMPOSSIBLE_DWELL_SECONDS && i + 1 < ordered.length) {
+      impossibleTurns += 1;
+      continue;
+    }
+    credited += Math.min(dwell, MAX_DWELL_SECONDS);
+  }
+
+  return { credited: Math.min(credited, foreground), dwells, impossibleTurns, longestGap };
+}
+
+/**
+ * What the reader has earned so far, mid-session. The same rule as the verdict,
+ * so the number on screen and the number in the database cannot disagree.
+ */
+export function creditedSecondsSoFar(
+  turns: PageTurn[],
+  nowSeconds: number,
+  foregroundSeconds: number
+): number {
+  return creditBetweenTurns(turns, nowSeconds, foregroundSeconds).credited;
+}
+
 export function evaluateEreaderSeal(input: EreaderSealInput): EreaderSeal {
   const reasons: string[] = [];
   const wall = Math.max(0, Math.round(input.wallSeconds || 0));
@@ -140,21 +195,11 @@ export function evaluateEreaderSeal(input: EreaderSealInput): EreaderSeal {
   if (turns.length === 0) {
     reasons.push('No page was turned, so no reading time is credited.');
   } else {
-    for (let i = 0; i < turns.length; i += 1) {
-      const at = turns[i].at;
-      const next =
-        i + 1 < turns.length ? turns[i + 1].at : Math.min(wall, at + TAIL_DWELL_SECONDS);
-      const dwell = Math.max(0, next - at);
-      dwells.push(dwell);
-      longestGap = Math.max(longestGap, dwell);
-      if (dwell < IMPOSSIBLE_DWELL_SECONDS && i + 1 < turns.length) {
-        impossibleTurns += 1;
-        continue;
-      }
-      credited += Math.min(dwell, MAX_DWELL_SECONDS);
-    }
-    // Time before the first turn is only opening the book, never reading it.
-    credited = Math.min(credited, foreground);
+    const credit = creditBetweenTurns(turns, wall, foreground);
+    credited = credit.credited;
+    dwells.push(...credit.dwells);
+    impossibleTurns = credit.impossibleTurns;
+    longestGap = credit.longestGap;
     reasons.push(`Credited between ${turns.length} page turns, not from the clock.`);
   }
 

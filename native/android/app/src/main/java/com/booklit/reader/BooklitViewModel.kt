@@ -133,7 +133,18 @@ data class LiveSession(
     val isEreader: Boolean get() = medium == "ebook"
     /** Where the reader is now, according to the turns they recorded. */
     val pageNow: Int get() = startPage + pageTurns.size + 1
-    val creditedMinutes: Double get() = Math.round(foregroundSeconds / 6.0) / 10.0
+    /**
+     * Minutes the seal would credit *right now* — the same sum the server will
+     * do with the same turns. Foreground time alone is not credit.
+     */
+    val creditedSecondsNow: Long
+        get() = com.booklit.reader.data.EreaderSeal.creditedSeconds(
+            pageTurns,
+            elapsedSeconds,
+            foregroundSeconds
+        )
+
+    val creditedMinutes: Double get() = Math.round(creditedSecondsNow / 6.0) / 10.0
 }
 
 class BooklitViewModel(application: Application) : AndroidViewModel(application) {

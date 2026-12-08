@@ -29,6 +29,7 @@ import {
   predictPageSpanMinutes,
 } from '@/lib/domain/speedModel';
 import { computeRandomVoiceCheckProbability } from '@/lib/domain/verificationEngine';
+import { creditedSecondsSoFar } from '@/lib/domain/ereaderSeal';
 import { normalizeTrustScore } from '@/lib/domain/trust';
 
 type FlowStep =
@@ -295,7 +296,9 @@ export function SessionRunnerModal() {
       const now = Date.now();
       const delta = Math.max(0, Math.min(3000, now - lastTickRef.current)) / 1000;
       lastTickRef.current = now;
-      if (document.visibilityState !== 'visible') return;
+      // Visible *and* focused: a tab behind another window is not being read, and
+      // the desktop client measures exactly the same thing.
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
       foregroundRef.current += delta;
       setForegroundSeconds(Math.round(foregroundRef.current));
     }, 1000);
@@ -1464,8 +1467,13 @@ export function SessionRunnerModal() {
                     )}
 
                     <div className="text-[10px] text-zinc-500 leading-snug">
-                      Seal · {pageTurns.length} pages turned · {Math.round(foregroundSeconds / 60)}m in front ·{' '}
-                      {sealProbes.passed}/{sealProbes.asked} timed checks
+                      Seal · {pageTurns.length} pages turned ·{' '}
+                      <span className="text-zinc-300">
+                        {Math.floor(creditedSecondsSoFar(pageTurns, sealElapsed(), foregroundSeconds) / 60)}m
+                        credited
+                      </span>{' '}
+                      · {Math.round(foregroundSeconds / 60)}m in front · {sealProbes.passed}/
+                      {sealProbes.asked} timed checks
                       {sealNote ? ` · ${sealNote}` : ''}
                     </div>
                   </div>

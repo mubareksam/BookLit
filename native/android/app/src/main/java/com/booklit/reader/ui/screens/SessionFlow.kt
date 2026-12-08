@@ -186,7 +186,7 @@ fun SessionFlowSheet(
                     SpacerH(2.dp)
                     Text(
                         text = if (session.isEreader) {
-                            "p.${session.pageNow} · ${session.creditedMinutes}m in front · " +
+                            "p.${session.pageNow} · ${session.creditedMinutes}m credited · " +
                                 "${session.pageTurns.size} pages turned"
                         } else {
                             "on page ${session.startPage} of ${session.book.title}"
@@ -279,7 +279,7 @@ fun SessionFlowSheet(
                 SpacerH(Space.xs)
                 Text(
                     text = if (session.isEreader) {
-                        "${session.creditedMinutes} minutes in front of the book across " +
+                        "${session.creditedMinutes} minutes credited across " +
                             "${session.pageTurns.size} pages turned. That — not the clock — is " +
                             "what the server credits."
                     } else {
