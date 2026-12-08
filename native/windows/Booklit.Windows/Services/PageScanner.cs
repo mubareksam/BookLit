@@ -39,6 +39,58 @@ public sealed record PageScan(
         "switched on (Settings → Privacy & security → Camera). Until then a session is logged, not verified.";
 
     /// <summary>
+    /// Reads an ISBN out of the text on a book's back cover.
+    ///
+    /// The barcode itself is not text, but the ISBN is always printed beside it
+    /// and the same recogniser reads it. Only a number with a valid ISBN-10 or
+    /// ISBN-13 checksum is accepted, so a price or a publisher code cannot be
+    /// mistaken for a book.
+    /// </summary>
+    public static string? FindIsbn(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        foreach (System.Text.RegularExpressions.Match match in
+            System.Text.RegularExpressions.Regex.Matches(
+                text,
+                @"(?:97[89][\s-]?)?[0-9][0-9\s-]{8,16}[0-9Xx]"))
+        {
+            var digits = new string(match.Value.Where(ch => char.IsDigit(ch) || ch is 'X' or 'x').ToArray())
+                .ToUpperInvariant();
+            if (IsIsbn13(digits) || IsIsbn10(digits)) return digits;
+        }
+        return null;
+    }
+
+    private static bool IsIsbn13(string value)
+    {
+        if (value.Length != 13 || !value.All(char.IsDigit)) return false;
+        var sum = 0;
+        for (var i = 0; i < 12; i++)
+        {
+            sum += (value[i] - '0') * (i % 2 == 0 ? 1 : 3);
+        }
+        return (10 - sum % 10) % 10 == value[12] - '0';
+    }
+
+    private static bool IsIsbn10(string value)
+    {
+        if (value.Length != 10) return false;
+        var sum = 0;
+        for (var i = 0; i < 10; i++)
+        {
+            var digit = value[i] switch
+            {
+                'X' => 10,
+                _ when char.IsDigit(value[i]) => value[i] - '0',
+                _ => -1,
+            };
+            if (digit < 0) return false;
+            sum += (10 - i) * digit;
+        }
+        return sum % 11 == 0;
+    }
+
+    /// <summary>
     /// Take one frame and read it.
     ///
     /// Returns null when there is no camera or Windows refuses it; the caller

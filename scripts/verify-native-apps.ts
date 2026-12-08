@@ -692,6 +692,41 @@ assert.ok(
   'Android must save a live session and bring it back paused'
 );
 
+// ---- Scanning a book, not just a page --------------------------------------
+//
+// The website can scan a book's cover to shelve it. Both native clients can too,
+// with the OCR they already carry, and all three check the ISBN checksum so a
+// price on the back cover is not mistaken for a book.
+
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/data/PageScanner.kt').includes(
+    'fun findIsbn'
+  ),
+  'Android must be able to read an ISBN off a cover'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/Services/PageScanner.cs').includes('public static string? FindIsbn'),
+  'Windows must be able to read an ISBN off a cover'
+);
+for (const [name, source] of [
+  ['Android', read('native/android/app/src/main/java/com/booklit/reader/data/PageScanner.kt')],
+  ['Windows', read('native/windows/Booklit.Windows/Services/PageScanner.cs')],
+  ['the website', read('src/lib/domain/isbn.ts')],
+] as const) {
+  assert.ok(source.includes('97[89]'), `${name} must look for ISBN-13 prefixes`);
+  assert.ok(source.includes('% 11'), `${name} must check the ISBN-10 checksum`);
+}
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/screens/AddBookDialog.kt').includes(
+    'Scan a book'
+  ),
+  'the Android add-a-book sheet needs the scan button'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/Pages/AddBookDialog.cs').includes('Scan a book'),
+  'the Windows add-a-book dialog needs the scan button'
+);
+
 console.log(
   '✓ Native client invariants verified (Compose + WinUI 3, bearer auth, shared scoring, notes, four stocks in every client, iOS PWA metadata, CI artifacts).'
 );

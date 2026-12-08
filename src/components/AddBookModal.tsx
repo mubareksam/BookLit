@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Barcode, BookPlus, Camera, Loader2, Plus, Search, Sparkles, X } from 'lucide-react';
+import { isIsbn, normaliseIsbn } from '@/lib/domain/isbn';
 import { useBooklit } from '@/context/BooklitContext';
 import { CatalogBookSeed } from '@/lib/domain/catalog';
 import { Book, BookGenre, GENRE_META, ReadingMedium } from '@/lib/types';
@@ -131,9 +132,11 @@ export function AddBookModal() {
   };
 
   const lookupIsbn = async (isbn: string) => {
-    const clean = isbn.replace(/[^0-9Xx]/g, '');
-    if (clean.length < 10) {
-      setBarcodeMsg('Enter a valid 10- or 13-digit ISBN.');
+    const clean = normaliseIsbn(isbn);
+    // A checksum, not a length: sixteen digits off a back cover are more likely a
+    // price or a publisher code than a book.
+    if (!isIsbn(clean)) {
+      setBarcodeMsg('That is not a valid ISBN-10 or ISBN-13. Check the digits beside the barcode.');
       return;
     }
     setBarcodeMsg('Searching ISBN…');

@@ -30,8 +30,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.booklit.reader.data.PageScanner
 import com.booklit.reader.data.SearchHit
 import com.booklit.reader.ui.components.Chip
+import com.booklit.reader.ui.components.GhostButton
+import com.booklit.reader.ui.components.InkGlyph
+import com.booklit.reader.ui.components.rememberPageScan
 import com.booklit.reader.ui.components.InkField
 import com.booklit.reader.ui.components.LetterpressButton
 import com.booklit.reader.ui.components.SectionLabel
@@ -55,6 +59,39 @@ fun AddBookDialog(
 ) {
     val colors = paperInk
     var query by remember { mutableStateOf("") }
+    var scanNote by remember { mutableStateOf<String?>(null) }
+    var scanning by remember { mutableStateOf(false) }
+
+    // The same on-device OCR that reads a page reads the ISBN printed beside a
+    // barcode, so "scan a book" needs no barcode library and no photograph leaves
+    // the phone. If there is no ISBN in the frame, the words found become the
+    // search — a half-seen title is still a search.
+    val scanBook = rememberPageScan(
+        onScanned = { payload ->
+            scanning = false
+            val isbn = PageScanner.findIsbn(payload.text)
+            if (isbn != null) {
+                query = isbn
+                scanNote = "ISBN $isbn read from the cover."
+            } else {
+                val guess = payload.text
+                    .split('\n')
+                    .map { it.trim() }
+                    .filter { it.length in 3..60 }
+                    .maxByOrNull { it.length }
+                if (guess != null) {
+                    query = guess
+                    scanNote = "No ISBN in the frame. Searching the words it could read."
+                } else {
+                    scanNote = "Nothing readable in that frame. Try the back cover, in good light."
+                }
+            }
+        },
+        onFailed = { message ->
+            scanning = false
+            scanNote = message
+        }
+    )
 
     LaunchedEffect(query) {
         delay(220)
@@ -102,6 +139,20 @@ fun AddBookDialog(
                 label = "Title, author or ISBN",
                 placeholder = "e.g. dune, Ishiguro, 9780441013593"
             )
+            SpacerH(8.dp)
+            GhostButton(
+                label = if (scanning) "Reading the cover…" else "Scan a book",
+                onClick = {
+                    scanning = true
+                    scanNote = null
+                    scanBook()
+                },
+                glyph = InkGlyph.Camera
+            )
+            scanNote?.let { note ->
+                SpacerH(2.dp)
+                Text(text = note, color = colors.inkMute, fontSize = 11.sp)
+            }
             SpacerH(10.dp)
             SectionLabel(if (searching) "Searching…" else "${results.size} matches")
 

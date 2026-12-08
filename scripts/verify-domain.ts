@@ -8,6 +8,7 @@ import {
 } from '../src/lib/domain/verificationEngine';
 import { computeSignatureDistance } from '../src/lib/domain/ocrService';
 import { evaluateEreaderSeal } from '../src/lib/domain/ereaderSeal';
+import { findIsbnInText, isIsbn, isIsbn10, isIsbn13 } from '../src/lib/domain/isbn';
 import {
   FINISHED_BOOK_POINT,
   JOURNEY_LEVELS,
@@ -839,6 +840,23 @@ function runDomainTests() {
   assert.equal(sealedScoring.verificationTier, 'active');
   assert(sealedScoring.actualMinutes > 20);
   console.log('✓ E-Reader Seal (foreground clock, page turns, recall anchors) verified.');
+
+  // --- ISBNs: a scanned cover is checked, not guessed ----------------------
+  assert(isIsbn13('9780441013593'), 'Dune is an ISBN-13');
+  assert(isIsbn('978-0-441-01359-3'), 'punctuation does not make an ISBN invalid');
+  assert(isIsbn10('0441013597'), 'the ISBN-10 form is accepted too');
+  assert(isIsbn10('0-306-40615-2'), 'an X-less ISBN-10 with dashes passes');
+  assert(isIsbn10('097522980X'), 'a trailing X is worth ten');
+  assert.equal(isIsbn13('9780441013594'), false, 'one wrong digit fails the checksum');
+  assert.equal(isIsbn10('0441013598'), false);
+  assert.equal(isIsbn('19.99'), false, 'a price is not a book');
+  assert.equal(
+    findIsbnInText('ISBN 978-0-441-01359-3\n$19.99\nAce Books'),
+    '9780441013593',
+    "the ISBN is found among the cover's other numbers"
+  );
+  assert.equal(findIsbnInText('Ace Books · $19.99 · Printed in the USA'), null);
+  console.log('✓ ISBN checksums verified (a cover scan cannot be fooled by a price).');
 
   console.log('✓ All 13 Booklit v3 social, 1v1 duel, e-reader & anti-cheat invariants verified.');
 }

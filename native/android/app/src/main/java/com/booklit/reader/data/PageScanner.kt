@@ -84,6 +84,39 @@ object PageScanner {
      * works with no network. Geometry is computed from the decoded bitmap here,
      * next to the OCR, and thrown away with the frame.
      */
+    /**
+     * Reads an ISBN out of a photograph of a book's back cover.
+     *
+     * Barcodes themselves are not text, but the ISBN is always printed beside
+     * them, and the same on-device recogniser that reads a page reads it. Only a
+     * number with a valid ISBN-10/13 checksum is accepted, so a price or a
+     * publisher's code is not mistaken for a book.
+     */
+    fun findIsbn(text: String): String? {
+        val candidates = Regex("(?:97[89][\\s-]?)?[0-9][0-9\\s-]{8,16}[0-9Xx]")
+            .findAll(text)
+            .map { it.value.filter { ch -> ch.isDigit() || ch == 'X' || ch == 'x' } }
+            .map { it.uppercase() }
+            .distinct()
+        return candidates.firstOrNull { isbn13(it) || isbn10(it) }
+    }
+
+    private fun isbn13(value: String): Boolean {
+        if (value.length != 13 || !value.all { it.isDigit() }) return false
+        val sum = value.take(12).mapIndexed { i, ch -> (ch - '0') * if (i % 2 == 0) 1 else 3 }.sum()
+        return (10 - sum % 10) % 10 == (value[12] - '0')
+    }
+
+    private fun isbn10(value: String): Boolean {
+        if (value.length != 10) return false
+        var sum = 0
+        value.forEachIndexed { i, ch ->
+            val digit = if (ch == 'X') 10 else if (ch.isDigit()) ch - '0' else return false
+            sum += (10 - i) * digit
+        }
+        return sum % 11 == 0
+    }
+
     suspend fun analyse(context: Context, uri: Uri, hintPage: Int?): PageScanPayload? {
         val bitmap = decode(context, uri) ?: return null
         val words = readWords(bitmap)
