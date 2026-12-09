@@ -7,7 +7,11 @@ import {
   scoreReadingSession,
 } from '../src/lib/domain/verificationEngine';
 import { computeSignatureDistance } from '../src/lib/domain/ocrService';
-import { creditedSecondsSoFar, evaluateEreaderSeal } from '../src/lib/domain/ereaderSeal';
+import {
+  creditedSecondsSoFar,
+  evaluateEreaderSeal,
+  looksLikeProse,
+} from '../src/lib/domain/ereaderSeal';
 import {
   ARCHIVE_SESSION_COLUMNS,
   archiveFileName,
@@ -795,6 +799,27 @@ function runDomainTests() {
   });
   assert.equal(copied.repeatedAnchors, 1);
   assert.notEqual(copied.verdict, 'sealed');
+
+  // A checkpoint answered with mashed keys is not a page. Two of them and the
+  // session is thin even though the clock and the turns look honest.
+  const mashed = evaluateEreaderSeal({
+    wallSeconds: 1800,
+    foregroundSeconds: 1750,
+    startPage: 1,
+    endPage: 13,
+    pageTurns: Array.from({ length: 12 }, (_, i) => ({ at: 60 + i * 120, page: 2 + i })),
+    anchors: [
+      { page: 4, text: 'asdf asdf asdf asdf', at: 400 },
+      { page: 9, text: 'zzzzzzzzzzzzzzzz', at: 900 },
+    ],
+    probes: { asked: 2, passed: 2 },
+  });
+  assert.equal(mashed.weakAnchors, 2);
+  assert.notEqual(mashed.verdict, 'sealed', 'typing something is not typing the page');
+  assert.ok(!looksLikeProse('asdf asdf asdf asdf'), 'a filled box is not prose');
+  assert.ok(!looksLikeProse('the the the the the'), 'one word repeated is not a page');
+  assert.ok(looksLikeProse('the harbour was still that morning'));
+  assert.ok(looksLikeProse('the river ran 4 miles past the mill'), 'digits do not disqualify a line');
 
   // Claiming 40 pages having turned 6 is a thin seal.
   const claimed = evaluateEreaderSeal({

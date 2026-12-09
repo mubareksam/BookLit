@@ -72,6 +72,11 @@ export interface EreaderSeal {
   impossibleTurns: number;
   /** Anchors repeated word-for-word across different pages. */
   repeatedAnchors: number;
+  /**
+   * Checkpoints that were not words from a page: mashed keys, one letter, a
+   * sentence pasted twice. Typing something is not the same as typing the page.
+   */
+  weakAnchors: number;
   /** A gap in the middle of the session that cannot be reading time. */
   longestGapSeconds: number;
   reasons: string[];
@@ -107,6 +112,30 @@ function median(values: number[]): number {
 }
 
 /** Words only, for comparing anchors: punctuation differs between devices. */
+/**
+ * Is this the sort of thing a page actually says?
+ *
+ * A recall anchor only means anything if it is prose: several words, letters
+ * that vary, no single token repeated to fill the box. `asdf asdf asdf asdf` and
+ * `zzzzzzzzzzzz` are the shape of a checkpoint answered by someone not holding
+ * the book, and an anchor nobody could have read is worth nothing.
+ *
+ * Deliberately generous — it is a floor, not a spell-checker: it must not punish
+ * a reader for typing Amharic, a name, or a line full of punctuation.
+ */
+export function looksLikeProse(text: string): boolean {
+  const key = anchorKey(text);
+  if (key.length < 10) return false;
+  const words = key.split(' ').filter((word) => word.length > 0);
+  if (words.length < 4) return false;
+  const distinctWords = new Set(words).size;
+  if (distinctWords < Math.max(3, Math.ceil(words.length * 0.6))) return false;
+  const letters = key.replace(/[^a-z\u1200-\u137f]/g, '');
+  if (new Set(letters).size < 8) return false;
+  if (Math.max(...words.map((word) => word.length)) > 24) return false;
+  return true;
+}
+
 function anchorKey(text: string): string {
   return text
     .toLowerCase()
@@ -207,7 +236,9 @@ export function evaluateEreaderSeal(input: EreaderSealInput): EreaderSeal {
   const turnShare = claimedPages > 0 ? Math.min(1, turns.length / claimedPages) : turns.length > 0 ? 1 : 0;
 
   // --- Recall anchors -------------------------------------------------------
-  const anchors = (input.anchors ?? []).filter((anchor) => anchorKey(anchor.text).length >= 8);
+  const submitted = input.anchors ?? [];
+  const weakAnchors = submitted.filter((anchor) => !looksLikeProse(anchor.text)).length;
+  const anchors = submitted.filter((anchor) => looksLikeProse(anchor.text));
   const byKey = new Map<string, Set<number>>();
   for (const anchor of anchors) {
     const key = anchorKey(anchor.text).split(' ').slice(0, 6).join(' ');
@@ -246,6 +277,9 @@ export function evaluateEreaderSeal(input: EreaderSealInput): EreaderSeal {
   } else if (repeatedAnchors > 0) {
     verdict = 'thin';
     reasons.push('The same few words were entered on different pages.');
+  } else if (weakAnchors >= 2) {
+    verdict = 'thin';
+    reasons.push('The checkpoints were not words from a page — they were typing.');
   } else if (coverage < MIN_COVERAGE) {
     verdict = 'thin';
     reasons.push(
@@ -270,6 +304,7 @@ export function evaluateEreaderSeal(input: EreaderSealInput): EreaderSeal {
     medianDwellSeconds: medianDwell,
     impossibleTurns,
     repeatedAnchors,
+    weakAnchors,
     longestGapSeconds: Math.round(longestGap),
     reasons,
   };

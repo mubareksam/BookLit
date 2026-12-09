@@ -29,7 +29,7 @@ import {
   predictPageSpanMinutes,
 } from '@/lib/domain/speedModel';
 import { computeRandomVoiceCheckProbability } from '@/lib/domain/verificationEngine';
-import { creditedSecondsSoFar } from '@/lib/domain/ereaderSeal';
+import { creditedSecondsSoFar, looksLikeProse } from '@/lib/domain/ereaderSeal';
 import { normalizeTrustScore } from '@/lib/domain/trust';
 
 type FlowStep =
@@ -969,8 +969,13 @@ export function SessionRunnerModal() {
 
   const saveAnchor = () => {
     const text = anchorDraft.trim();
-    if (text.split(/\s+/).filter(Boolean).length < 3) {
-      setSealNote('A few words, not one — type the opening of that page.');
+    if (!looksLikeProse(text)) {
+      // The server applies the same test to what arrives. Saying it here means the
+      // reader is corrected while the page is still in front of them, instead of
+      // finding a "thin" verdict an hour later and wondering why.
+      setSealNote(
+        'That does not look like a line from the page. Type the actual words — four or more of them.'
+      );
       return;
     }
     setAnchors((prev) => [...prev, { page: ereaderPageNow - 1, text, at: sealElapsed() }]);
