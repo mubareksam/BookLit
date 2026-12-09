@@ -82,6 +82,18 @@ export interface EreaderSeal {
   reasons: string[];
 }
 
+/**
+ * The floor for an anchor to count as words from a page. Mirrored in
+ * `EreaderSeal.kt` and `EreaderCredit.cs`; `verify-native-apps` compares all
+ * three, because a client that accepts what the server refuses is a trap.
+ */
+export const MIN_ANCHOR_CHARS = 10;
+export const MIN_ANCHOR_WORDS = 4;
+export const MIN_ANCHOR_LETTERS = 8;
+export const MAX_ANCHOR_WORD_LENGTH = 24;
+/** Share of the words that must differ: a line of one word repeated is not a page. */
+export const MIN_ANCHOR_WORD_SHARE = 0.6;
+
 /** Longest stretch without a page turn that still counts as reading one page. */
 export const MAX_DWELL_SECONDS = 15 * 60;
 /** Fastest a page can be honestly read, averaged over a session. */
@@ -125,14 +137,14 @@ function median(values: number[]): number {
  */
 export function looksLikeProse(text: string): boolean {
   const key = anchorKey(text);
-  if (key.length < 10) return false;
+  if (key.length < MIN_ANCHOR_CHARS) return false;
   const words = key.split(' ').filter((word) => word.length > 0);
-  if (words.length < 4) return false;
+  if (words.length < MIN_ANCHOR_WORDS) return false;
   const distinctWords = new Set(words).size;
-  if (distinctWords < Math.max(3, Math.ceil(words.length * 0.6))) return false;
+  if (distinctWords < Math.max(3, Math.ceil(words.length * MIN_ANCHOR_WORD_SHARE))) return false;
   const letters = key.replace(/[^a-z\u1200-\u137f]/g, '');
-  if (new Set(letters).size < 8) return false;
-  if (Math.max(...words.map((word) => word.length)) > 24) return false;
+  if (new Set(letters).size < MIN_ANCHOR_LETTERS) return false;
+  if (Math.max(...words.map((word) => word.length)) > MAX_ANCHOR_WORD_LENGTH) return false;
   return true;
 }
 

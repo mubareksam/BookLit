@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Booklit.Windows;
 
 /// <summary>
@@ -61,4 +63,48 @@ public static class EreaderCredit
         long wallSeconds,
         long foregroundSeconds) =>
         Math.Round(CreditedSeconds(turns, wallSeconds, foregroundSeconds) / 6.0) / 10.0;
+}
+
+/// <summary>
+/// The floor for a recall anchor: is this the sort of thing a page actually says?
+///
+/// A checkpoint only means something if it is prose — several words, letters that
+/// vary, no single token repeated to fill the box. It is the same test
+/// `looksLikeProse` applies on the server and `EreaderSeal.kt` on the phone, and
+/// deliberately generous: Amharic, names, digits and punctuation all pass. It
+/// exists so the desktop corrects a reader while the page is still open, rather
+/// than letting them find a "thin" verdict an hour later.
+/// </summary>
+public static class SealAnchor
+{
+    public const int MIN_ANCHOR_CHARS = 10;
+    public const int MIN_ANCHOR_WORDS = 4;
+    public const int MIN_ANCHOR_LETTERS = 8;
+    public const int MAX_ANCHOR_WORD_LENGTH = 24;
+    public const double MIN_ANCHOR_WORD_SHARE = 0.6;
+
+    private static readonly Regex NotAWord = new(@"[^a-z0-9\s\u1200-\u137f]", RegexOptions.Compiled);
+    private static readonly Regex ManySpaces = new(@"\s+", RegexOptions.Compiled);
+    private static readonly Regex Letters = new(@"[^a-z\u1200-\u137f]", RegexOptions.Compiled);
+
+    public static string AnchorKey(string? text) =>
+        ManySpaces.Replace(NotAWord.Replace((text ?? string.Empty).ToLowerInvariant(), " "), " ").Trim();
+
+    public static bool LooksLikeProse(string? text)
+    {
+        var key = AnchorKey(text);
+        if (key.Length < MIN_ANCHOR_CHARS) return false;
+
+        var words = key.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length < MIN_ANCHOR_WORDS) return false;
+
+        var distinctWords = words.Distinct(StringComparer.Ordinal).Count();
+        if (distinctWords < Math.Max(3, (int)Math.Ceiling(words.Length * MIN_ANCHOR_WORD_SHARE))) return false;
+
+        var letters = Letters.Replace(key, string.Empty);
+        if (letters.Distinct().Count() < MIN_ANCHOR_LETTERS) return false;
+
+        if (words.Max(word => word.Length) > MAX_ANCHOR_WORD_LENGTH) return false;
+        return true;
+    }
 }

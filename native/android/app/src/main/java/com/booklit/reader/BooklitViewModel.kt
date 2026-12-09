@@ -12,6 +12,7 @@ import com.booklit.reader.data.ChallengeRow
 import com.booklit.reader.data.DiscoveredBook
 import com.booklit.reader.data.Discovery
 import com.booklit.reader.data.DuelRow
+import com.booklit.reader.data.EreaderSeal
 import com.booklit.reader.data.Note
 import com.booklit.reader.data.PageTurn
 import com.booklit.reader.data.RecallAnchor
@@ -134,7 +135,7 @@ data class LiveSession(
      * do with the same turns. Foreground time alone is not credit.
      */
     val creditedSecondsNow: Long
-        get() = com.booklit.reader.data.EreaderSeal.creditedSeconds(
+        get() = EreaderSeal.creditedSeconds(
             pageTurns,
             elapsedSeconds,
             foregroundSeconds
@@ -505,8 +506,15 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
     fun saveAnchor() {
         val live = _state.value.session ?: return
         val text = live.anchorDraft.trim()
-        if (text.split(Regex("\\s+")).count { it.isNotBlank() } < 3) {
-            updateSession { it.copy(sealNote = "A few words, not one — type the opening of that page.") }
+        if (!EreaderSeal.looksLikeProse(text)) {
+            // The server runs the same test on what arrives; saying it here means the
+            // reader is corrected while the page is still in front of them.
+            updateSession {
+                it.copy(
+                    sealNote = "That does not look like a line from the page. " +
+                        "Type the actual words — four or more of them."
+                )
+            }
             return
         }
         _state.value = _state.value.copy(

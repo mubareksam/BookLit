@@ -57,4 +57,37 @@ object EreaderSeal {
 
         return minOf(credited, foreground)
     }
+
+    // ---- Recall anchors ------------------------------------------------------
+    //
+    // The floor for "these are words from a page". It mirrors `looksLikeProse` in
+    // `src/lib/domain/ereaderSeal.ts`: four words, letters that vary, no single
+    // token repeated to fill the box, nothing the shape of a pasted hash. Generous
+    // on purpose — Amharic, names, digits and punctuation all pass — and only
+    // meant to catch the shape of typing for typing's sake.
+    const val MIN_ANCHOR_CHARS = 10
+    const val MIN_ANCHOR_WORDS = 4
+    const val MIN_ANCHOR_LETTERS = 8
+    const val MAX_ANCHOR_WORD_LENGTH = 24
+    const val MIN_ANCHOR_WORD_SHARE = 0.6
+
+    private val notAWord: Regex by lazy { Regex("[^a-z0-9\\s\u1200-\u137f]") }
+    private val manySpaces: Regex by lazy { Regex("\\s+") }
+
+    fun anchorKey(text: String): String =
+        manySpaces.replace(notAWord.replace(text.lowercase(), " "), " ").trim()
+
+    fun looksLikeProse(text: String): Boolean {
+        val key = anchorKey(text)
+        if (key.length < MIN_ANCHOR_CHARS) return false
+        val words = key.split(' ').filter { word -> word.isNotEmpty() }
+        if (words.size < MIN_ANCHOR_WORDS) return false
+        if (words.toSet().size < maxOf(3, kotlin.math.ceil(words.size * MIN_ANCHOR_WORD_SHARE).toInt())) {
+            return false
+        }
+        val letters = key.filter { letter -> letter in 'a'..'z' || letter in '\u1200'..'\u137f' }
+        if (letters.toSet().size < MIN_ANCHOR_LETTERS) return false
+        if (words.maxOf { word -> word.length } > MAX_ANCHOR_WORD_LENGTH) return false
+        return true
+    }
 }

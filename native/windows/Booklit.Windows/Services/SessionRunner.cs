@@ -148,9 +148,9 @@ public sealed class LiveSession
     public bool RecordAnchor(string text)
     {
         var trimmed = (text ?? string.Empty).Trim();
-        if (trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length < 3)
+        if (!SealAnchor.LooksLikeProse(trimmed))
         {
-            SealNote = "A few words, not one — type the opening of that page.";
+            SealNote = "That does not look like a line from the page. Type the actual words — four or more of them.";
             return false;
         }
         Anchors.Add(new RecallAnchor(Math.Max(1, PageNow - 1), ElapsedSeconds, trimmed));

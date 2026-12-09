@@ -948,6 +948,35 @@ for (const [tsName, csName] of [
     `${tsName} must be the same number of seconds in ereaderSeal.ts and EreaderCredit.cs`
   );
 }
+// The anchor floor travels with the credit rule: a client that accepts what the
+// server refuses would let a reader type anything and learn about it an hour later.
+for (const name of [
+  'MIN_ANCHOR_CHARS',
+  'MIN_ANCHOR_WORDS',
+  'MIN_ANCHOR_LETTERS',
+  'MAX_ANCHOR_WORD_LENGTH',
+] as const) {
+  const tsMatch = new RegExp(`export const ${name} = (\\d+);`).exec(sealTs);
+  const ktMatch = new RegExp(`const val ${name} = (\\d+)`).exec(sealKt);
+  const csMatch = new RegExp(`public const int ${name} = (\\d+);`).exec(creditCs);
+  assert.ok(tsMatch && ktMatch && csMatch, `${name} must be declared in TypeScript, Kotlin and C#`);
+  assert.equal(ktMatch![1], tsMatch![1], `${name} drifted between ereaderSeal.ts and EreaderSeal.kt`);
+  assert.equal(csMatch![1], tsMatch![1], `${name} drifted between ereaderSeal.ts and EreaderCredit.cs`);
+}
+assert.ok(
+  !/\\bsplit\(\/\\s\+\/\)[\s\S]{0,80}< 3/.test(
+    read('native/android/app/src/main/java/com/booklit/reader/BooklitViewModel.kt')
+  ) && !read('native/windows/Booklit.Windows/Services/SessionRunner.cs').includes('.Length < 3)'),
+  'neither native may accept a three-word anchor the server would reject'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/BooklitViewModel.kt').includes(
+    'EreaderSeal.looksLikeProse'
+  ) &&
+    read('native/windows/Booklit.Windows/Services/SessionRunner.cs').includes('SealAnchor.LooksLikeProse'),
+  'both natives must hold the anchor typed at a checkpoint to the prose floor'
+);
+
 assert.ok(
   creditCs.includes('public static long CreditedSeconds') &&
     read('native/windows/Booklit.Windows/Services/SessionRunner.cs').includes('EreaderCredit.CreditedSeconds'),
