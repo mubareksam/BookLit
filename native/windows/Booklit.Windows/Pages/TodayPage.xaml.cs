@@ -86,7 +86,7 @@ public sealed partial class TodayPage : Page
                     RadiusY = 2,
                     VerticalAlignment = VerticalAlignment.Bottom,
                     Opacity = spine.Filled ? 1 : 0.5,
-                    RenderTransformOrigin = new Windows.Foundation.Point(0.5, 1),
+                    RenderTransformOrigin = new global::Windows.Foundation.Point(0.5, 1),
                     RenderTransform = new RotateTransform { Angle = spine.Lean },
                 });
             }
