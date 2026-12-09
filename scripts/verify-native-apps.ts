@@ -863,6 +863,20 @@ for (const word of ['SaveProfileAsync', 'ChosenVisibility()', 'profile_visibilit
 }
 assert.ok(read('native/android/app/src/main/java/com/booklit/reader/ui/screens/ProfileScreen.kt').includes('Save my page'));
 
+// ---- Both natives chart the same fourteen days ------------------------------
+assert.ok(
+  read('native/windows/Booklit.Windows/Pages/AnalyticsPage.xaml.cs').includes('ChartDays = 14') &&
+    read('native/android/app/src/main/java/com/booklit/reader/ui/screens/MoreScreens.kt').includes(
+      '(0 until 14)'
+    ),
+  'the phone and the desktop must chart the same window'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/MainWindow.xaml').includes('x:Name="AnalyticsNav"') &&
+    read('native/windows/Booklit.Windows/MainWindow.xaml.cs').includes('AnalyticsNav_Click'),
+  'the desktop rail must reach analytics'
+);
+
 // ---- The arena must exist on the desktop too -------------------------------
 //
 // Challenges and duels are the one place two readers' numbers sit side by side,
