@@ -568,6 +568,66 @@ public sealed class ApiClient
         return document.RootElement.Clone();
     }
 
+    /// <summary>
+    /// Everything the database holds for this reader, exactly as the server sends
+    /// it — the same file `/api/account/export` hands the browser and the phone.
+    /// No reshaping here: an archive that the client edits is not an archive.
+    /// </summary>
+    public async Task<string> ExportArchiveAsync(string format = "json")
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to export your archive.");
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, BaseUrl + $"/api/account/export?format={format}");
+            Authenticate(request);
+            using var response = await Http.SendAsync(request);
+            var text = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new ApiException(
+                    (int)response.StatusCode,
+                    "The server would not hand back your archive. Signing out and in usually means the session expired.");
+            }
+            return text;
+        }
+        catch (ApiException)
+        {
+            throw;
+        }
+        catch (Exception err)
+        {
+            throw new ApiException(0, $"Can't reach {Host}. Check the server address, or your connection. ({err.GetType().Name})");
+        }
+    }
+
+    /// <summary>
+    /// Delete the account and every row attached to it. Permanent, on the server
+    /// first: the shell clears its own copy only after the database has let go.
+    /// </summary>
+    public async Task DeleteAccountAsync()
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in first.");
+        using var request = new HttpRequestMessage(HttpMethod.Delete, BaseUrl + "/api/sync");
+        Authenticate(request);
+        using var response = await Http.SendAsync(request);
+        if (!response.IsSuccessStatusCode)
+        {
+            var text = await response.Content.ReadAsStringAsync();
+            var message = $"The server answered {(int)response.StatusCode}.";
+            try
+            {
+                message = JsonNode.Parse(text)?["error"]?.GetValue<string>() ?? message;
+            }
+            catch
+            {
+                // Non-JSON body: keep the status message.
+            }
+            throw new ApiException((int)response.StatusCode, message);
+        }
+        Token = null;
+        UserId = null;
+    }
+
     /// <summary>True when something answers at BaseUrl — even a 500 means a server is there.</summary>
     public async Task<bool> ProbeAsync()
     {

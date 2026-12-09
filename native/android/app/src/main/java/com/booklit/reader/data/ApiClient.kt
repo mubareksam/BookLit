@@ -231,6 +231,49 @@ class ApiClient {
         postJson("$baseUrl/api/duels", body, token).optBoolean("ok", true)
     }
 
+    /**
+     * Everything the database holds for this reader, exactly as the server sends
+     * it. No reshaping: an archive the client edits is not an archive.
+     */
+    suspend fun exportArchive(baseUrl: String, token: String, format: String = "json"): String =
+        withContext(Dispatchers.IO) {
+            val connection = (URL("$baseUrl/api/account/export?format=$format")
+                .openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 12_000
+                readTimeout = 30_000
+                setRequestProperty("Accept", "*/*")
+                setRequestProperty("X-Booklit-Client", "android")
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+            try {
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val text = stream?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
+                if (status !in 200..299) {
+                    throw ApiException(
+                        status = status,
+                        code = null,
+                        message = "The server would not hand back your archive."
+                    )
+                }
+                text
+            } catch (err: ApiException) {
+                throw err
+            } catch (err: Exception) {
+                throw ApiException(0, "UNREACHABLE", unreachableMessage("$baseUrl/api/account/export"))
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+    /** Delete the account and every row attached to it. Permanent, and first on the server. */
+    suspend fun deleteAccount(baseUrl: String, token: String) {
+        withContext(Dispatchers.IO) {
+            request("DELETE", "$baseUrl/api/sync", null, token)
+        }
+    }
+
     suspend fun scoreSession(baseUrl: String, token: String, body: JSONObject): ScoredSession =
         withContext(Dispatchers.IO) {
             val json = postJson("$baseUrl/api/sessions/score", body, token)

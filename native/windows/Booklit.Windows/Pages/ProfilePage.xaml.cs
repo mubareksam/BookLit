@@ -118,6 +118,62 @@ public sealed partial class ProfilePage : Page
 
     private async void Sync_Click(object sender, RoutedEventArgs e) => await LoadAsync();
 
+    private async void ExportJson_Click(object sender, RoutedEventArgs e) => await SaveArchiveAsync("json");
+
+    private async void ExportCsv_Click(object sender, RoutedEventArgs e) => await SaveArchiveAsync("csv");
+
+    /// <summary>
+    /// Save the server's archive to the reader's Documents folder. The file is
+    /// written exactly as the server sent it — nothing reformatted, nothing
+    /// dropped — and the path is shown so it can be found again.
+    /// </summary>
+    private async Task SaveArchiveAsync(string format)
+    {
+        ExportStatus.Text = "Asking the server for your archive…";
+        try
+        {
+            var content = await App.Api.ExportArchiveAsync(format);
+            var folder = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            var directory = Path.Combine(folder, "Booklit");
+            Directory.CreateDirectory(directory);
+            var path = Path.Combine(directory, $"booklit-archive-{DateTime.Now:yyyy-MM-dd}.{format}");
+            await File.WriteAllTextAsync(path, content);
+            var size = new FileInfo(path).Length;
+            ExportStatus.Text = $"Saved {size / 1024.0:0.0} KB to {path}";
+        }
+        catch (Exception ex)
+        {
+            ExportStatus.Text = ex.Message;
+        }
+    }
+
+    private void DeleteBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        var armed = DeleteBox.Text.Trim().ToUpperInvariant() == "DELETE";
+        DeleteAccountButton.IsEnabled = armed;
+        DeleteAccountButton.Content = armed ? "Tear out this page" : "Locked";
+        if (!armed) DeleteStatus.Text = string.Empty;
+    }
+
+    private async void DeleteAccount_Click(object sender, RoutedEventArgs e)
+    {
+        DeleteAccountButton.IsEnabled = false;
+        DeleteStatus.Text = "Deleting…";
+        try
+        {
+            await App.Api.DeleteAccountAsync();
+            App.Sessions.Clear();
+            MainWindow.Shell?.SetReader(null);
+            MainWindow.Shell?.ShowApp();
+            DeleteStatus.Text = "Deleted. There is no account here any more.";
+        }
+        catch (Exception ex)
+        {
+            DeleteStatus.Text = ex.Message;
+            DeleteAccountButton.IsEnabled = true;
+        }
+    }
+
     private void SignOut_Click(object sender, RoutedEventArgs e)
     {
         App.Sessions.Clear();

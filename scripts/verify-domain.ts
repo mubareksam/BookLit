@@ -8,6 +8,12 @@ import {
 } from '../src/lib/domain/verificationEngine';
 import { computeSignatureDistance } from '../src/lib/domain/ocrService';
 import { creditedSecondsSoFar, evaluateEreaderSeal } from '../src/lib/domain/ereaderSeal';
+import {
+  ARCHIVE_SESSION_COLUMNS,
+  archiveFileName,
+  buildArchive,
+  buildArchiveCsv,
+} from '../src/lib/domain/archive';
 import { findIsbnInText, isIsbn, isIsbn10, isIsbn13 } from '../src/lib/domain/isbn';
 import {
   FINISHED_BOOK_POINT,
@@ -879,7 +885,63 @@ function runDomainTests() {
     "the ISBN is found among the cover's other numbers"
   );
   assert.equal(findIsbnInText('Ace Books · $19.99 · Printed in the USA'), null);
-  console.log('✓ ISBN checksums verified (a cover scan cannot be fooled by a price).');
+  // ---- The archive: what the database holds, handed back ----------------------
+{
+  const bucket = {
+    profile: { id: 'me', display_name: 'Ada', bio: 'Reads at night' },
+    books: {
+      b1: { id: 'b1', title: 'Dune, or "Arrakis"', author: 'Herbert', genre: ['fiction', 'history'], status: 'reading' },
+    },
+    sessions: {
+      s1: {
+        id: 's1', book_id: 'b1', medium: 'physical', started_at: '2026-11-01T10:00:00.000Z',
+        ended_at: '2026-11-01T10:40:00.000Z', start_page: 10, end_page: 30,
+        verified: true, verification_tier: 'active', trust_score: 900,
+        predicted_minutes: 30, actual_minutes: 25, wpm_observed: 220,
+        challenge_eligible: true, strike_issued: false, cure_session_id: null,
+      },
+      s2: {
+        id: 's2', book_id: 'b1', medium: 'ebook', started_at: '2026-11-03T10:00:00.000Z',
+        ended_at: '2026-11-03T10:10:00.000Z', start_page: 30, end_page: 31,
+        verified: false, verification_tier: 'none', trust_score: 0,
+        predicted_minutes: 5, actual_minutes: 0,
+      },
+    },
+    notes: { n1: { id: 'n1', title: 'Night', body: 'x' } },
+    tbr: { b2: { id: 'b2' } },
+    verificationEvents: { v1: { id: 'v1', passed: true } },
+    dailyAggregates: { d1: { id: 'd1', date: '2026-11-01', minutes: 25 } },
+  };
+
+  const archive = buildArchive(
+    { id: 'me', username: 'ada', displayName: 'Ada', email: 'ada@example.com' },
+    bucket,
+    '2026-11-24T12:00:00.000Z'
+  ) as Record<string, any>;
+
+  assert.equal(archive.app, 'Booklit');
+  assert.equal(archive.totals.books, 1);
+  assert.equal(archive.totals.sessions, 2);
+  assert.equal(archive.totals.verifiedSessions, 1, 'an unsealed session is exported but not counted as verified');
+  assert.equal(archive.totals.verifiedMinutes, 25, 'only verified minutes count in the total');
+  assert.equal(archive.totals.notes, 1);
+  assert.equal((archive.sessions as unknown[]).length, 2, 'every row is exported, verified or not');
+  assert.ok((archive as Record<string, unknown>).profile, 'the profile row travels with the archive');
+
+  const csv = buildArchiveCsv(bucket);
+  const lines = csv.split('\n');
+  assert.equal(lines[0], ARCHIVE_SESSION_COLUMNS.join(','));
+  assert.equal(lines.length, 3, 'one header and one row per session');
+  assert.ok(lines[1].startsWith('s2,'), 'newest session first');
+  assert.ok(
+    lines[2].includes('"Dune, or ""Arrakis"""'),
+    'a comma and a quote in a title must not break the columns'
+  );
+  assert.ok(lines[2].includes('fiction|history'), 'genres travel as one cell');
+  assert.equal(archiveFileName('csv', '2026-11-24T12:00:00.000Z'), 'booklit-archive-2026-11-24.csv');
+}
+
+console.log('✓ ISBN checksums verified (a cover scan cannot be fooled by a price).');
 
   console.log('✓ All 13 Booklit v3 social, 1v1 duel, e-reader & anti-cheat invariants verified.');
 }

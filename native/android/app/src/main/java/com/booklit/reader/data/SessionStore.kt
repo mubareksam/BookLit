@@ -43,8 +43,26 @@ class SessionStore(context: Context) {
             .apply()
     }
 
+    /** Sign out: forget the credential, keep the server address and the theme. */
     fun clear() {
         prefs.edit().remove(KEY_TOKEN).apply()
+    }
+
+    /**
+     * Delete the account on this device: the credential, the cached identity,
+     * the notes kept for offline reading and any half-finished session. The
+     * server has already let go; so does the phone.
+     */
+    fun clearAccount() {
+        prefs.edit()
+            .remove(KEY_TOKEN)
+            .remove(KEY_USER_ID)
+            .remove(KEY_USERNAME)
+            .remove(KEY_DISPLAY_NAME)
+            .remove(KEY_EMAIL)
+            .remove(KEY_NOTES)
+            .remove(KEY_SESSION_DRAFT)
+            .apply()
     }
 
     /** Appearance: system | light | dark. Kept on the device, per reader. */

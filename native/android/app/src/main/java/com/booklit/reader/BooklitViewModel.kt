@@ -1032,6 +1032,53 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /**
+     * Save the whole archive to this phone. The bytes come from the server, so
+     * what lands in Downloads is the database's record and not a summary this
+     * app assembled.
+     */
+    fun exportArchive(format: String) {
+        if (!requireAccount()) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true, error = null)
+            try {
+                val path = repository.saveArchive(format)
+                _state.value = _state.value.copy(
+                    busy = false,
+                    notice = "Archive saved to $path"
+                )
+            } catch (err: Exception) {
+                _state.value = _state.value.copy(
+                    busy = false,
+                    error = err.message ?: "The archive did not save."
+                )
+            }
+        }
+    }
+
+    /** Delete the account, server first, then this phone's copy of it. */
+    fun deleteAccount() {
+        if (!requireAccount()) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true, error = null)
+            try {
+                repository.deleteAccount()
+                _state.value = UiState(
+                    booting = false,
+                    serverUrl = _state.value.serverUrl,
+                    appearance = _state.value.appearance,
+                    connection = _state.value.connection,
+                    notice = "The account is gone, and so is its record."
+                )
+            } catch (err: Exception) {
+                _state.value = _state.value.copy(
+                    busy = false,
+                    error = err.message ?: "The account was not deleted."
+                )
+            }
+        }
+    }
+
     fun addBook(hit: SearchHit, onDone: () -> Unit) {
         if (!requireAccount()) return
         viewModelScope.launch {

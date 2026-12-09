@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,10 +64,15 @@ fun ProfileScreen(
     onServerUrlChange: (String) -> Unit = {},
     onAppearance: (String) -> Unit = {},
     onOpenMore: () -> Unit = {},
-    onSaveProfile: (String, String, String, Int) -> Unit = { _, _, _, _ -> }
+    onSaveProfile: (String, String, String, Int) -> Unit = { _, _, _, _ -> },
+    onExportArchive: (String) -> Unit = {},
+    onDeleteAccount: () -> Unit = {}
 ) {
     val colors = paperInk
     val reader = state.reader
+    var deleteTyped by remember { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val deleteArmed = deleteTyped.trim().uppercase() == "DELETE"
 
     Column(
         modifier = Modifier
@@ -321,6 +327,33 @@ fun ProfileScreen(
         }
 
         if (reader != null) {
+            Reveal(index = 4) {
+                PaperCard(padding = Space.md) {
+                    SectionLabel("Your archive")
+                    SpacerH(Space.xs)
+                    Text(
+                        text = "Everything the database holds about you: books, sessions with the " +
+                            "evidence that proved them, aggregates, notes and your page. JSON to keep, " +
+                            "CSV to read in a spreadsheet. It is saved to Downloads so you can find it.",
+                        style = BooklitType.small,
+                        color = colors.inkMute
+                    )
+                    SpacerH(Space.sm)
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                        GhostButton(
+                            label = "Save JSON",
+                            onClick = { onExportArchive("json") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GhostButton(
+                            label = "Save CSV",
+                            onClick = { onExportArchive("csv") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
             Reveal(index = 5) {
                 PaperCard(padding = Space.md) {
                     SectionLabel("Account")
@@ -342,6 +375,44 @@ fun ProfileScreen(
                     ) {
                         Text("Sign out", style = BooklitType.button, color = colors.danger)
                     }
+                    SpacerH(Space.md)
+                    InkDivider()
+                    SpacerH(Space.sm)
+                    SectionLabel("Delete the account")
+                    SpacerH(Space.xs)
+                    Text(
+                        text = "Tears out the page: every book, session, note, tether, spark, duel and " +
+                            "challenge entry. Save your archive first. Type DELETE to arm the button.",
+                        style = BooklitType.small,
+                        color = colors.inkMute
+                    )
+                    SpacerH(Space.sm)
+                    InkField(
+                        value = deleteTyped,
+                        onValueChange = { deleteTyped = it },
+                        label = "Type DELETE",
+                        placeholder = "DELETE"
+                    )
+                    SpacerH(Space.sm)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(Radius.control))
+                            .border(
+                                1.dp,
+                                if (deleteArmed) colors.danger else colors.line,
+                                RoundedCornerShape(Radius.control)
+                            )
+                            .clickable(enabled = deleteArmed) { confirmDelete = true }
+                            .padding(vertical = 13.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (deleteArmed) "Tear out this page" else "Locked",
+                            style = BooklitType.button,
+                            color = if (deleteArmed) colors.danger else colors.inkMute
+                        )
+                    }
                 }
             }
         }
@@ -351,10 +422,59 @@ fun ProfileScreen(
                 InkDivider()
                 SpacerH(Space.sm)
                 Text(
-                    text = "Booklit 1.5 · paper, ink, spruce · native Android, no embedded browser",
+                    text = "Booklit · paper, ink, spruce · native Android, no embedded browser",
                     style = BooklitType.small,
                     color = colors.inkMute
                 )
+            }
+        }
+    }
+
+    if (confirmDelete) {
+        Dialog(onDismissRequest = { confirmDelete = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Radius.sheet))
+                    .background(colors.surface)
+                    .border(1.dp, colors.line, RoundedCornerShape(Radius.sheet))
+                    .padding(Space.lg)
+            ) {
+                SectionLabel("This cannot be undone")
+                SpacerH(Space.xs)
+                Text("Delete the account?", style = BooklitType.heading, color = colors.ink)
+                SpacerH(4.dp)
+                Text(
+                    text = "Your shelf, sessions, notes, sparks and challenge entries go with it. " +
+                        "If you want a copy, close this and save your archive first.",
+                    style = BooklitType.small,
+                    color = colors.inkMute
+                )
+                SpacerH(Space.md)
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    GhostButton(
+                        label = "Keep it",
+                        onClick = {
+                            confirmDelete = false
+                            deleteTyped = ""
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .clip(RoundedCornerShape(Radius.control))
+                            .background(colors.danger)
+                            .clickable {
+                                confirmDelete = false
+                                onDeleteAccount()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Delete", style = BooklitType.button, color = colors.surface)
+                    }
+                }
             }
         }
     }

@@ -808,6 +808,42 @@ assert.ok(
   'the profile write must carry the server-side field names'
 );
 
+// ---- The archive can be taken away, and the account can be torn out ---------
+//
+// A tracker that will not hand back its own record is asking to be trusted with
+// something it will not return, so export and deletion are features, not
+// settings: every client offers both, and both go through the server.
+for (const [label, path] of [
+  ['Android', 'native/android/app/src/main/java/com/booklit/reader/data/ApiClient.kt'],
+  ['Windows', 'native/windows/Booklit.Windows/Services/ApiClient.cs'],
+] as const) {
+  const source = read(path);
+  assert.ok(source.includes('/api/account/export'), `${label} must ask the server for the archive`);
+  assert.ok(
+    /DeleteAccountAsync|fun deleteAccount/.test(source),
+    `${label} must be able to delete the account`
+  );
+}
+assert.ok(
+  read('src/app/api/account/export/route.ts').includes('buildArchiveCsv') &&
+    read('src/lib/domain/archive.ts').includes('ARCHIVE_SESSION_COLUMNS'),
+  'the export route and the archive module must stay together'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/screens/ProfileScreen.kt').includes(
+    'Tear out this page'
+  ) &&
+    read('native/windows/Booklit.Windows/Pages/ProfilePage.xaml.cs').includes('Tear out this page'),
+  'both natives must ask before deleting, in the same words'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/screens/ProfileScreen.kt').includes(
+    'Save JSON'
+  ) &&
+    read('native/windows/Booklit.Windows/Pages/ProfilePage.xaml').includes('Save archive (JSON)'),
+  'both natives offer the archive as JSON and CSV'
+);
+
 // ---- Your own page is editable in all four clients --------------------------
 const winProfileXaml = read('native/windows/Booklit.Windows/Pages/ProfilePage.xaml');
 const winProfileCode = read('native/windows/Booklit.Windows/Pages/ProfilePage.xaml.cs');

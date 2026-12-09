@@ -1,7 +1,15 @@
 package com.booklit.reader.data
 
+import android.content.ContentValues
 import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import java.io.File
 import java.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,7 +21,7 @@ import org.json.JSONObject
  * the same `/api/sync` queue the website uses, so a session logged on the phone
  * appears on the website immediately and vice versa.
  */
-class BooklitRepository(context: Context) {
+class BooklitRepository(private val context: Context) {
 
     private val api = ApiClient()
     private val store = SessionStore(context)
@@ -281,6 +289,57 @@ class BooklitRepository(context: Context) {
         val receipt = json.optString("receipt").takeIf { it.isNotBlank() }
         val message = json.optString("message").takeIf { it.isNotBlank() }
         return passed to (receipt ?: message)
+    }
+
+    /**
+     * The whole archive, as the server sends it. Written by the app next to the
+     * reader's own files rather than reshaped into a summary.
+     */
+    suspend fun exportArchive(format: String = "json"): String =
+        api.exportArchive(baseUrl, requireToken(), format)
+
+    /**
+     * Write the archive where a person can find it — Downloads on modern
+     * Android, this app's own Documents folder where that is not possible — and
+     * answer with where it went, because "exported" without a path is a promise,
+     * not a file.
+     */
+    suspend fun saveArchive(format: String = "json"): String =
+        withContext(Dispatchers.IO) {
+            val content = exportArchive(format)
+            val name = "booklit-archive-${LocalDate.now()}.$format"
+            val mime = if (format == "csv") "text/csv" else "application/json"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(MediaStore.Downloads.MIME_TYPE, mime)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw ApiException(0, "NO_STORAGE", "This phone would not open a file to write to.")
+                resolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                "Downloads/$name"
+            } else {
+                val directory = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
+                    ?: context.filesDir
+                val file = File(directory, name)
+                file.writeText(content)
+                file.absolutePath
+            }
+        }
+
+    /**
+     * Delete the account and everything attached to it. The server goes first;
+     * the device forgets only what the database has already let go of.
+     */
+    suspend fun deleteAccount() {
+        api.deleteAccount(baseUrl, requireToken())
+        store.clearAccount()
     }
 
     fun signOut() = store.clear()
