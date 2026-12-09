@@ -73,6 +73,29 @@
                 </StackPanel>
             </Border>
 
+            <Border Style="{StaticResource PaperCard}">
+                <StackPanel Spacing="8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="YOUR JOURNEY" Style="{StaticResource LabelText}" />
+                            <TextBlock x:Name="JourneyTitle" Style="{StaticResource HeadingText}" />
+                        </StackPanel>
+                        <TextBlock x:Name="JourneyPoints" Grid.Column="1" VerticalAlignment="Bottom" FontSize="11"
+                                   Foreground="{StaticResource InkMuteBrush}" />
+                    </Grid>
+                    <TextBlock x:Name="JourneyNote" Style="{StaticResource BodyText}" />
+                    <ProgressBar x:Name="JourneyProgress" Height="6" Minimum="0" Maximum="100"
+                                 Foreground="{StaticResource AccentBrush}"
+                                 Background="{StaticResource SurfaceAltBrush}" />
+                    <StackPanel x:Name="ShelfPanel" Spacing="3" Margin="0,4,0,0" />
+                    <TextBlock x:Name="ShelfNote" Style="{StaticResource BodyText}" FontStyle="Italic" />
+                </StackPanel>
+            </Border>
+
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button Content="Open library" Style="{StaticResource GhostButton}" Width="150" Click="Library_Click" />
                 <Button Content="Add a book" Style="{StaticResource GhostButton}" Width="150" Click="AddBook_Click" />

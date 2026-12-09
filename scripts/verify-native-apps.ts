@@ -227,12 +227,26 @@ const ktLevels = [...journeyKt.matchAll(/Level\("[a-z_]+", "([^"]+)", (\d+),/g)]
 );
 assert.ok(tsLevels.length === 6, 'the Journey has six titles');
 assert.deepEqual(ktLevels, tsLevels, 'the phone must hold the same six titles at the same points');
+// The desktop carries the same engine now, so three clients are compared and the
+// desk's six titles have to be the same six titles.
+const journeyCs = read('native/windows/Booklit.Windows/Services/Journey.cs');
+const csLevels = [...journeyCs.matchAll(/new Level\("[a-z_]+", "([^"]+)", (\d+),/g)].map(
+  (m) => `${m[1]}=${m[2]}`
+);
+assert.deepEqual(csLevels, tsLevels, 'the desktop must hold the same six titles at the same points');
 for (const constant of ['SESSION_POINT', 'FINISHED_BOOK_POINT', 'SHELF_CAPACITY', 'SHELF_ROWS']) {
   const ts = new RegExp(`const ${constant} = (\\d+)`).exec(journeyTs);
   const kt = new RegExp(`const val ${constant} = (\\d+)`).exec(journeyKt);
-  assert.ok(ts && kt, `${constant} must exist on both sides`);
+  const cs = new RegExp(`public const int ${constant} = (\\d+);`).exec(journeyCs);
+  assert.ok(ts && kt && cs, `${constant} must exist in journey.ts, Journey.kt and Journey.cs`);
   assert.equal(kt?.[1], ts?.[1], `${constant} must match between journey.ts and Journey.kt`);
+  assert.equal(cs?.[1], ts?.[1], `${constant} must match between journey.ts and Journey.cs`);
 }
+assert.ok(
+  read('native/windows/Booklit.Windows/Pages/TodayPage.xaml.cs').includes('Journey.ForReader') &&
+    read('native/windows/Booklit.Windows/Pages/TodayPage.xaml.cs').includes('Journey.ShelfFor'),
+  'the desktop must draw the Journey and the streak shelf, not only a streak count'
+);
 assert.match(
   read('native/windows/Booklit.Windows/Services/ApiClient.cs'),
   /scan-challenge/,
