@@ -822,6 +822,23 @@ assert.ok(
   'the profile write must carry the server-side field names'
 );
 
+// ---- The evidence travels with the session, and is quoted, not re-invented ---
+assert.ok(
+  read('src/lib/domain/evidence.ts').includes('describeSessionEvidence') &&
+    read('native/android/app/src/main/java/com/booklit/reader/data/Models.kt').includes(
+      'evidenceLineOf'
+    ) &&
+    read('native/windows/Booklit.Windows/Models.cs').includes('class SessionEvidence'),
+  'all three clients must describe a session from the evidence the server stored'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/screens/MoreScreens.kt').includes(
+    'evidenceLine'
+  ) &&
+    read('native/windows/Booklit.Windows/Pages/TodayPage.xaml.cs').includes('EvidenceLine'),
+  'the phone and the desktop must show the evidence beside the session, not only a badge'
+);
+
 // ---- The archive can be taken away, and the account can be torn out ---------
 //
 // A tracker that will not hand back its own record is asking to be trusted with

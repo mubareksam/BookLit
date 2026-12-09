@@ -303,6 +303,15 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
     pagesRead = Math.max(1, Math.round((input.book.page_count * pctDelta) / 100));
   }
 
+  // Most e-readers report a position or a percentage and never move a page
+  // number, so a reader could hold a perfect seal — pages turned, in front, at a
+  // human pace — and still be unverifiable, because "pages read" had not moved.
+  // The turns are the pages: each one is a page turned in the app, which is
+  // exactly what the seal counted.
+  if (seal && seal.verdict !== 'reject' && seal.turns > 0) {
+    pagesRead = Math.max(pagesRead, seal.turns);
+  }
+
   const defaultWordsPerPage =
     input.book.page_count > 0 ? input.book.word_count_estimate / input.book.page_count : 280;
   const wordsPerPage =

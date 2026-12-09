@@ -12,6 +12,7 @@ import {
   evaluateEreaderSeal,
   looksLikeProse,
 } from '../src/lib/domain/ereaderSeal';
+import { describeSessionEvidence } from '../src/lib/domain/evidence';
 import {
   ARCHIVE_SESSION_COLUMNS,
   archiveFileName,
@@ -441,6 +442,45 @@ function runDomainTests() {
   assert.equal(ereaderScoring.verified, true);
   assert.equal(ereaderScoring.challengeEligible, true);
   assert(ereaderScoring.flags.every((f) => f.severity !== 'escalated'));
+
+  // The path that used to be impossible: a Kindle-style session that reports no
+  // page numbers at all. The seal's turns are the pages, so a held seal verifies
+  // even though start_page === end_page.
+  const percentOnlySeal = evaluateEreaderSeal({
+    wallSeconds: 30 * 60,
+    foregroundSeconds: 29 * 60,
+    startPage: 0,
+    endPage: 0,
+    pageTurns: Array.from({ length: 16 }, (_, i) => ({ at: 60 + i * 105, page: 1 })),
+    anchors: [
+      { page: 2, text: 'the harbour was still that morning', at: 420 },
+      { page: 9, text: 'she counted the stairs twice', at: 1260 },
+    ],
+    probes: { asked: 3, passed: 3 },
+  });
+  assert.equal(percentOnlySeal.verdict, 'sealed');
+  const percentOnlyScoring = scoreReadingSession({
+    medium: 'ebook',
+    ereaderSeal: percentOnlySeal,
+    book: litBook,
+    wpmBand: litSpeed,
+    startedAtIso: '2026-11-24T15:00:00Z',
+    endedAtIso: '2026-11-24T15:30:00Z',
+    monotonicElapsedSeconds: 30 * 60,
+    startPage: 0,
+    endPage: 0,
+    hasTier1ScanOrImport: false,
+    liveCameraStart: false,
+    liveCameraEnd: false,
+    ereaderCheckpointVerified: false,
+    recentVerificationEvents7d: [],
+    recentSessions7d: [],
+  });
+  assert.equal(
+    percentOnlyScoring.verified,
+    true,
+    'a sealed session with turns is reading, whether or not the device moves a page number'
+  );
 
   // E-reader sessions with no position progress can never verify
   const ereaderStalled = scoreReadingSession({
@@ -964,6 +1004,44 @@ function runDomainTests() {
   );
   assert.ok(lines[2].includes('fiction|history'), 'genres travel as one cell');
   assert.equal(archiveFileName('csv', '2026-11-24T12:00:00.000Z'), 'booklit-archive-2026-11-24.csv');
+}
+
+// ---- The evidence line: the record saying what proved a session ------------
+{
+  const sealLine = describeSessionEvidence({
+    ereaderSeal: {
+      verdict: 'sealed',
+      creditedSeconds: 1890,
+      coverage: 0.975,
+      turns: 19,
+      claimedPages: 20,
+      medianDwellSeconds: 85,
+      impossibleTurns: 0,
+      repeatedAnchors: 0,
+      longestGapSeconds: 240,
+      reasons: [],
+    },
+  });
+  assert.equal(sealLine, 'sealed · 19 turns · 98% in front · 85s a page');
+
+  const scanLine = describeSessionEvidence({
+    scan: {
+      start: { verdict: 'passed', textMatchRatio: 0.92, geometryScore: 0.8, flatScreenSuspected: false },
+      challenge: { attempted: true, passed: true, page: 41 },
+    },
+  });
+  assert.equal(scanLine, 'possession answered · p.41', 'the possession answer outranks the opening scan');
+
+  const openingLine = describeSessionEvidence({
+    scan: { start: { verdict: 'passed', textMatchRatio: 0.92, geometryScore: 0.8, flatScreenSuspected: false } },
+  });
+  assert.equal(openingLine, 'scan passed · 92% of the words matched');
+
+  const digitalLine = describeSessionEvidence({ digital: { visiblePageRatio: 0.88 } });
+  assert.equal(digitalLine, 'in-app · 88% of pages visible');
+
+  assert.equal(describeSessionEvidence(null), null, 'no evidence means no sentence, not a fake one');
+  assert.equal(describeSessionEvidence({}), null);
 }
 
 console.log('✓ ISBN checksums verified (a cover scan cannot be fooled by a price).');

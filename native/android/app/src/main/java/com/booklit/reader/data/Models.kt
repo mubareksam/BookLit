@@ -133,7 +133,13 @@ data class ReadingSession(
     val verified: Boolean,
     val trustScore: Int,
     val tier: String,
-    val strikeIssued: Boolean
+    val strikeIssued: Boolean,
+    /**
+     * What proved this session, in one line: the seal's numbers, the scan's
+     * verdict, or the in-app page coverage. Stored with the session in the
+     * database, so this is the record talking, not a client's guess.
+     */
+    val evidenceLine: String? = null
 ) {
     companion object {
         fun from(json: JSONObject): ReadingSession = ReadingSession(
@@ -146,8 +152,45 @@ data class ReadingSession(
             verified = json.optBoolean("verified", false),
             trustScore = json.optInt("trust_score", 0),
             tier = json.optString("verification_tier", "none"),
-            strikeIssued = json.optBoolean("strike_issued", false)
+            strikeIssued = json.optBoolean("strike_issued", false),
+            evidenceLine = evidenceLineOf(json.optJSONObject("evidence"))
         )
+
+        /**
+         * The proof in a sentence. Mirrors `describeSessionEvidence` in
+         * src/lib/domain/evidence.ts and `SessionEvidence.Line` in the desktop app.
+         */
+        fun evidenceLineOf(evidence: JSONObject?): String? {
+            if (evidence == null) return null
+            evidence.optJSONObject("ereaderSeal")?.let { seal ->
+                val verdict = seal.optString("verdict", "thin")
+                val turns = seal.optInt("turns", 0)
+                val coverage = Math.round(seal.optDouble("coverage", 0.0) * 100)
+                val dwell = seal.optInt("medianDwellSeconds", 0)
+                return "$verdict · $turns turns · $coverage% in front · ${dwell}s a page"
+            }
+            evidence.optJSONObject("scan")?.let { scan ->
+                val challenge = scan.optJSONObject("challenge")
+                if (challenge != null && challenge.optBoolean("attempted", false)) {
+                    val page = challenge.optInt("page", 0)
+                    val passed = challenge.optBoolean("passed", false)
+                    val where = if (page > 0) "p.$page" else "an earlier page"
+                    return "possession ${if (passed) "answered" else "missed"} · $where"
+                }
+                val start = scan.optJSONObject("start") ?: scan.optJSONObject("end")
+                if (start != null) {
+                    val verdict = start.optString("verdict", "checked")
+                    val match = start.optDouble("textMatchRatio", 0.0)
+                    val pct = Math.round(match * 100)
+                    return if (pct > 0) "scan $verdict · $pct% of the words matched" else "scan $verdict"
+                }
+            }
+            evidence.optJSONObject("digital")?.let { digital ->
+                val cover = digital.optDouble("visiblePageRatio", 0.0)
+                if (cover > 0) return "in-app · ${Math.round(cover * 100)}% of pages visible"
+            }
+            return null
+        }
     }
 }
 

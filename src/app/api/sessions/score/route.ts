@@ -189,6 +189,14 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  // A reader whose device never moves a page number still turned pages, and the
+  // seal counted them. Record them on the row: the CSV export, the analytics
+  // chart and the book's own page then read the same number the verdict used,
+  // instead of a session that says "p.0 → p.0" and verifies anyway.
+  const sealedTurns =
+    seal && seal.verdict !== 'reject' && endPage <= startPage ? Math.max(0, seal.turns) : 0;
+  const endPageRecorded = endPage > startPage ? endPage : startPage + sealedTurns;
+
   // --- Scan evidence, judged here rather than trusted from the client --------
   const startJudgement = body.startScan
     ? judgeScan({
@@ -339,7 +347,7 @@ export async function POST(req: NextRequest) {
     started_at: startedAt.toISOString(),
     ended_at: endedAt.toISOString(),
     start_page: startPage,
-    end_page: endPage,
+    end_page: endPageRecorded,
     verified: scoring.verified,
     live_camera_verified: false,
     challenge_eligible: scoring.challengeEligible,
@@ -406,10 +414,10 @@ export async function POST(req: NextRequest) {
     },
   };
 
-  const finished = book.page_count > 0 && endPage >= book.page_count;
+  const finished = book.page_count > 0 && endPageRecorded >= book.page_count;
   const updatedBook: Book = {
     ...book,
-    current_page: Math.max(book.current_page, endPage),
+    current_page: Math.max(book.current_page, endPageRecorded),
     status: finished ? 'finished' : book.status === 'tbr' ? 'reading' : book.status,
     finished_at: finished ? nowIso : book.finished_at,
     updated_at: nowIso,

@@ -6,6 +6,7 @@ import { AlertTriangle, CheckCircle2, Play, ShieldCheck } from 'lucide-react';
 import { useBooklit } from '@/context/BooklitContext';
 import { formatMinutesHuman } from '@/lib/domain/speedModel';
 import { normalizeTrustScore } from '@/lib/domain/trust';
+import { describeSessionEvidence } from '@/lib/domain/evidence';
 
 export function SessionsAndVerificationView() {
   const { books, sessions, openSessionFlow } = useBooklit();
@@ -144,6 +145,14 @@ export function SessionsAndVerificationView() {
                     </span>
                   </div>
                 </div>
+
+                {describeSessionEvidence(s.evidence) && (
+                  // What proved it, quoted from the record — the same line the phone
+                  // and the desktop show beside the same session.
+                  <p className="text-[11px] text-zinc-500 italic">
+                    {describeSessionEvidence(s.evidence)}
+                  </p>
+                )}
 
                 {s.flags_json.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">

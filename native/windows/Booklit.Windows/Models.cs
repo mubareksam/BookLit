@@ -90,7 +90,9 @@ public sealed record ReadingSession(
     int StartPage,
     int EndPage,
     bool Verified,
-    int TrustScore)
+    int TrustScore,
+    /// <summary>What proved this session, in one line. Null when nothing did.</summary>
+    string? EvidenceLine = null)
 {
     public static ReadingSession From(JsonElement json) => new(
         Id: Reader.Text(json, "id"),
@@ -100,7 +102,73 @@ public sealed record ReadingSession(
         StartPage: Reader.Int(json, "start_page"),
         EndPage: Reader.Int(json, "end_page"),
         Verified: json.TryGetProperty("verified", out var v) && v.ValueKind == JsonValueKind.True,
-        TrustScore: Reader.Int(json, "trust_score"));
+        TrustScore: Reader.Int(json, "trust_score"),
+        EvidenceLine: SessionEvidence.Line(
+            json.TryGetProperty("evidence", out var e) && e.ValueKind == JsonValueKind.Object ? e : null));
+}
+
+/// <summary>
+/// The proof in a sentence: the seal's numbers, the scan's verdict, the possession
+/// answer, or the in-app page coverage. Mirrors `describeSessionEvidence` in
+/// `src/lib/domain/evidence.ts` and `ReadingSession.evidenceLineOf` on Android —
+/// the evidence is stored beside the session, so this is the record talking.
+/// </summary>
+public static class SessionEvidence
+{
+    private static double Percent(JsonElement json, string name)
+    {
+        if (!json.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Number) return 0;
+        var ratio = value.GetDouble();
+        return Math.Round(Math.Clamp(ratio, 0, 1) * 100);
+    }
+
+    private static bool Flag(JsonElement json, string name) =>
+        json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+
+    public static string? Line(JsonElement? evidence)
+    {
+        if (evidence is not { } json) return null;
+
+        if (json.TryGetProperty("ereaderSeal", out var seal) && seal.ValueKind == JsonValueKind.Object)
+        {
+            return $"{Reader.Text(seal, "verdict", "thin")} · {Reader.Int(seal, "turns")} turns · " +
+                   $"{Percent(seal, "coverage")}% in front · {Reader.Int(seal, "medianDwellSeconds")}s a page";
+        }
+
+        if (json.TryGetProperty("scan", out var scan) && scan.ValueKind == JsonValueKind.Object)
+        {
+            if (scan.TryGetProperty("challenge", out var challenge) &&
+                challenge.ValueKind == JsonValueKind.Object &&
+                Flag(challenge, "attempted"))
+            {
+                var page = Reader.Int(challenge, "page");
+                var where = page > 0 ? $"p.{page}" : "an earlier page";
+                return $"possession {(Flag(challenge, "passed") ? "answered" : "missed")} · {where}";
+            }
+
+            foreach (var side in new[] { "start", "end" })
+            {
+                if (!scan.TryGetProperty(side, out var page) || page.ValueKind != JsonValueKind.Object) continue;
+                var matched = Percent(page, "textMatchRatio");
+                var verdict = Reader.Text(page, "verdict", "checked");
+                return matched > 0 ? $"scan {verdict} · {matched}% of the words matched" : $"scan {verdict}";
+            }
+
+            if (Flag(scan, "underReview")) return "scan under review by a reader";
+        }
+
+        if (json.TryGetProperty("digital", out var digital) && digital.ValueKind == JsonValueKind.Object)
+        {
+            var visible = Percent(digital, "visiblePageRatio");
+            if (visible > 0) return $"in-app · {visible}% of pages visible";
+            if (digital.TryGetProperty("chunkDwellSatisfied", out var dwell) && dwell.ValueKind == JsonValueKind.False)
+            {
+                return "in-app · pages moved faster than they were read";
+            }
+        }
+
+        return null;
+    }
 }
 
 /// <summary>

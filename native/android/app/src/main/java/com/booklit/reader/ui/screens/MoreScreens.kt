@@ -340,6 +340,16 @@ fun AnalyticsScreen(books: List<Book>, sessions: List<ReadingSession>) {
                             style = BooklitType.small,
                             color = colors.inkMute
                         )
+                        session.evidenceLine?.let { proof ->
+                            // The proof the database kept, not a badge this app decided on.
+                            Text(
+                                text = proof,
+                                style = BooklitType.small,
+                                color = colors.inkMute.copy(alpha = 0.8f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     Chip("${session.trustScore}", accent = session.verified)
                 }

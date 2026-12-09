@@ -183,6 +183,17 @@ public sealed partial class TodayPage : Page
             FontSize = 10,
             Foreground = Brush("InkMuteBrush"),
         });
+        if (session.EvidenceLine is { } proof)
+        {
+            // The proof the database kept, not a badge this app decided on.
+            left.Children.Add(new TextBlock
+            {
+                Text = proof,
+                FontSize = 10,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = Brush("InkSoftBrush"),
+            });
+        }
         row.Children.Add(left);
 
         var badge = new Border

@@ -151,6 +151,17 @@ public sealed partial class AnalyticsPage : Page
             FontSize = 10,
             Foreground = TodayPage.Brush("InkMuteBrush"),
         });
+        if (session.EvidenceLine is { } proof)
+        {
+            // Not a badge: the record's own account of what proved the session.
+            stack.Children.Add(new TextBlock
+            {
+                Text = proof,
+                FontSize = 10,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = TodayPage.Brush("InkSoftBrush"),
+            });
+        }
         grid.Children.Add(stack);
 
         var trust = new TextBlock
