@@ -976,6 +976,7 @@ function runDomainTests() {
     tbr: { b2: { id: 'b2' } },
     verificationEvents: { v1: { id: 'v1', passed: true } },
     dailyAggregates: { d1: { id: 'd1', date: '2026-11-01', minutes: 25 } },
+    scanIndex: { b1: { 12: { text: 'the harbour was still that morning' } } },
   };
 
   const archive = buildArchive(
@@ -992,6 +993,11 @@ function runDomainTests() {
   assert.equal(archive.totals.notes, 1);
   assert.equal((archive.sessions as unknown[]).length, 2, 'every row is exported, verified or not');
   assert.ok((archive as Record<string, unknown>).profile, 'the profile row travels with the archive');
+  assert.equal(
+    Object.keys(archive.scanIndex ?? {}).length,
+    1,
+    'the words read off scanned pages are part of the record too'
+  );
 
   const csv = buildArchiveCsv(bucket);
   const lines = csv.split('\n');

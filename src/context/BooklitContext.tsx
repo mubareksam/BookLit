@@ -2144,10 +2144,23 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
   const exportUserData = useCallback(
     async (formatType: 'json' | 'csv') => {
       if (!activeUserId) return;
-      const content =
-        formatType === 'json'
-          ? await exportAllUserDataJson(activeUserId)
-          : await exportAllUserDataCsv(activeUserId);
+      // The server holds the durable record, and `/api/account/export` is the same
+      // archive the phone and the desktop download. Prefer it, so "my archive" is
+      // one file in one shape; fall back to the local copy when offline, because a
+      // reader without a signal still deserves their data.
+      let content: string | null = null;
+      try {
+        const response = await fetch(`/api/account/export?format=${formatType}`);
+        if (response.ok) content = await response.text();
+      } catch {
+        content = null;
+      }
+      if (content === null) {
+        content =
+          formatType === 'json'
+            ? await exportAllUserDataJson(activeUserId)
+            : await exportAllUserDataCsv(activeUserId);
+      }
 
       const mime = formatType === 'json' ? 'application/json' : 'text/csv;charset=utf-8;';
       const blob = new Blob([content], { type: mime });

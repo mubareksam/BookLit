@@ -243,6 +243,9 @@ async function main() {
   );
   expect('export counts the session', (archive.totals?.sessions ?? 0) >= 1, true);
   expect('export carries the evidence', Boolean(archive.sessions?.[0]?.evidence), true);
+  expect('export carries the scanned page index', typeof archive.scanIndex, 'object');
+  expect('export counts the note', (archive.totals?.notes ?? 0) >= 1, true);
+  expect('export names the reader', archive.account?.id, userId);
 
   const csv = await call('/api/account/export?format=csv');
   expect('export csv', csv.status, 200);

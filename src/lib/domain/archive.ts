@@ -28,6 +28,11 @@ export interface ArchiveBucket {
   tbr?: Record<string, unknown> | null;
   dailyAggregates?: Record<string, unknown> | null;
   notes?: Record<string, unknown> | null;
+  /**
+   * bookId → page → the words recovered when that page was scanned. Optional:
+   * not every reader has scanned, and older buckets never wrote it.
+   */
+  scanIndex?: Record<string, Record<string, unknown>> | null;
 }
 
 export interface ArchiveAccount {
@@ -131,6 +136,9 @@ export function buildArchive(
     tbr: rows(bucket.tbr),
     dailyAggregates: rows(bucket.dailyAggregates),
     notes: rows(bucket.notes),
+    // The words read off pages the reader held up to the camera. Kept flat
+    // because a page index is a lookup, not a list.
+    scanIndex: bucket.scanIndex ?? {},
   };
 }
 
