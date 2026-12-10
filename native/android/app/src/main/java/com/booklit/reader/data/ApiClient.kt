@@ -87,6 +87,23 @@ class ApiClient {
             json.optString("status") == "synced"
         }
 
+    /**
+     * A book, written by the server.
+     *
+     * The app does not invent ids and does not push whole records: it asks for a
+     * book to be added or changed, and the server answers with the row it now
+     * holds. That row is the same one the website reads.
+     */
+    suspend fun book(baseUrl: String, token: String, body: JSONObject): JSONObject =
+        withContext(Dispatchers.IO) {
+            val json = request("POST", "$baseUrl/api/books", body.toString(), token)
+            json.optJSONObject("book") ?: throw ApiException(
+                500,
+                null,
+                json.optString("error").ifBlank { "The server did not return the book." }
+            )
+        }
+
     suspend fun search(baseUrl: String, query: String): List<SearchHit> =
         withContext(Dispatchers.IO) {
             val json = getJson("$baseUrl/api/books/search?q=${encode(query)}", null)
@@ -155,6 +172,108 @@ class ApiClient {
      * client cannot invent a trust number any more: it submits the evidence and
      * the same rules that grade the website grade the phone.
      */
+    /**
+     * Ask which page to prove, and answer with a photo of it.
+     *
+     * Booklit names the page — never the client — and the name arrives inside a
+     * signed token, so an app cannot choose one it happens to have open.
+     */
+    suspend fun requestScanChallenge(baseUrl: String, token: String, bookId: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            getJson("$baseUrl/api/verify/scan-challenge?bookId=${encode(bookId)}", token)
+        }
+
+    suspend fun answerScanChallenge(
+        baseUrl: String,
+        token: String,
+        challengeToken: String,
+        scan: com.booklit.reader.data.PageScanPayload
+    ): JSONObject = withContext(Dispatchers.IO) {
+        postJson(
+            "$baseUrl/api/verify/scan-challenge",
+            JSONObject()
+                .put("token", challengeToken)
+                .put("detectedPage", scan.detectedPage ?: JSONObject.NULL)
+                .put("observedText", scan.text)
+                .put("ocrConfidence", scan.confidence)
+                .put("geometry", scan.toJson().optJSONObject("geometry")),
+            token
+        )
+    }
+
+    /** The duels this reader is in, was invited to, or could join. */
+    /** The server's shortlist: readers who read like this one, and books they have not met. */
+    suspend fun discover(baseUrl: String, token: String, limit: Int = 8): Discovery =
+        withContext(Dispatchers.IO) {
+            Discovery.from(getJson("$baseUrl/api/discover?limit=$limit", token))
+        }
+
+    suspend fun duels(baseUrl: String, token: String, userId: String?): List<DuelRow> =
+        withContext(Dispatchers.IO) {
+            val json = getJson("$baseUrl/api/duels", token)
+            val items = json.optJSONArray("duels") ?: JSONArray()
+            val out = mutableListOf<DuelRow>()
+            for (i in 0 until items.length()) {
+                items.optJSONObject(i)?.let { out.add(DuelRow.from(it, userId)) }
+            }
+            out
+        }
+
+    suspend fun answerDuel(
+        baseUrl: String,
+        token: String,
+        duelId: String,
+        accept: Boolean
+    ): Boolean = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("action", if (accept) "accept" else "decline")
+            .put("duelId", duelId)
+        postJson("$baseUrl/api/duels", body, token).optBoolean("ok", true)
+    }
+
+    /**
+     * Everything the database holds for this reader, exactly as the server sends
+     * it. No reshaping: an archive the client edits is not an archive.
+     */
+    suspend fun exportArchive(baseUrl: String, token: String, format: String = "json"): String =
+        withContext(Dispatchers.IO) {
+            val connection = (URL("$baseUrl/api/account/export?format=$format")
+                .openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 12_000
+                readTimeout = 30_000
+                setRequestProperty("Accept", "*/*")
+                setRequestProperty("X-Booklit-Client", "android")
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+            try {
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val text = stream?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
+                if (status !in 200..299) {
+                    throw ApiException(
+                        status = status,
+                        code = null,
+                        message = "The server would not hand back your archive."
+                    )
+                }
+                text
+            } catch (err: ApiException) {
+                throw err
+            } catch (err: Exception) {
+                throw ApiException(0, "UNREACHABLE", unreachableMessage("$baseUrl/api/account/export"))
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+    /** Delete the account and every row attached to it. Permanent, and first on the server. */
+    suspend fun deleteAccount(baseUrl: String, token: String) {
+        withContext(Dispatchers.IO) {
+            request("DELETE", "$baseUrl/api/sync", null, token)
+        }
+    }
+
     suspend fun scoreSession(baseUrl: String, token: String, body: JSONObject): ScoredSession =
         withContext(Dispatchers.IO) {
             val json = postJson("$baseUrl/api/sessions/score", body, token)
@@ -195,7 +314,13 @@ class ApiClient {
                     strikeIssued = verdictJson.optBoolean("strikeIssued", false),
                     challengeEligible = verdictJson.optBoolean("challengeEligible", false),
                     flags = flags,
-                    hasLineEvidence = verdictJson.optBoolean("hasLineEvidence", false)
+                    hasLineEvidence = verdictJson.optBoolean("hasLineEvidence", false),
+                    sealVerdict = verdictJson.optJSONObject("seal")?.optString("verdict")
+                        ?.takeIf { it.isNotBlank() },
+                    sealCreditedSeconds = verdictJson.optJSONObject("seal")
+                        ?.optInt("creditedSeconds", 0) ?: 0,
+                    sealReasons = verdictJson.optJSONObject("seal")?.optJSONArray("reasons")
+                        ?.toStringList() ?: emptyList()
                 )
             )
         }

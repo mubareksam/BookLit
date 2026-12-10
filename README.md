@@ -234,8 +234,16 @@ npx tsc --noEmit          # types
 npm test                  # domain, storage, sign-in and native-client invariants
 npm run build             # production build
 npm run dev               # in one terminal…
-npm run test:ui           # …then in another: jsdom smoke test
+npm run smoke             # …then in another: every API route, end to end
+npm run test:ui           # …and the React screens in jsdom (needs Node 22+)
 ```
+
+`npm run smoke` registers a throwaway reader, drives every route the clients use
+and checks the answers they depend on: a challenge join that says `joined`, a
+turn-less e-reader session that comes back graded rather than refused, an export
+that carries the evidence, and a delete that really deletes. It prints only the
+failures unless you set `SMOKE_VERBOSE=1`, and it is what `.github/workflows/web.yml`
+runs on every push, against a production build.
 
 `npm run test:ui` mounts the real provider, auth screen and Add Book modal in
 jsdom (with fake IndexedDB and a cookie jar) and asserts the flows readers touch:

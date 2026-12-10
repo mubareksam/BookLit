@@ -188,6 +188,75 @@ assert.ok(exists('.github/release-notes.md'), 'the release needs notes a reader 
 const androidManifest = read('native/android/app/src/main/AndroidManifest.xml');
 assert.match(androidManifest, /android\.permission\.INTERNET/);
 assert.match(androidManifest, /android\.permission\.CAMERA/, 'live page scans need the camera permission');
+assert.match(
+  androidManifest,
+  /androidx\.core\.content\.FileProvider/,
+  'a scan needs a private, app-owned file the system camera can write to'
+);
+assert.match(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/components/ScanCapture.kt'),
+  /deleteScan\(uri\)/,
+  'the captured frame must be deleted once it has been read'
+);
+assert.match(
+  read('native/android/app/src/main/java/com/booklit/reader/data/PageScanner.kt'),
+  /spineCurvature/,
+  'the phone must measure page geometry, not only read text'
+);
+assert.match(
+  read('native/android/app/src/main/java/com/booklit/reader/data/BooklitRepository.kt'),
+  /put\("startScan"/,
+  'scan evidence has to reach the shared scoring route'
+);
+assert.match(
+  read('native/android/app/src/main/java/com/booklit/reader/data/ApiClient.kt'),
+  /scan-challenge/,
+  'the phone has to be able to answer a possession challenge'
+);
+
+// --- The habit engine has to be the same engine on both sides ----------------
+// The Journey levels are a promise: the phone and the browser must not hand out
+// different titles for the same reading. Read both files and compare the numbers.
+const journeyTs = read('src/lib/domain/journey.ts');
+const journeyKt = read('native/android/app/src/main/java/com/booklit/reader/data/Journey.kt');
+const tsLevels = [...journeyTs.matchAll(/label: '([^']+)',\s*\n\s*points: (\d+),/g)].map(
+  (m) => `${m[1]}=${m[2]}`
+);
+const ktLevels = [...journeyKt.matchAll(/Level\("[a-z_]+", "([^"]+)", (\d+),/g)].map(
+  (m) => `${m[1]}=${m[2]}`
+);
+assert.ok(tsLevels.length === 6, 'the Journey has six titles');
+assert.deepEqual(ktLevels, tsLevels, 'the phone must hold the same six titles at the same points');
+// The desktop carries the same engine now, so three clients are compared and the
+// desk's six titles have to be the same six titles.
+const journeyCs = read('native/windows/Booklit.Windows/Services/Journey.cs');
+const csLevels = [...journeyCs.matchAll(/new Level\("[a-z_]+", "([^"]+)", (\d+),/g)].map(
+  (m) => `${m[1]}=${m[2]}`
+);
+assert.deepEqual(csLevels, tsLevels, 'the desktop must hold the same six titles at the same points');
+for (const constant of ['SESSION_POINT', 'FINISHED_BOOK_POINT', 'SHELF_CAPACITY', 'SHELF_ROWS']) {
+  const ts = new RegExp(`const ${constant} = (\\d+)`).exec(journeyTs);
+  const kt = new RegExp(`const val ${constant} = (\\d+)`).exec(journeyKt);
+  const cs = new RegExp(`public const int ${constant} = (\\d+);`).exec(journeyCs);
+  assert.ok(ts && kt && cs, `${constant} must exist in journey.ts, Journey.kt and Journey.cs`);
+  assert.equal(kt?.[1], ts?.[1], `${constant} must match between journey.ts and Journey.kt`);
+  assert.equal(cs?.[1], ts?.[1], `${constant} must match between journey.ts and Journey.cs`);
+}
+assert.ok(
+  read('native/windows/Booklit.Windows/Pages/TodayPage.xaml.cs').includes('Journey.ForReader') &&
+    read('native/windows/Booklit.Windows/Pages/TodayPage.xaml.cs').includes('Journey.ShelfFor'),
+  'the desktop must draw the Journey and the streak shelf, not only a streak count'
+);
+assert.match(
+  read('native/windows/Booklit.Windows/Services/ApiClient.cs'),
+  /scan-challenge/,
+  'the desktop app has to be able to answer a possession challenge'
+);
+assert.match(
+  read('native/windows/Booklit.Windows/Services/PageScanner.cs'),
+  /SpineCurvature/,
+  'the desktop app must measure page geometry, not only read text'
+);
 assert.match(androidManifest, /usesCleartextTraffic="false"/, 'release builds must refuse cleartext HTTP');
 assert.match(
   read('native/android/app/src/main/res/xml/backup_rules.xml'),
@@ -494,6 +563,480 @@ for (const file of [
   );
 }
 
+// ---- The E-Reader Seal, on every client ------------------------------------
+//
+// An e-book session is proved by pages turned, not by pressing Start. Every
+// client must collect the same four things and send them to the same judge, and
+// none of them may still offer a "still reading?" tap that measures nothing.
+
+const androidSessionFlow = read(
+  'native/android/app/src/main/java/com/booklit/reader/ui/screens/SessionFlow.kt'
+);
+const androidViewModel = read('native/android/app/src/main/java/com/booklit/reader/BooklitViewModel.kt');
+const androidRepo = read('native/android/app/src/main/java/com/booklit/reader/data/BooklitRepository.kt');
+const windowsRunner = read('native/windows/Booklit.Windows/Services/SessionRunner.cs');
+const windowsDialog = read('native/windows/Booklit.Windows/Pages/SessionDialog.cs');
+
+for (const [name, source] of [
+  ['Android view model', androidViewModel],
+  ['Windows session runner', windowsRunner],
+] as const) {
+  for (const signal of ['foregroundseconds', 'pageturns', 'anchors', 'probes']) {
+    assert.ok(
+      source.toLowerCase().includes(signal),
+      `${name} must collect the seal's ${signal}`
+    );
+  }
+}
+assert.ok(
+  androidRepo.includes('ereader') && androidRepo.includes('medium'),
+  'the Android repository must forward the medium and the seal payload'
+);
+assert.ok(
+  windowsDialog.includes('foregroundSeconds') && windowsDialog.includes('pageTurns'),
+  'the Windows dialog must send the seal payload it collected'
+);
+
+assert.ok(
+  androidSessionFlow.includes('Turned the page') && androidSessionFlow.includes('onTurnPage'),
+  'the Android session sheet must seal a reading by turning pages'
+);
+assert.ok(
+  androidViewModel.includes('fun turnPage') && androidViewModel.includes('fun saveAnchor'),
+  'the Android view model must record turns and recall anchors'
+);
+assert.ok(
+  androidViewModel.includes('LifecycleEventEffect') || androidSessionFlow.includes('LifecycleEventEffect'),
+  'Android must count foreground time from the real lifecycle, not a guess'
+);
+assert.ok(
+  androidSessionFlow.includes('setAppForeground') || androidSessionFlow.includes('onForeground'),
+  'the Android sheet must report foreground state to the seal'
+);
+assert.ok(
+  windowsRunner.includes('TurnPage') && windowsRunner.includes('NoteForeground'),
+  'Windows must turn pages and track window focus for the seal'
+);
+assert.ok(
+  windowsDialog.includes('EreaderPayload') && windowsApi.includes('["medium"] = medium'),
+  'Windows must send the medium and the seal payload to the server'
+);
+assert.ok(
+  windowsRunner.includes('CreditedMinutes') && windowsDialog.includes('CreditedMinutes'),
+  'Windows must show credited reading time, not the wall clock'
+);
+
+// The fake flow is gone everywhere. A presence tap that credits an absent reader
+// is exactly what this round removed.
+const webRunner = read('src/components/SessionRunnerModal.tsx');
+for (const [name, source] of [
+  ['web', webRunner],
+  ['Android', androidSessionFlow],
+  ['Windows', windowsDialog],
+] as const) {
+  assert.ok(
+    !source.includes('Still reading? Tap to confirm'),
+    `${name} must not ask for a presence tap that proves nothing`
+  );
+}
+assert.ok(
+  webRunner.includes('evaluateEreaderSeal') === false,
+  'the seal is evaluated in the session store, not inside the component'
+);
+assert.ok(
+  read('src/context/BooklitContext.tsx').includes('evaluateEreaderSeal'),
+  'the web session store must seal e-book sessions with the shared rules'
+);
+assert.ok(
+  read('src/app/api/sessions/score/route.ts').includes('evaluateEreaderSeal'),
+  'the server must seal native e-book sessions itself rather than trusting the client'
+);
+
+// ---- Books are created by the server, not by the client --------------------
+//
+// A client that invents a book id can shelve the same book twice, once per
+// device, and a client that pushes a whole record overwrites fields it never
+// saw. `/api/books` is the one writer.
+
+assert.ok(
+  fs.existsSync(path.join(root, 'src/app/api/books/route.ts')),
+  '/api/books must exist: one server-side writer for books, status and progress'
+);
+const booksRoute = read('src/app/api/books/route.ts');
+for (const action of ["'add'", "'update'", "'remove'"]) {
+  assert.ok(booksRoute.includes(action), `/api/books must handle ${action}`);
+}
+assert.ok(
+  booksRoute.includes('crypto.randomUUID()'),
+  'the server, not the phone, must decide a new book id'
+);
+assert.ok(
+  !androidRepo.includes('book-${UUID.randomUUID()}'),
+  'Android must not invent book ids any more'
+);
+assert.ok(
+  androidRepo.includes('api.book(') && androidRepo.includes('updateBook'),
+  'Android must add and change books through the server'
+);
+assert.ok(
+  !windowsApi.includes('book-{Guid.NewGuid()}'),
+  'Windows must not invent book ids any more'
+);
+assert.ok(
+  windowsApi.includes('"/api/books"') && windowsApi.includes('UpdateBookAsync'),
+  'Windows must add and change books through the server'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/screens/BookSheet.kt').includes(
+    'onStatus'
+  ),
+  'Android must offer the shelf actions (finished, waiting pile, set aside)'
+);
+
+// A reading must survive the process dying: forty minutes of an e-book is not
+// re-readable because Android reclaimed the app.
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/data/SessionStore.kt').includes(
+    'sessionDraftJson'
+  ),
+  'Android must keep an in-progress session on disk'
+);
+assert.ok(
+  androidViewModel.includes('restoreDraft') && androidViewModel.includes('persistDraft'),
+  'Android must save a live session and bring it back paused'
+);
+
+// ---- Scanning a book, not just a page --------------------------------------
+//
+// The website can scan a book's cover to shelve it. Both native clients can too,
+// with the OCR they already carry, and all three check the ISBN checksum so a
+// price on the back cover is not mistaken for a book.
+
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/data/PageScanner.kt').includes(
+    'fun findIsbn'
+  ),
+  'Android must be able to read an ISBN off a cover'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/Services/PageScanner.cs').includes('public static string? FindIsbn'),
+  'Windows must be able to read an ISBN off a cover'
+);
+for (const [name, source] of [
+  ['Android', read('native/android/app/src/main/java/com/booklit/reader/data/PageScanner.kt')],
+  ['Windows', read('native/windows/Booklit.Windows/Services/PageScanner.cs')],
+  ['the website', read('src/lib/domain/isbn.ts')],
+] as const) {
+  assert.ok(source.includes('97[89]'), `${name} must look for ISBN-13 prefixes`);
+  assert.ok(source.includes('% 11'), `${name} must check the ISBN-10 checksum`);
+}
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/screens/AddBookDialog.kt').includes(
+    'Scan a book'
+  ),
+  'the Android add-a-book sheet needs the scan button'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/Pages/AddBookDialog.cs').includes('Scan a book'),
+  'the Windows add-a-book dialog needs the scan button'
+);
+
+// ---- Discovery: the same shortlist on every client -------------------------
+//
+// The website ranks readers and books against the reader's own shelf on the
+// server. A phone that invented its own recommendations would be a different
+// product with the same logo.
+
+const discoverScreen = read(
+  'native/android/app/src/main/java/com/booklit/reader/ui/screens/DiscoverScreen.kt'
+);
+assert.ok(
+  androidApi.includes('/api/discover'),
+  'Android must ask the server for discovery, not compute its own'
+);
+assert.ok(
+  androidViewModel.includes('fun loadDiscover') && androidViewModel.includes('fun addDiscoveredBook'),
+  'Android must load the shortlist and be able to shelve a suggestion'
+);
+for (const part of ['taste', 'readers', 'books']) {
+  assert.ok(
+    discoverScreen.includes(part),
+    `the Android Discover screen must show ${part}`
+  );
+}
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/NativeShell.kt').includes(
+    'Destination.Discover'
+  ),
+  'Discover must be a real destination in the Android shell'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/data/Models.kt').includes(
+    'data class Discovery'
+  ),
+  'Android needs the discovery shapes it parses'
+);
+
+// Windows shows the same shortlist on its own page.
+const windowsDiscover = read('native/windows/Booklit.Windows/Pages/DiscoverPage.xaml.cs');
+assert.ok(
+  read('native/windows/Booklit.Windows/Services/ApiClient.cs').includes('/api/discover'),
+  'Windows must ask the server for discovery too'
+);
+assert.ok(
+  windowsDiscover.includes('Taste') &&
+    windowsDiscover.includes('ReaderPanel') &&
+    windowsDiscover.includes('BookPanel'),
+  'the Windows Discover page must show taste, readers and books'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/MainWindow.xaml').includes('x:Name="DiscoverNav"'),
+  'Discover must be reachable from the Windows rail'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/Models.cs').includes('public sealed record Discovery'),
+  'Windows needs the discovery shapes it parses'
+);
+
+// ---- You can edit your own page from the phone ------------------------------
+//
+// The website has always let a reader change their name, their bio and who may
+// find them. A phone that can only read the profile is a different product.
+
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/data/BooklitRepository.kt').includes(
+    'suspend fun saveProfile'
+  ),
+  'Android must be able to write the profile it shows'
+);
+assert.ok(
+  androidViewModel.includes('fun saveProfile'),
+  'the Android view model must expose profile editing'
+);
+const androidProfile = read('native/android/app/src/main/java/com/booklit/reader/ui/screens/ProfileScreen.kt');
+for (const field of ['Your name', 'A few words about you', 'Who can see your page', 'Save my page']) {
+  assert.ok(androidProfile.includes(field), `the Android profile must offer "${field}"`);
+}
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/data/Models.kt').includes('fun toPatch'),
+  'the profile write must carry the server-side field names'
+);
+
+// ---- The evidence travels with the session, and is quoted, not re-invented ---
+assert.ok(
+  read('src/lib/domain/evidence.ts').includes('describeSessionEvidence') &&
+    read('native/android/app/src/main/java/com/booklit/reader/data/Models.kt').includes(
+      'evidenceLineOf'
+    ) &&
+    read('native/windows/Booklit.Windows/Models.cs').includes('class SessionEvidence'),
+  'all three clients must describe a session from the evidence the server stored'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/screens/MoreScreens.kt').includes(
+    'evidenceLine'
+  ) &&
+    read('native/windows/Booklit.Windows/Pages/TodayPage.xaml.cs').includes('EvidenceLine'),
+  'the phone and the desktop must show the evidence beside the session, not only a badge'
+);
+
+// ---- The archive can be taken away, and the account can be torn out ---------
+//
+// A tracker that will not hand back its own record is asking to be trusted with
+// something it will not return, so export and deletion are features, not
+// settings: every client offers both, and both go through the server.
+for (const [label, path] of [
+  ['Android', 'native/android/app/src/main/java/com/booklit/reader/data/ApiClient.kt'],
+  ['Windows', 'native/windows/Booklit.Windows/Services/ApiClient.cs'],
+] as const) {
+  const source = read(path);
+  assert.ok(source.includes('/api/account/export'), `${label} must ask the server for the archive`);
+  assert.ok(
+    /DeleteAccountAsync|fun deleteAccount/.test(source),
+    `${label} must be able to delete the account`
+  );
+}
+assert.ok(
+  read('src/app/api/account/export/route.ts').includes('buildArchiveCsv') &&
+    read('src/lib/domain/archive.ts').includes('ARCHIVE_SESSION_COLUMNS'),
+  'the export route and the archive module must stay together'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/screens/ProfileScreen.kt').includes(
+    'Tear out this page'
+  ) &&
+    read('native/windows/Booklit.Windows/Pages/ProfilePage.xaml.cs').includes('Tear out this page'),
+  'both natives must ask before deleting, in the same words'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/screens/ProfileScreen.kt').includes(
+    'Save JSON'
+  ) &&
+    read('native/windows/Booklit.Windows/Pages/ProfilePage.xaml').includes('Save archive (JSON)'),
+  'both natives offer the archive as JSON and CSV'
+);
+
+// ---- Your own page is editable in all four clients --------------------------
+const winProfileXaml = read('native/windows/Booklit.Windows/Pages/ProfilePage.xaml');
+const winProfileCode = read('native/windows/Booklit.Windows/Pages/ProfilePage.xaml.cs');
+assert.ok(
+  read('native/windows/Booklit.Windows/Models.cs').includes('ToPatch(') &&
+    read('native/windows/Booklit.Windows/Services/ApiClient.cs').includes('SyncItem(reader.Id, "profile"'),
+  'the desktop must write the profile row through /api/sync like every other client'
+);
+for (const control of ['NameBox', 'BioBox', 'GoalBox', 'SaveProfileButton']) {
+  assert.ok(winProfileXaml.includes(`x:Name="${control}"`), `the desktop profile must expose ${control}`);
+}
+for (const word of ['SaveProfileAsync', 'ChosenVisibility()', 'profile_visibility']) {
+  assert.ok(
+    winProfileCode.includes(word) || read('native/windows/Booklit.Windows/Models.cs').includes(word),
+    `the desktop profile editor is missing ${word}`
+  );
+}
+assert.ok(read('native/android/app/src/main/java/com/booklit/reader/ui/screens/ProfileScreen.kt').includes('Save my page'));
+
+// ---- Both natives chart the same fourteen days ------------------------------
+assert.ok(
+  read('native/windows/Booklit.Windows/Pages/AnalyticsPage.xaml.cs').includes('ChartDays = 14') &&
+    read('native/android/app/src/main/java/com/booklit/reader/ui/screens/MoreScreens.kt').includes(
+      '(0 until 14)'
+    ),
+  'the phone and the desktop must chart the same window'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/MainWindow.xaml').includes('x:Name="AnalyticsNav"') &&
+    read('native/windows/Booklit.Windows/MainWindow.xaml.cs').includes('AnalyticsNav_Click'),
+  'the desktop rail must reach analytics'
+);
+
+// ---- The arena must exist on the desktop too -------------------------------
+//
+// Challenges and duels are the one place two readers' numbers sit side by side,
+// so every client has to read them from the server rather than keep its own.
+const arenaPage = read('native/windows/Booklit.Windows/Pages/ArenaPage.xaml.cs');
+const arenaModels = read('native/windows/Booklit.Windows/Models.cs');
+const arenaApi = read('native/windows/Booklit.Windows/Services/ApiClient.cs');
+assert.ok(arenaApi.includes('"/api/challenges"') && arenaApi.includes('"/api/duels"'));
+assert.ok(arenaModels.includes('record ChallengeRow(') && arenaModels.includes('record DuelRow('));
+assert.ok(arenaPage.includes('JoinChallengeAsync') && arenaPage.includes('AnswerDuelAsync'));
+assert.ok(
+  read('native/windows/Booklit.Windows/MainWindow.xaml').includes('x:Name="ArenaNav"') &&
+    read('native/windows/Booklit.Windows/MainWindow.xaml.cs').includes('ArenaNav_Click'),
+  'the desktop rail must reach the arena'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/data/ApiClient.kt').includes('/api/challenges') &&
+    read('native/android/app/src/main/java/com/booklit/reader/data/ApiClient.kt').includes('/api/duels'),
+  'the phone reads the same arena endpoints'
+);
+
+// ---- The credit rule must not drift between the server and the phone --------
+//
+// A live counter that disagrees with the verdict is a lie told politely. The
+// constants and the sum live in two languages, so the build checks both.
+const sealTs = read('src/lib/domain/ereaderSeal.ts');
+const sealKt = read('native/android/app/src/main/java/com/booklit/reader/data/EreaderSeal.kt');
+for (const [tsName, ktName] of [
+  ['MAX_DWELL_SECONDS', 'MAX_DWELL_SECONDS'],
+  ['TAIL_DWELL_SECONDS', 'TAIL_DWELL_SECONDS'],
+  ['MIN_DWELL_SECONDS', 'MIN_DWELL_SECONDS'],
+  ['IMPOSSIBLE_DWELL_SECONDS', 'IMPOSSIBLE_DWELL_SECONDS'],
+] as const) {
+  const tsMatch = new RegExp(`export const ${tsName} = ([^;]+);`).exec(sealTs);
+  const ktMatch = new RegExp(`const val ${ktName} = (.+)$`, 'm').exec(sealKt);
+  const tsValue = (tsMatch?.[1] ?? '').replace(/\s+/g, '');
+  const ktValue = (ktMatch?.[1] ?? '').replace(/\s+/g, '');
+  const tsSeconds = tsValue.includes('*60')
+    ? String(Number(tsValue.split('*')[0]) * 60)
+    : tsValue;
+  assert.equal(
+    ktValue,
+    tsSeconds,
+    `${tsName} must be the same number of seconds in ereaderSeal.ts and EreaderSeal.kt`
+  );
+}
+assert.ok(
+  sealTs.includes('export function creditBetweenTurns') &&
+    sealKt.includes('fun creditedSeconds'),
+  'both clients must implement the same credit sum'
+);
+
+// The desktop carries the same rule in C#. Its constants must be the same
+// seconds, or the number on the Windows screen is not the server's number.
+const creditCs = read('native/windows/Booklit.Windows/Services/EreaderCredit.cs');
+for (const [tsName, csName] of [
+  ['MAX_DWELL_SECONDS', 'MAX_DWELL_SECONDS'],
+  ['TAIL_DWELL_SECONDS', 'TAIL_DWELL_SECONDS'],
+  ['IMPOSSIBLE_DWELL_SECONDS', 'IMPOSSIBLE_DWELL_SECONDS'],
+] as const) {
+  const tsMatch = new RegExp(`export const ${tsName} = ([^;]+);`).exec(sealTs);
+  const csMatch = new RegExp(`public const int ${csName} = (\\d+);`).exec(creditCs);
+  const tsRaw = (tsMatch?.[1] ?? '').replace(/\s+/g, '');
+  const tsSeconds = tsRaw.includes('*60') ? String(Number(tsRaw.split('*')[0]) * 60) : tsRaw;
+  assert.ok(tsSeconds.length > 0 && csMatch, `${tsName} must be a declared constant in both files`);
+  assert.equal(
+    csMatch![1],
+    tsSeconds,
+    `${tsName} must be the same number of seconds in ereaderSeal.ts and EreaderCredit.cs`
+  );
+}
+// The anchor floor travels with the credit rule: a client that accepts what the
+// server refuses would let a reader type anything and learn about it an hour later.
+for (const name of [
+  'MIN_ANCHOR_CHARS',
+  'MIN_ANCHOR_WORDS',
+  'MIN_ANCHOR_LETTERS',
+  'MAX_ANCHOR_WORD_LENGTH',
+] as const) {
+  const tsMatch = new RegExp(`export const ${name} = (\\d+);`).exec(sealTs);
+  const ktMatch = new RegExp(`const val ${name} = (\\d+)`).exec(sealKt);
+  const csMatch = new RegExp(`public const int ${name} = (\\d+);`).exec(creditCs);
+  assert.ok(tsMatch && ktMatch && csMatch, `${name} must be declared in TypeScript, Kotlin and C#`);
+  assert.equal(ktMatch![1], tsMatch![1], `${name} drifted between ereaderSeal.ts and EreaderSeal.kt`);
+  assert.equal(csMatch![1], tsMatch![1], `${name} drifted between ereaderSeal.ts and EreaderCredit.cs`);
+}
+assert.ok(
+  !/\\bsplit\(\/\\s\+\/\)[\s\S]{0,80}< 3/.test(
+    read('native/android/app/src/main/java/com/booklit/reader/BooklitViewModel.kt')
+  ) && !read('native/windows/Booklit.Windows/Services/SessionRunner.cs').includes('.Length < 3)'),
+  'neither native may accept a three-word anchor the server would reject'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/BooklitViewModel.kt').includes(
+    'EreaderSeal.looksLikeProse'
+  ) &&
+    read('native/windows/Booklit.Windows/Services/SessionRunner.cs').includes('SealAnchor.LooksLikeProse'),
+  'both natives must hold the anchor typed at a checkpoint to the prose floor'
+);
+
+assert.ok(
+  creditCs.includes('public static long CreditedSeconds') &&
+    read('native/windows/Booklit.Windows/Services/SessionRunner.cs').includes('EreaderCredit.CreditedSeconds'),
+  'the desktop session must show the minutes the seal would credit'
+);
+assert.ok(
+  !read('native/windows/Booklit.Windows/Services/SessionRunner.cs').includes(
+    'CreditedMinutes => Math.Round(_foregroundSeconds'
+  ),
+  'the desktop must not credit foreground time as if the clock were proof'
+);
+assert.ok(
+  androidViewModel.includes('creditedSecondsNow'),
+  'the Android session must show the minutes the seal would credit'
+);
+assert.ok(
+  fs.readFileSync(path.join(root, 'src/components/SessionRunnerModal.tsx'), 'utf8').includes(
+    'creditedSecondsSoFar'
+  ),
+  'the website session must show the same figure'
+);
+assert.ok(
+  fs
+    .readFileSync(path.join(root, 'src/components/SessionRunnerModal.tsx'), 'utf8')
+    .includes('document.hasFocus()'),
+  'the web seal must count foreground time only while the tab has focus'
+);
+
 console.log(
   '✓ Native client invariants verified (Compose + WinUI 3, bearer auth, shared scoring, notes, four stocks in every client, iOS PWA metadata, CI artifacts).'
 );
+console.log('✓ E-Reader Seal parity verified (pages turned, foreground clock, recall anchors, no presence taps).');

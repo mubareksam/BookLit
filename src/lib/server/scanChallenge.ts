@@ -1,0 +1,138 @@
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+
+/**
+ * The possession challenge, without a table of state.
+ *
+ * "Scan a page you already read, from this same book" is the one test a person
+ * holding a screenshot cannot pass. Rather than store challenge rows, the server
+ * signs a small claim (`reader, book, page, expiry`) with HMAC and hands it to
+ * the client; the answer comes back with the same token, and the server can
+ * check it offline. A receipt for a *passed* challenge is signed the same way and
+ * carried into session scoring, so a client cannot invent one.
+ *
+ * The secret comes from the environment. If none is configured the tokens are
+ * signed with a per-boot random key, which keeps the system honest (a token from
+ * another boot is refused) at the cost of challenges expiring on deploy.
+ */
+
+const TOKEN_VERSION = 1;
+
+function secret(): Buffer {
+  const configured =
+    process.env.BOOKLIT_CHALLENGE_SECRET ||
+    process.env.BOOKLIT_SESSION_SECRET ||
+    process.env.BOOKLIT_AUTH_SECRET ||
+    '';
+  if (configured.trim().length >= 16) return Buffer.from(configured.trim(), 'utf8');
+  if (!bootKey) bootKey = randomBytes(32);
+  return bootKey;
+}
+
+let bootKey: Buffer | null = null;
+
+export interface ChallengeClaim {
+  v: number;
+  read: string;
+  book: string;
+  page: number;
+  exp: number;
+  /** `challenge` before the scan, `receipt` after it. */
+  kind: 'challenge' | 'receipt';
+  result?: 'pass' | 'partial' | 'reject';
+}
+
+function sign(payload: string): string {
+  return createHmac('sha256', secret()).update(payload).digest('base64url');
+}
+
+export function issueChallenge(params: {
+  readerId: string;
+  bookId: string;
+  page: number;
+  ttlSeconds?: number;
+}): { token: string; page: number; expiresAt: string } {
+  const exp = Date.now() + (params.ttlSeconds ?? 900) * 1000;
+  const claim: ChallengeClaim = {
+    v: TOKEN_VERSION,
+    read: params.readerId,
+    book: params.bookId,
+    page: params.page,
+    exp,
+    kind: 'challenge',
+  };
+  const payload = Buffer.from(JSON.stringify(claim), 'utf8').toString('base64url');
+  return { token: `${payload}.${sign(payload)}`, page: params.page, expiresAt: new Date(exp).toISOString() };
+}
+
+export function issueReceipt(params: {
+  readerId: string;
+  bookId: string;
+  page: number;
+  result: 'pass' | 'partial' | 'reject';
+  ttlSeconds?: number;
+}): string {
+  const exp = Date.now() + (params.ttlSeconds ?? 1800) * 1000;
+  const claim: ChallengeClaim = {
+    v: TOKEN_VERSION,
+    read: params.readerId,
+    book: params.bookId,
+    page: params.page,
+    exp,
+    kind: 'receipt',
+    result: params.result,
+  };
+  const payload = Buffer.from(JSON.stringify(claim), 'utf8').toString('base64url');
+  return `${payload}.${sign(payload)}`;
+}
+
+export type TokenCheck =
+  | { ok: true; claim: ChallengeClaim }
+  | { ok: false; reason: 'malformed' | 'signature' | 'expired' | 'kind' };
+
+export function readToken(token: string, kind: ChallengeClaim['kind']): TokenCheck {
+  if (typeof token !== 'string' || token.length < 20 || !token.includes('.')) {
+    return { ok: false, reason: 'malformed' };
+  }
+  const [payload, signature] = token.split('.');
+  if (!payload || !signature) return { ok: false, reason: 'malformed' };
+
+  const expected = Buffer.from(sign(payload), 'utf8');
+  const given = Buffer.from(signature, 'utf8');
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) {
+    return { ok: false, reason: 'signature' };
+  }
+
+  let claim: ChallengeClaim;
+  try {
+    claim = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as ChallengeClaim;
+  } catch {
+    return { ok: false, reason: 'malformed' };
+  }
+  if (!claim || claim.v !== TOKEN_VERSION) return { ok: false, reason: 'malformed' };
+  if (claim.kind !== kind) return { ok: false, reason: 'kind' };
+  if (typeof claim.exp !== 'number' || claim.exp < Date.now()) return { ok: false, reason: 'expired' };
+  return { ok: true, claim };
+}
+
+/**
+ * Which earlier page to ask for.
+ *
+ * Chosen from the pages this reader has *already* transcribed, behind the page
+ * they are on — never the page in hand, or the test proves nothing. Randomness
+ * comes from the caller so it can be seeded in tests.
+ */
+export function pickChallengePage(params: {
+  currentPage: number;
+  transcribedPages: number[];
+  random?: () => number;
+}): number | null {
+  const random = params.random ?? (() => randomInt(0, 1_000_000) / 1_000_000);
+  const candidates = params.transcribedPages
+    .filter((page) => page > 0 && page <= params.currentPage - 3)
+    .sort((a, b) => a - b);
+  if (candidates.length === 0) return null;
+  // Bias toward the middle of what they have recorded: close enough to remember
+  // reading, far enough back that the current page cannot answer for it.
+  const window = candidates.slice(Math.max(0, candidates.length - 30));
+  return window[Math.min(window.length - 1, Math.floor(random() * window.length))];
+}

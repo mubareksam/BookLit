@@ -20,8 +20,21 @@ data class Reader(
     val goalTarget: Int,
     val streakCount: Int,
     val strikeCount: Int,
-    val lastVerifiedSessionAt: String?
+    val lastVerifiedSessionAt: String?,
+    /** The few words a reader writes about themselves. Shown on their public page. */
+    val bio: String = "",
+    /** public | readers | private — who may see their page. */
+    val visibility: String = "public"
 ) {
+    /** The fields this app is allowed to change, in the server's own names. */
+    fun toPatch(displayName: String, bio: String, visibility: String, goalTarget: Int): JSONObject =
+        JSONObject()
+            .put("id", id)
+            .put("display_name", displayName.trim())
+            .put("bio", bio.trim().take(120))
+            .put("profile_visibility", visibility)
+            .put("reading_goal_target", goalTarget)
+
     companion object {
         fun from(json: JSONObject?): Reader? {
             if (json == null) return null
@@ -35,7 +48,10 @@ data class Reader(
                 streakCount = json.optInt("streak_count", 0),
                 strikeCount = json.optInt("strike_count", 0),
                 lastVerifiedSessionAt = json.optString("last_verified_session_at")
-                    .takeIf { it.isNotBlank() && it != "null" }
+                    .takeIf { it.isNotBlank() && it != "null" },
+                bio = json.optString("bio"),
+                visibility = json.optString("profile_visibility", "public")
+                    .ifBlank { "public" }
             )
         }
     }
@@ -57,6 +73,19 @@ data class Book(
         get() = if (pageCount <= 0) 0f else (currentPage.toFloat() / pageCount).coerceIn(0f, 1f)
 
     val finished: Boolean get() = status == "finished"
+
+    /** The row as the server keeps it, minus what the app does not own. */
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("title", title)
+        .put("author", author)
+        .put("page_count", pageCount)
+        .put("current_page", currentPage)
+        .put("status", status)
+        .put("genre", JSONArray(genre))
+        .put("difficulty_band", difficulty)
+        .put("cover_url", coverUrl ?: JSONObject.NULL)
+        .put("rating", rating ?: JSONObject.NULL)
 
     companion object {
         fun from(json: JSONObject): Book = Book(
@@ -104,7 +133,13 @@ data class ReadingSession(
     val verified: Boolean,
     val trustScore: Int,
     val tier: String,
-    val strikeIssued: Boolean
+    val strikeIssued: Boolean,
+    /**
+     * What proved this session, in one line: the seal's numbers, the scan's
+     * verdict, or the in-app page coverage. Stored with the session in the
+     * database, so this is the record talking, not a client's guess.
+     */
+    val evidenceLine: String? = null
 ) {
     companion object {
         fun from(json: JSONObject): ReadingSession = ReadingSession(
@@ -117,8 +152,110 @@ data class ReadingSession(
             verified = json.optBoolean("verified", false),
             trustScore = json.optInt("trust_score", 0),
             tier = json.optString("verification_tier", "none"),
-            strikeIssued = json.optBoolean("strike_issued", false)
+            strikeIssued = json.optBoolean("strike_issued", false),
+            evidenceLine = evidenceLineOf(json.optJSONObject("evidence"))
         )
+
+        /**
+         * The proof in a sentence. Mirrors `describeSessionEvidence` in
+         * src/lib/domain/evidence.ts and `SessionEvidence.Line` in the desktop app.
+         */
+        fun evidenceLineOf(evidence: JSONObject?): String? {
+            if (evidence == null) return null
+            evidence.optJSONObject("ereaderSeal")?.let { seal ->
+                val verdict = seal.optString("verdict", "thin")
+                val turns = seal.optInt("turns", 0)
+                val coverage = Math.round(seal.optDouble("coverage", 0.0) * 100)
+                val dwell = seal.optInt("medianDwellSeconds", 0)
+                return "$verdict · $turns turns · $coverage% in front · ${dwell}s a page"
+            }
+            evidence.optJSONObject("scan")?.let { scan ->
+                val challenge = scan.optJSONObject("challenge")
+                if (challenge != null && challenge.optBoolean("attempted", false)) {
+                    val page = challenge.optInt("page", 0)
+                    val passed = challenge.optBoolean("passed", false)
+                    val where = if (page > 0) "p.$page" else "an earlier page"
+                    return "possession ${if (passed) "answered" else "missed"} · $where"
+                }
+                val start = scan.optJSONObject("start") ?: scan.optJSONObject("end")
+                if (start != null) {
+                    val verdict = start.optString("verdict", "checked")
+                    val match = start.optDouble("textMatchRatio", 0.0)
+                    val pct = Math.round(match * 100)
+                    return if (pct > 0) "scan $verdict · $pct% of the words matched" else "scan $verdict"
+                }
+            }
+            evidence.optJSONObject("digital")?.let { digital ->
+                val cover = digital.optDouble("visiblePageRatio", 0.0)
+                if (cover > 0) return "in-app · ${Math.round(cover * 100)}% of pages visible"
+            }
+            return null
+        }
+    }
+}
+
+/**
+ * Where a sticky sits on the desk.
+ *
+ * Not a list position: a sticky is an object on a 3000 x 2000 sheet, with its own
+ * tint, its own hand or type, and a tilt of a degree or so because a scrap of
+ * paper is never straight. Mirrors `NoteLayout` in src/lib/types.ts so a sticky
+ * dragged on the phone is in the same place in the browser.
+ */
+data class NoteLayout(
+    val x: Double,
+    val y: Double,
+    val w: Double,
+    val h: Double,
+    val tint: String,
+    val font: String,
+    val tilt: Double,
+    val z: Int
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("x", x)
+        .put("y", y)
+        .put("w", w)
+        .put("h", h)
+        .put("tint", tint)
+        .put("font", font)
+        .put("tilt", tilt)
+        .put("z", z)
+
+    companion object {
+        fun from(json: JSONObject?): NoteLayout? {
+            if (json == null) return null
+            return NoteLayout(
+                x = json.optDouble("x", 0.0),
+                y = json.optDouble("y", 0.0),
+                w = json.optDouble("w", 248.0),
+                h = json.optDouble("h", 196.0),
+                tint = json.optString("tint", "#F6E7B4"),
+                font = json.optString("font", "hand"),
+                tilt = json.optDouble("tilt", 0.0),
+                z = json.optInt("z", 10)
+            )
+        }
+
+        /** The same spread the website uses for notes that have never been placed. */
+        val TINTS = listOf(
+            "#F6E7B4", "#F7D9C4", "#DCE9CB", "#CFE3EC",
+            "#E6D6F0", "#F2C9C4", "#EFE6D2", "#D9DCE3"
+        )
+
+        fun default(index: Int): NoteLayout {
+            val column = index % 5
+            return NoteLayout(
+                x = (340 + column * 300 + if (index % 2 == 1) 18 else 0).toDouble(),
+                y = (300 + (index / 5) * 280).toDouble(),
+                w = 248.0,
+                h = 196.0,
+                tint = TINTS[index % TINTS.size],
+                font = "hand",
+                tilt = if (index % 2 == 0) -1.4 else 1.2,
+                z = 10 + index
+            )
+        }
     }
 }
 
@@ -133,9 +270,13 @@ data class Note(
     val page: Int?,
     val pinned: Boolean,
     val createdAt: String,
-    val updatedAt: String
+    val updatedAt: String,
+    val layout: NoteLayout? = null
 ) {
     val isSticky: Boolean get() = kind == "sticky"
+
+    /** Where this sticky actually sits, placed lazily if it never has been. */
+    fun layoutOr(index: Int): NoteLayout = layout ?: NoteLayout.default(index)
 
     fun toJson(userId: String): JSONObject = JSONObject()
         .put("id", id)
@@ -149,6 +290,7 @@ data class Note(
         .put("pinned", pinned)
         .put("created_at", createdAt)
         .put("updated_at", updatedAt)
+        .put("layout", layout?.toJson() ?: JSONObject.NULL)
 
     companion object {
         fun from(json: JSONObject): Note = Note(
@@ -161,7 +303,8 @@ data class Note(
             page = json.optInt("page", 0).takeIf { it > 0 },
             pinned = json.optBoolean("pinned", false),
             createdAt = json.optString("created_at"),
-            updatedAt = json.optString("updated_at")
+            updatedAt = json.optString("updated_at"),
+            layout = NoteLayout.from(json.optJSONObject("layout"))
         )
     }
 }
@@ -333,7 +476,14 @@ data class SessionVerdict(
     val strikeIssued: Boolean,
     val challengeEligible: Boolean,
     val flags: List<String>,
-    val hasLineEvidence: Boolean
+    val hasLineEvidence: Boolean,
+    /**
+     * For an e-book session: what the seal credited and why. Null for paper,
+     * where the page scans are the evidence.
+     */
+    val sealVerdict: String? = null,
+    val sealCreditedSeconds: Int = 0,
+    val sealReasons: List<String> = emptyList()
 )
 
 data class ScoredSession(
@@ -342,6 +492,76 @@ data class ScoredSession(
     val eventJsons: List<JSONObject>,
     val verdict: SessionVerdict
 )
+
+/**
+ * A 1v1 reading duel. Mirrors `ReadingDuel` in src/lib/types.ts.
+ *
+ * Both sides' numbers are verified minutes or pages — never time claimed. An open
+ * duel can be accepted by anyone it was not aimed at; an invited one is for the
+ * named reader.
+ */
+data class DuelRow(
+    val id: String,
+    val title: String,
+    val metric: String,
+    val targetValue: Int,
+    val durationHours: Int,
+    val status: String,
+    val challengerName: String,
+    val challengerId: String,
+    val opponentName: String?,
+    val opponentId: String?,
+    val invitedUsername: String?,
+    val winnerId: String?,
+    val mySide: String?,
+    val myProgress: Int,
+    val rivalProgress: Int
+) {
+    val isMine: Boolean get() = mySide != null
+    val awaitingMe: Boolean get() = status == "open" && mySide == null
+
+    companion object {
+        fun from(json: JSONObject, userId: String?): DuelRow {
+            val challenger = json.optJSONObject("challenger")
+            val opponent = json.optJSONObject("opponent")
+            val challengerId = challenger?.optString("userId") ?: ""
+            val opponentId = opponent?.optString("userId")
+            val metric = json.optString("metric", "verified_minutes")
+            fun progress(node: JSONObject?): Int {
+                if (node == null) return 0
+                return if (metric == "verified_pages") node.optInt("verifiedPages", 0)
+                else node.optInt("verifiedMinutes", 0)
+            }
+            val challengerProgress = progress(challenger)
+            val opponentProgress = progress(opponent)
+            val mine = when (userId) {
+                null -> null
+                challengerId -> "challenger"
+                opponentId -> "opponent"
+                else -> null
+            }
+            return DuelRow(
+                id = json.optString("id"),
+                title = json.optString("title", "Duel"),
+                metric = json.optString("metric", "verified_minutes"),
+                targetValue = json.optInt("target_value", 0),
+                durationHours = json.optInt("duration_hours", 24),
+                status = json.optString("status", "open"),
+                challengerName = challenger?.optString("displayName").orEmpty().ifBlank {
+                    challenger?.optString("username") ?: "A reader"
+                },
+                challengerId = challengerId,
+                opponentName = opponent?.optString("displayName")?.takeIf { it.isNotBlank() },
+                opponentId = opponentId,
+                invitedUsername = json.optString("invited_username").takeIf { it.isNotBlank() && it != "null" },
+                winnerId = json.optString("winner_user_id").takeIf { it.isNotBlank() && it != "null" },
+                mySide = mine,
+                myProgress = if (mine == "opponent") opponentProgress else challengerProgress,
+                rivalProgress = if (mine == "opponent") challengerProgress else opponentProgress
+            )
+        }
+    }
+}
 
 data class Snapshot(
     val books: List<Book> = emptyList(),
@@ -463,3 +683,138 @@ data class SearchHit(
         )
     }
 }
+
+/**
+ * Discovery: what the server thinks this reader should meet next.
+ *
+ * Mirrors `Taste`, `ReaderMatch` and `BookMatch` in `src/lib/domain/discovery.ts`.
+ * The ranking happens on the server, against the catalogue and the reader's own
+ * shelf, so a phone and a browser get the same shortlist — the app never invents
+ * a recommendation of its own.
+ */
+data class TasteSummary(
+    val topGenres: List<String>,
+    val summary: String,
+    val confidence: Double,
+    val minutesPerDay: Int,
+    val finishedCount: Int
+) {
+    companion object {
+        fun from(json: JSONObject?): TasteSummary? {
+            if (json == null) return null
+            return TasteSummary(
+                topGenres = json.optJSONArray("topGenres").toStringList(),
+                summary = json.optString("summary"),
+                confidence = json.optDouble("confidence", 0.0),
+                minutesPerDay = json.optInt("minutesPerDay", 0),
+                finishedCount = json.optInt("finishedCount", 0)
+            )
+        }
+    }
+}
+
+data class DiscoveredReader(
+    val userId: String,
+    val username: String,
+    val displayName: String,
+    val score: Int,
+    val sharedGenres: List<String>,
+    val reasons: List<String>,
+    val isTethered: Boolean,
+    val isFollowing: Boolean,
+    val currentlyReading: List<String>,
+    val verifiedMinutesTotal: Int,
+    val streakCount: Int
+) {
+    companion object {
+        fun from(json: JSONObject): DiscoveredReader = DiscoveredReader(
+            userId = json.optString("userId"),
+            username = json.optString("username"),
+            displayName = json.optString("displayName").ifBlank { json.optString("username") },
+            score = Math.round(json.optDouble("score", 0.0)).toInt(),
+            sharedGenres = json.optJSONArray("sharedGenres").toStringList(),
+            reasons = json.optJSONArray("reasons").toStringList(),
+            isTethered = json.optBoolean("isTethered", false),
+            isFollowing = json.optBoolean("isFollowing", false),
+            currentlyReading = json.optJSONArray("currentlyReading").toStringList(),
+            verifiedMinutesTotal = Math.round(json.optDouble("verifiedMinutesTotal", 0.0)).toInt(),
+            streakCount = json.optInt("streakCount", 0)
+        )
+    }
+}
+
+data class DiscoveredBook(
+    val title: String,
+    val author: String,
+    val isbn: String,
+    val pageCount: Int,
+    val genre: List<String>,
+    val difficulty: Int,
+    val description: String,
+    val estimatedMinutes: Int,
+    val score: Int,
+    val reasons: List<String>
+) {
+    /** How long the server thinks this book takes *this reader*, in hours. */
+    val estimatedHours: Double get() = Math.round(estimatedMinutes / 6.0) / 10.0
+
+    companion object {
+        fun from(json: JSONObject): DiscoveredBook? {
+            val seed = json.optJSONObject("seed") ?: return null
+            return DiscoveredBook(
+                title = seed.optString("title"),
+                author = seed.optString("author", "Unknown"),
+                isbn = seed.optString("isbn"),
+                pageCount = seed.optInt("page_count", 0),
+                genre = seed.optJSONArray("genre").toStringList(),
+                difficulty = seed.optInt("difficulty_band", 3),
+                description = seed.optString("description"),
+                estimatedMinutes = json.optInt("estimatedMinutes", 0),
+                score = Math.round(json.optDouble("score", 0.0)).toInt(),
+                reasons = json.optJSONArray("reasons").toStringList()
+            )
+        }
+    }
+}
+
+data class Discovery(
+    val taste: TasteSummary?,
+    val readers: List<DiscoveredReader>,
+    val books: List<DiscoveredBook>
+) {
+    val isEmpty: Boolean get() = readers.isEmpty() && books.isEmpty()
+
+    companion object {
+        fun from(json: JSONObject): Discovery {
+            val readers = mutableListOf<DiscoveredReader>()
+            json.optJSONArray("readers")?.let { array ->
+                for (i in 0 until array.length()) {
+                    array.optJSONObject(i)?.let { readers.add(DiscoveredReader.from(it)) }
+                }
+            }
+            val books = mutableListOf<DiscoveredBook>()
+            json.optJSONArray("books")?.let { array ->
+                for (i in 0 until array.length()) {
+                    array.optJSONObject(i)?.let { DiscoveredBook.from(it)?.let(books::add) }
+                }
+            }
+            return Discovery(
+                taste = TasteSummary.from(json.optJSONObject("taste")),
+                readers = readers,
+                books = books
+            )
+        }
+    }
+}
+
+/**
+ * One page turned while reading, and when (seconds into the session).
+ *
+ * These two live beside the other shapes the server sees, because the seal's
+ * credit rule (`EreaderSeal.kt`) and the session both need them, and the app's
+ * view model is not the place for a wire type.
+ */
+data class PageTurn(val at: Long, val page: Int)
+
+/** A few words typed from the page just finished — proof the words changed. */
+data class RecallAnchor(val page: Int, val at: Long, val text: String)

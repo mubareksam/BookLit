@@ -37,10 +37,12 @@ import com.booklit.reader.ui.components.LetterpressButton
 import com.booklit.reader.ui.components.MarkerHeading
 import com.booklit.reader.ui.components.OpenBookMark
 import com.booklit.reader.ui.components.PaperCard
+import com.booklit.reader.ui.components.JourneyPlate
 import com.booklit.reader.ui.components.ProgressRule
 import com.booklit.reader.ui.components.Reveal
 import com.booklit.reader.ui.components.SectionLabel
 import com.booklit.reader.ui.components.SpacerH
+import com.booklit.reader.ui.components.StreakShelf
 import com.booklit.reader.ui.components.SpacerW
 import com.booklit.reader.ui.components.TextAction
 import com.booklit.reader.ui.theme.BooklitType
@@ -78,6 +80,14 @@ fun TodayScreen(
     // The hour of *now*, not of midnight — this is why the app used to greet
     // every reader with "Morning" whatever time it was.
     val hour = java.time.LocalTime.now().hour
+    // The habit engine counts verified work only: a session someone signed off on,
+    // and a book actually closed.
+    val verifiedSessions = remember(state.snapshot.sessions) {
+        state.snapshot.sessions.count { it.verified }
+    }
+    val booksFinished = remember(state.snapshot.books) {
+        state.snapshot.books.count { it.finished }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
@@ -125,11 +135,26 @@ fun TodayScreen(
             Reveal(index = 1) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     HonestyStamp(state.snapshot.averageHonesty)
-                    SpacerW(Space.xs)
-                    Chip("${reader?.streakCount ?: 0}-day streak", accent = (reader?.streakCount ?: 0) > 0)
                     Spacer(Modifier.weight(1f))
                     Chip("${todayMinutes.toInt()}m today")
                 }
+            }
+        }
+
+        item {
+            Reveal(index = 2) {
+                PaperCard(padding = Space.md) {
+                    StreakShelf(streakDays = reader?.streakCount ?: 0)
+                }
+            }
+        }
+
+        item {
+            Reveal(index = 3) {
+                JourneyPlate(
+                    verifiedSessions = verifiedSessions,
+                    booksFinished = booksFinished
+                )
             }
         }
 

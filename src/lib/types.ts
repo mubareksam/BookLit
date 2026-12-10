@@ -258,11 +258,57 @@ export interface SessionFlag {
     | 'duplicate_scan_frame'
     | 'silent_audio_rejected'
     | 'ereader_no_progress'
-    | 'ereader_attention_missed';
+    | 'ereader_attention_missed'
+    | 'scan_text_mismatch'
+    | 'scan_flat_screen'
+    | 'scan_challenge_failed'
+    | 'scan_under_review'
+    | 'ereader_unsealed'
+    | 'ereader_thin_seal'
+    | 'ereader_pages_unproven'
+    | 'ereader_anchor_repeated'
+    | 'ereader_backgrounded'
+    | 'ereader_stalled'
+    | 'low_visibility'
+    | 'chunk_skipped'
+    | 'speed_vs_aggregate';
   severity: 'info' | 'soft' | 'escalated';
   label: string;
   explanation: string;
   cureHint: string;
+}
+
+
+/**
+ * A page scan the engine could not settle on its own.
+ *
+ * Partial evidence is never silently accepted or silently thrown away: it goes
+ * to this queue with the reasons, and a human sees the numbers the machine saw.
+ */
+export interface ScanReviewItem {
+  id: string;
+  user_id: string;
+  book_id: string;
+  expected_page: number;
+  detected_page: number;
+  verdict: 'partial';
+  confidence: number;
+  text_match_ratio: number | null;
+  geometry_score: number | null;
+  flat_screen_suspected: boolean;
+  reasons: string[];
+  status: 'pending' | 'accepted' | 'rejected';
+  created_at: string;
+  resolved_at?: string | null;
+  resolution_note?: string | null;
+}
+
+/** A page the reader has already photographed, kept as text for later challenges. */
+export interface ScanTranscript {
+  page: number;
+  text: string;
+  captured_at: string;
+  confidence: number;
 }
 
 export interface ReadingSession {
@@ -297,6 +343,41 @@ export interface ReadingSession {
   is_cure_for_session_id?: string | null;
   synced?: boolean;
   notes?: string;
+  /**
+   * What proved this session, stored beside it rather than recomputed later:
+   * scan verdicts, the possession challenge, the E-Reader Seal and the digital
+   * counters. This is the record a moderator reads, and it lives in the database
+   * with the session, not only in a client's memory.
+   */
+  evidence?: SessionEvidence | null;
+}
+
+export interface SessionEvidence {
+  scan?: {
+    start?: { verdict: string; textMatchRatio: number | null; geometryScore: number | null; flatScreenSuspected: boolean } | null;
+    end?: { verdict: string; textMatchRatio: number | null; geometryScore: number | null; flatScreenSuspected: boolean } | null;
+    challenge?: { attempted: boolean; passed: boolean; page?: number } | null;
+    underReview?: boolean;
+  } | null;
+  ereaderSeal?: {
+    verdict: 'sealed' | 'thin' | 'reject';
+    creditedSeconds: number;
+    coverage: number;
+    turns: number;
+    claimedPages: number;
+    medianDwellSeconds: number;
+    impossibleTurns: number;
+    repeatedAnchors: number;
+    longestGapSeconds: number;
+    reasons: string[];
+  } | null;
+  digital?: {
+    visiblePageRatio?: number | null;
+    eligiblePages?: number | null;
+    chunkDwellSatisfied?: boolean | null;
+    comprehensionProbes?: { asked: number; passed: number } | null;
+    aggregateWpm?: number | null;
+  } | null;
 }
 
 export interface VerificationEvent {
@@ -436,6 +517,11 @@ export interface ActivityFeedEvent {
     | 'duel_won';
   summary: string;
   trustScore?: number;
+  /**
+   * The book this activity is about, when there is one. Sparks are earned from
+   * readers of the *same* book, so the feed has to carry it.
+   */
+  bookId?: string | null;
   /** Spark counts (Booklit's "like" for verified activity). */
   sparkCount?: number;
   sparkedByMe?: boolean;

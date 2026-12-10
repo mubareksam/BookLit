@@ -89,6 +89,33 @@
                                 <TextBlock Text="Feed &amp; readers" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
+                        <Button x:Name="DiscoverNav" Style="{StaticResource RailButton}" Click="DiscoverNav_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Path Width="17" Height="17" VerticalAlignment="Center"
+                                      Stroke="{StaticResource InkSoftBrush}" StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M10.4,3.6 A6.8,6.8 0 1 1 10.3,3.6 M15.4,15.4 L20.2,20.2" />
+                                <TextBlock Text="Discover" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="AnalyticsNav" Style="{StaticResource RailButton}" Click="AnalyticsNav_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Path Width="17" Height="17" VerticalAlignment="Center"
+                                      Stroke="{StaticResource InkSoftBrush}" StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M4.6,20 L19.4,20 M6.8,20 L6.8,12.4 M11,20 L11,7.6 M15.2,20 L15.2,10 M19.4,20 L19.4,5" />
+                                <TextBlock Text="Analytics" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ArenaNav" Style="{StaticResource RailButton}" Click="ArenaNav_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Path Width="17" Height="17" VerticalAlignment="Center"
+                                      Stroke="{StaticResource InkSoftBrush}" StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M12,3.4 L14,9 L19.8,9.4 L15.4,13 L16.8,18.6 L12,15.4 L7.2,18.6 L8.6,13 L4.2,9.4 L10,9 Z" />
+                                <TextBlock Text="Arena" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="NotesNav" Style="{StaticResource RailButton}" Click="NotesNav_Click">
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <Path Width="17" Height="17" VerticalAlignment="Center"
@@ -178,6 +205,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="●" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" Margin="10,0,10,0" VerticalAlignment="Center">
@@ -186,9 +214,12 @@
                                 <TextBlock x:Name="SessionClock" FontFamily="Consolas" FontSize="10"
                                            Foreground="{StaticResource InkMuteBrush}" />
                             </StackPanel>
-                            <Button Grid.Column="2" Content="Finish" Style="{StaticResource LetterpressButton}"
+                            <Button x:Name="TurnPageButton" Grid.Column="2" Content="Turned the page"
+                                    Visibility="Collapsed" Style="{StaticResource GhostButton}"
+                                    MinWidth="130" Height="34" Margin="0,0,6,0" Click="TurnPage_Click" />
+                            <Button Grid.Column="3" Content="Finish" Style="{StaticResource LetterpressButton}"
                                     MinWidth="110" Height="34" Margin="0,0,6,0" Click="FinishSession_Click" />
-                            <Button Grid.Column="3" Content="Discard" Style="{StaticResource GhostButton}"
+                            <Button Grid.Column="4" Content="Discard" Style="{StaticResource GhostButton}"
                                     MinWidth="92" Height="34" Click="DiscardSession_Click" />
                         </Grid>
                     </Border>

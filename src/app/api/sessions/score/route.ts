@@ -5,6 +5,15 @@ import { estimateUserGenreSpeed } from '@/lib/domain/speedModel';
 import { scoreReadingSession } from '@/lib/domain/verificationEngine';
 import { computeReaderHonesty, honestyDelta, normalizeTrustScore } from '@/lib/domain/trust';
 import { Book, BookGenre, ReadingMedium, ReadingSession, VerificationEvent } from '@/lib/types';
+import {
+  aggregateWpmFor,
+  enqueueReview,
+  judgeScan,
+  readChallengeReceipt,
+  rememberTranscript,
+} from '@/lib/server/scanService';
+import { writeServerStore } from '@/lib/server/store';
+import { evaluateEreaderSeal, type EreaderSeal } from '@/lib/domain/ereaderSeal';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,6 +48,42 @@ interface ScoreBody {
   focusTransitions?: number;
   backgroundSeconds?: number;
   notes?: string;
+  /**
+   * What the camera captured at each end: recovered text, page number and the
+   * geometry measurements the client made. Images stay on the device.
+   */
+  startScan?: ScanPayload | null;
+  endScan?: ScanPayload | null;
+  /** Signed receipt from a passed possession challenge. */
+  challengeReceipt?: string | null;
+  /** Digital reading only: pages seen, chunk dwell, probe history, aggregate pace. */
+  digital?: DigitalPayload | null;
+  /**
+   * E-book sessions: what the reader did, not what the clock did. Foreground
+   * seconds, the pages they turned as they read, and the words they typed from
+   * those pages. Judged by `ereaderSeal.ts`, the same rules on every client.
+   */
+  ereader?: {
+    wallSeconds?: number;
+    foregroundSeconds?: number;
+    pageTurns?: { at: number; page: number }[];
+    anchors?: { page: number; text: string; at: number }[];
+    probes?: { asked: number; passed: number } | null;
+  } | null;
+}
+
+interface ScanPayload {
+  detectedPage?: number;
+  observedText?: string;
+  ocrConfidence?: number;
+  geometry?: Record<string, unknown> | null;
+}
+
+interface DigitalPayload {
+  visiblePageRatio?: number;
+  eligiblePages?: number;
+  chunkDwellSatisfied?: boolean;
+  comprehensionProbes?: { asked?: number; passed?: number } | null;
 }
 
 function cleanLine(value: unknown): string {
@@ -65,7 +110,16 @@ export async function POST(req: NextRequest) {
 
   const startPage = Math.max(0, Math.round(body.startPage ?? 0));
   const endPage = Math.max(0, Math.round(body.endPage ?? 0));
-  if (endPage <= startPage) {
+  // An e-reader that only shows a percentage has no page numbers to move through;
+  // its progress is proved by the pages turned in the app, which the seal reads.
+  // Paper, and e-readers with pages, still have to move.
+  //
+  // This includes an e-reader session with *no* turns: it is a real thing a reader
+  // can submit — the app open, the book closed — and the seal should say so
+  // ("nothing was turned") rather than the route refusing to grade it. A refusal
+  // reads as a broken app; a rejected session reads as a verdict.
+  const ebookSession = body.medium === 'ebook' && Boolean(body.ereader);
+  if (endPage <= startPage && !ebookSession) {
     return NextResponse.json(
       {
         error: 'An end page past the start page is what proves you moved.',
@@ -117,6 +171,85 @@ export async function POST(req: NextRequest) {
   const endLine = cleanLine(body.endLine);
   const hasLineEvidence = startLine.length >= 12 && endLine.length >= 12 && startLine !== endLine;
 
+  // --- The E-Reader Seal, judged here rather than trusted from the client ----
+  const wallSeconds =
+    typeof body.monotonicSeconds === 'number' && body.monotonicSeconds > 0
+      ? body.monotonicSeconds
+      : Math.max(1, Math.round((Date.parse(endedAt.toISOString()) - startedAt.getTime()) / 1000));
+
+  let seal: EreaderSeal | null = null;
+  if (body.medium === 'ebook' && body.ereader) {
+    seal = evaluateEreaderSeal({
+      wallSeconds,
+      foregroundSeconds:
+        typeof body.ereader.foregroundSeconds === 'number'
+          ? body.ereader.foregroundSeconds
+          : 0,
+      startPage,
+      endPage,
+      pageTurns: Array.isArray(body.ereader.pageTurns) ? body.ereader.pageTurns : [],
+      anchors: Array.isArray(body.ereader.anchors) ? body.ereader.anchors : [],
+      probes: body.ereader.probes ?? null,
+    });
+  }
+
+  // A reader whose device never moves a page number still turned pages, and the
+  // seal counted them. Record them on the row: the CSV export, the analytics
+  // chart and the book's own page then read the same number the verdict used,
+  // instead of a session that says "p.0 → p.0" and verifies anyway.
+  const sealedTurns =
+    seal && seal.verdict !== 'reject' && endPage <= startPage ? Math.max(0, seal.turns) : 0;
+  const endPageRecorded = endPage > startPage ? endPage : startPage + sealedTurns;
+
+  // --- Scan evidence, judged here rather than trusted from the client --------
+  const startJudgement = body.startScan
+    ? judgeScan({
+        store,
+        readerId: viewer.id,
+        book,
+        body: { bookId: book.id, expectedPage: startPage, ...body.startScan },
+      })
+    : null;
+  const endJudgement = body.endScan
+    ? judgeScan({
+        store,
+        readerId: viewer.id,
+        book,
+        body: { bookId: book.id, expectedPage: endPage, ...body.endScan },
+      })
+    : null;
+
+  const challenge = readChallengeReceipt(body.challengeReceipt, viewer.id, book.id);
+
+  let underReview = false;
+  for (const judgement of [startJudgement, endJudgement]) {
+    if (!judgement) continue;
+    // Keep the words: they are what a later possession challenge is checked against.
+    rememberTranscript({
+      store,
+      readerId: viewer.id,
+      bookId: book.id,
+      page: judgement.observedPage,
+      text: judgement.text,
+      confidence: judgement.confidence,
+    });
+    if (judgement.verdict.needsHumanReview) {
+      underReview = true;
+      enqueueReview({
+        store,
+        readerId: viewer.id,
+        bookId: book.id,
+        expectedPage: judgement.expectedPage,
+        observedPage: judgement.observedPage,
+        verdict: judgement.verdict,
+      });
+    }
+  }
+
+  const scanProvedPaper = Boolean(
+    startJudgement?.verdict.verdict === 'pass' && endJudgement?.verdict.verdict === 'pass'
+  );
+
   const scoring = scoreReadingSession({
     medium: body.medium ?? 'physical',
     book,
@@ -126,17 +259,59 @@ export async function POST(req: NextRequest) {
     monotonicElapsedSeconds: body.monotonicSeconds,
     startPage,
     endPage,
-    hasTier1ScanOrImport: false,
-    liveCameraStart: false,
-    liveCameraEnd: false,
+    hasTier1ScanOrImport: scanProvedPaper,
+    liveCameraStart: Boolean(startJudgement),
+    liveCameraEnd: Boolean(endJudgement),
     strictChallengeMode: false,
     backgroundSeconds: body.backgroundSeconds,
     focusTransitions: body.focusTransitions,
     voiceCheck: null,
     comprehensionCheck: null,
+    scanEvidence: {
+      start: startJudgement
+        ? {
+            verdict: startJudgement.verdict.verdict,
+            textMatchRatio: startJudgement.verdict.textMatchRatio,
+            geometryScore: startJudgement.verdict.geometryScore,
+            flatScreenSuspected: startJudgement.verdict.flatScreenSuspected,
+          }
+        : null,
+      end: endJudgement
+        ? {
+            verdict: endJudgement.verdict.verdict,
+            textMatchRatio: endJudgement.verdict.textMatchRatio,
+            geometryScore: endJudgement.verdict.geometryScore,
+            flatScreenSuspected: endJudgement.verdict.flatScreenSuspected,
+          }
+        : null,
+      challenge,
+      underReview,
+    },
+    digital: body.digital
+      ? {
+          visiblePageRatio:
+            typeof body.digital.visiblePageRatio === 'number' ? body.digital.visiblePageRatio : null,
+          eligiblePages:
+            typeof body.digital.eligiblePages === 'number' ? body.digital.eligiblePages : null,
+          chunkDwellSatisfied:
+            typeof body.digital.chunkDwellSatisfied === 'boolean'
+              ? body.digital.chunkDwellSatisfied
+              : null,
+          comprehensionProbes: body.digital.comprehensionProbes
+            ? {
+                asked: Math.max(0, Math.round(Number(body.digital.comprehensionProbes.asked ?? 0))),
+                passed: Math.max(0, Math.round(Number(body.digital.comprehensionProbes.passed ?? 0))),
+              }
+            : null,
+          aggregateWpm: aggregateWpmFor(store, book.id, viewer.id),
+        }
+      : null,
+    ereaderSeal: seal,
     recentVerificationEvents7d: recentEvents7d,
     recentSessions7d,
   });
+
+  if (startJudgement || endJudgement) writeServerStore(store);
 
   const sessionId = `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const nowIso = new Date().toISOString();
@@ -176,7 +351,7 @@ export async function POST(req: NextRequest) {
     started_at: startedAt.toISOString(),
     ended_at: endedAt.toISOString(),
     start_page: startPage,
-    end_page: endPage,
+    end_page: endPageRecorded,
     verified: scoring.verified,
     live_camera_verified: false,
     challenge_eligible: scoring.challengeEligible,
@@ -195,16 +370,65 @@ export async function POST(req: NextRequest) {
     is_cure_for_session_id: null,
     synced: true,
     notes: (body.notes ?? '').slice(0, 400),
+    // Stored with the session, in the database, so the proof survives the tab.
+    evidence: {
+      scan:
+        startJudgement || endJudgement || challenge
+          ? {
+              start: startJudgement
+                ? {
+                    verdict: startJudgement.verdict.verdict,
+                    textMatchRatio: startJudgement.verdict.textMatchRatio,
+                    geometryScore: startJudgement.verdict.geometryScore,
+                    flatScreenSuspected: startJudgement.verdict.flatScreenSuspected,
+                  }
+                : null,
+              end: endJudgement
+                ? {
+                    verdict: endJudgement.verdict.verdict,
+                    textMatchRatio: endJudgement.verdict.textMatchRatio,
+                    geometryScore: endJudgement.verdict.geometryScore,
+                    flatScreenSuspected: endJudgement.verdict.flatScreenSuspected,
+                  }
+                : null,
+              challenge: challenge ?? null,
+              underReview,
+            }
+          : null,
+      ereaderSeal: seal,
+      digital: body.digital
+        ? {
+            visiblePageRatio:
+              typeof body.digital.visiblePageRatio === 'number' ? body.digital.visiblePageRatio : null,
+            eligiblePages:
+              typeof body.digital.eligiblePages === 'number' ? body.digital.eligiblePages : null,
+            chunkDwellSatisfied:
+              typeof body.digital.chunkDwellSatisfied === 'boolean'
+                ? body.digital.chunkDwellSatisfied
+                : null,
+            comprehensionProbes: body.digital.comprehensionProbes
+              ? {
+                  asked: Number(body.digital.comprehensionProbes.asked ?? 0),
+                  passed: Number(body.digital.comprehensionProbes.passed ?? 0),
+                }
+              : null,
+            aggregateWpm: aggregateWpmFor(store, book.id, viewer.id),
+          }
+        : null,
+    },
   };
 
-  const finished = book.page_count > 0 && endPage >= book.page_count;
+  const finished = book.page_count > 0 && endPageRecorded >= book.page_count;
   const updatedBook: Book = {
     ...book,
-    current_page: Math.max(book.current_page, endPage),
+    current_page: Math.max(book.current_page, endPageRecorded),
     status: finished ? 'finished' : book.status === 'tbr' ? 'reading' : book.status,
     finished_at: finished ? nowIso : book.finished_at,
     updated_at: nowIso,
   };
+
+  // The feed line for this session is written by /api/sync when the client pushes
+  // the saved row — one place, so a session can never be announced twice.
 
   const before = computeReaderHonesty({ sessions, strikeCount: viewer.strike_count ?? 0 });
   const after = computeReaderHonesty({
@@ -231,6 +455,17 @@ export async function POST(req: NextRequest) {
       honestyAfter: after.score,
       honestyDelta: honestyDelta(before, after),
       minutesLogged: scoring.actualMinutes,
+      /** For e-book sessions: what the seal credited, and why it did not credit more. */
+      seal: seal
+        ? {
+            verdict: seal.verdict,
+            creditedSeconds: seal.creditedSeconds,
+            coverage: seal.coverage,
+            turns: seal.turns,
+            medianDwellSeconds: seal.medianDwellSeconds,
+            reasons: seal.reasons,
+          }
+        : null,
       wordsPerMinute: scoring.wpmObserved,
       expectedMinutes: scoring.predictedMinutes,
       hasLineEvidence,

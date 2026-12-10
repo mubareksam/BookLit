@@ -1,7 +1,15 @@
 package com.booklit.reader.data
 
+import android.content.ContentValues
 import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import java.io.File
 import java.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,7 +21,7 @@ import org.json.JSONObject
  * the same `/api/sync` queue the website uses, so a session logged on the phone
  * appears on the website immediately and vice versa.
  */
-class BooklitRepository(context: Context) {
+class BooklitRepository(private val context: Context) {
 
     private val api = ApiClient()
     private val store = SessionStore(context)
@@ -54,6 +62,14 @@ class BooklitRepository(context: Context) {
 
     suspend fun joinChallenge(challengeId: String): Boolean =
         api.joinChallenge(baseUrl, requireToken(), challengeId)
+
+    suspend fun discovery(): Discovery = api.discover(baseUrl, requireToken())
+
+    suspend fun duels(): List<DuelRow> =
+        runCatching { api.duels(baseUrl, requireToken(), store.userId) }.getOrDefault(emptyList())
+
+    suspend fun answerDuel(duelId: String, accept: Boolean): Boolean =
+        api.answerDuel(baseUrl, requireToken(), duelId, accept)
 
     // ---- notes ------------------------------------------------------------
 
@@ -110,6 +126,26 @@ class BooklitRepository(context: Context) {
         return localNotes()
     }
 
+    /**
+     * Changes the reader's own page: name, a few words about themselves, who may
+     * see it, and the daily goal. Written through the same `/api/sync` profile
+     * entity the website uses, so a change here is a change there.
+     */
+    suspend fun saveProfile(reader: Reader, displayName: String, bio: String, visibility: String, goalTarget: Int) {
+        val token = requireToken()
+        val now = Instant.now().toString()
+        val patch = reader.toPatch(displayName, bio, visibility, goalTarget)
+        val items = JSONArray().put(syncItem(reader.id, "profile", patch, now))
+        api.push(baseUrl, token, items)
+    }
+
+    /** The session draft on disk: null clears it. */
+    fun saveSessionDraft(json: String?) {
+        store.sessionDraftJson = json
+    }
+
+    fun sessionDraft(): String? = store.sessionDraftJson
+
     var appearance: String
         get() = store.appearance
         set(value) {
@@ -125,44 +161,49 @@ class BooklitRepository(context: Context) {
      * row is written in the same shape the website writes, including the genre
      * and difficulty the pace model needs, so ETAs stay accurate everywhere.
      */
+    /**
+     * Adds a book from the catalog and returns the refreshed snapshot.
+     *
+     * The server creates the row, finds an existing one if the reader already has
+     * this book, and fills in the fields the pace model needs. The phone no longer
+     * invents an id, so the same book cannot be shelved twice under two names.
+     */
     suspend fun addBook(hit: SearchHit, status: String = "reading"): Snapshot {
         val token = requireToken()
-        val now = Instant.now().toString()
-        val bookId = "book-${UUID.randomUUID()}"
-        val book = JSONObject()
-            .put("id", bookId)
-            .put("user_id", userId())
+        val body = JSONObject()
+            .put("action", "add")
             .put("title", hit.title)
             .put("author", hit.author)
-            .put("isbn", hit.isbn.ifBlank { null } ?: JSONObject.NULL)
+            .put("isbn", hit.isbn)
+            .put("pageCount", hit.pageCount)
             .put("genre", JSONArray(hit.genre))
-            .put("subgenre", JSONArray())
-            .put("page_count", hit.pageCount)
-            .put("current_page", 0)
-            .put("word_count_estimate", hit.pageCount * 280)
-            .put("difficulty_band", hit.difficulty)
-            .put("cover_url", JSONObject.NULL)
+            .put("difficulty", hit.difficulty)
             .put("description", hit.description)
-            .put("source", "manual")
             .put("status", status)
-            .put("medium_default", "physical")
-            .put("rating", JSONObject.NULL)
-            .put("finished_at", JSONObject.NULL)
-            .put("sample_passages", JSONArray())
-            .put("created_at", now)
-            .put("updated_at", now)
+        api.book(baseUrl, token, body)
+        return api.loadSnapshot(baseUrl, token)
+    }
 
-        val items = JSONArray().put(
-            JSONObject()
-                .put("id", bookId)
-                .put("user_id", userId())
-                .put("entity", "book")
-                .put("operation", "upsert")
-                .put("payload", book)
-                .put("created_at", now)
-                .put("attempts", 0)
-        )
-        api.push(baseUrl, token, items)
+    /** Changes a book's status, page or rating — merged server-side, nothing lost. */
+    suspend fun updateBook(
+        bookId: String,
+        status: String? = null,
+        currentPage: Int? = null,
+        rating: Int? = null
+    ): Snapshot {
+        val token = requireToken()
+        val body = JSONObject().put("action", "update").put("bookId", bookId)
+        status?.let { body.put("status", it) }
+        currentPage?.let { body.put("currentPage", it) }
+        rating?.let { body.put("rating", it) }
+        api.book(baseUrl, token, body)
+        return api.loadSnapshot(baseUrl, token)
+    }
+
+    /** Takes a book off the shelf, and off the waiting pile with it. */
+    suspend fun removeBook(bookId: String): Snapshot {
+        val token = requireToken()
+        api.book(baseUrl, token, JSONObject().put("action", "remove").put("bookId", bookId))
         return api.loadSnapshot(baseUrl, token)
     }
 
@@ -183,12 +224,17 @@ class BooklitRepository(context: Context) {
         endLine: String,
         startedAtIso: String,
         monotonicSeconds: Long,
-        notes: String
+        notes: String,
+        startScan: PageScanPayload? = null,
+        endScan: PageScanPayload? = null,
+        challengeReceipt: String? = null,
+        medium: String = "physical",
+        ereader: JSONObject? = null
     ): ScoredSession {
         val token = requireToken()
         val body = JSONObject()
             .put("bookId", book.id)
-            .put("medium", "physical")
+            .put("medium", medium)
             .put("startPage", startPage)
             .put("endPage", endPage)
             .put("startedAt", startedAtIso)
@@ -197,6 +243,16 @@ class BooklitRepository(context: Context) {
             .put("startLine", startLine)
             .put("endLine", endLine)
             .put("notes", notes)
+
+        // A typed line is evidence; a scan is more. When the reader used the
+        // camera, the words and the five geometry measurements go with the
+        // session and the same engine that grades the website grades the phone.
+        startScan?.let { body.put("startScan", it.toJson()) }
+        endScan?.let { body.put("endScan", it.toJson()) }
+        challengeReceipt?.let { body.put("challengeReceipt", it) }
+        // An e-reader session travels with its page turns, its foreground seconds
+        // and its recall anchors. The server judges them; the app does not.
+        ereader?.let { body.put("ereader", it) }
 
         val scored = api.scoreSession(baseUrl, token, body)
         val now = Instant.now().toString()
@@ -210,6 +266,80 @@ class BooklitRepository(context: Context) {
         }
         api.push(baseUrl, token, items)
         return scored
+    }
+
+    /** Which page Booklit wants proved, and the token that names it. */
+    suspend fun challengePage(book: Book): Pair<String, Int?>? {
+        val token = requireToken()
+        val json = api.requestScanChallenge(baseUrl, token, book.id)
+        if (!json.optBoolean("available", false)) return null
+        val challengeToken = json.optString("token")
+        if (challengeToken.isBlank()) return null
+        val page = if (json.has("page") && !json.isNull("page")) json.optInt("page") else null
+        return challengeToken to page
+    }
+
+    suspend fun answerChallenge(
+        challengeToken: String,
+        scan: PageScanPayload
+    ): Pair<Boolean, String?> {
+        val token = requireToken()
+        val json = api.answerScanChallenge(baseUrl, token, challengeToken, scan)
+        val passed = json.optBoolean("passed", false)
+        val receipt = json.optString("receipt").takeIf { it.isNotBlank() }
+        val message = json.optString("message").takeIf { it.isNotBlank() }
+        return passed to (receipt ?: message)
+    }
+
+    /**
+     * The whole archive, as the server sends it. Written by the app next to the
+     * reader's own files rather than reshaped into a summary.
+     */
+    suspend fun exportArchive(format: String = "json"): String =
+        api.exportArchive(baseUrl, requireToken(), format)
+
+    /**
+     * Write the archive where a person can find it — Downloads on modern
+     * Android, this app's own Documents folder where that is not possible — and
+     * answer with where it went, because "exported" without a path is a promise,
+     * not a file.
+     */
+    suspend fun saveArchive(format: String = "json"): String =
+        withContext(Dispatchers.IO) {
+            val content = exportArchive(format)
+            val name = "booklit-archive-${LocalDate.now()}.$format"
+            val mime = if (format == "csv") "text/csv" else "application/json"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(MediaStore.Downloads.MIME_TYPE, mime)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw ApiException(0, "NO_STORAGE", "This phone would not open a file to write to.")
+                resolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                "Downloads/$name"
+            } else {
+                val directory = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
+                    ?: context.filesDir
+                val file = File(directory, name)
+                file.writeText(content)
+                file.absolutePath
+            }
+        }
+
+    /**
+     * Delete the account and everything attached to it. The server goes first;
+     * the device forgets only what the database has already let go of.
+     */
+    suspend fun deleteAccount() {
+        api.deleteAccount(baseUrl, requireToken())
+        store.clearAccount()
     }
 
     fun signOut() = store.clear()

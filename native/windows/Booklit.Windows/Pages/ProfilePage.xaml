@@ -26,6 +26,31 @@
 
             <Border Style="{StaticResource PaperCard}">
                 <StackPanel Spacing="8">
+                    <TextBlock Text="YOUR PAGE" Style="{StaticResource LabelText}" />
+                    <TextBlock Style="{StaticResource BodyText}"
+                               Text="The name readers see, a few words about you, who is allowed to see the page, and your daily goal. Written through the same profile row the website and the phone write." />
+                    <TextBlock Text="Name" Style="{StaticResource LabelText}" />
+                    <TextBox x:Name="NameBox" MaxLength="40" PlaceholderText="Your name" />
+                    <TextBlock Text="A few words about you" Style="{StaticResource LabelText}" />
+                    <TextBox x:Name="BioBox" MaxLength="120" TextWrapping="Wrap" AcceptsReturn="False"
+                             PlaceholderText="What you read and why" />
+                    <TextBlock Text="Who can see it" Style="{StaticResource LabelText}" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <RadioButton x:Name="PublicChoice" GroupName="visibility" Content="Anyone" />
+                        <RadioButton x:Name="ReadersChoice" GroupName="visibility" Content="Readers" />
+                        <RadioButton x:Name="PrivateChoice" GroupName="visibility" Content="Tethers only" />
+                    </StackPanel>
+                    <TextBlock Text="Daily goal (minutes)" Style="{StaticResource LabelText}" />
+                    <NumberBox x:Name="GoalBox" Minimum="5" Maximum="480" SmallChange="5" SpinButtonPlacementMode="Compact"
+                               HorizontalAlignment="Left" Width="160" />
+                    <Button x:Name="SaveProfileButton" Content="Save my page" Style="{StaticResource LetterpressButton}"
+                            Click="SaveProfile_Click" />
+                    <TextBlock x:Name="ProfileStatus" Style="{StaticResource BodyText}" IsTextSelectionEnabled="True" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource PaperCard}">
+                <StackPanel Spacing="8">
                     <TextBlock Text="RECOVERY" Style="{StaticResource LabelText}" />
                     <TextBlock Style="{StaticResource BodyText}"
                                Text="A recovery code resets your password without email. It is shown once; the server keeps only a salted hash, so save it somewhere off this machine." />
@@ -47,10 +72,31 @@
 
             <Border Style="{StaticResource PaperCard}">
                 <StackPanel Spacing="8">
+                    <TextBlock Text="YOUR ARCHIVE" Style="{StaticResource LabelText}" />
+                    <TextBlock Style="{StaticResource BodyText}"
+                               Text="Everything the database holds about you: books, sessions with the evidence that proved them, aggregates, notes and your profile. JSON to keep or re-import, CSV to read in a spreadsheet." />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Save archive (JSON)" Style="{StaticResource GhostButton}" Click="ExportJson_Click" />
+                        <Button Content="Save archive (CSV)" Style="{StaticResource GhostButton}" Click="ExportCsv_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="ExportStatus" Style="{StaticResource BodyText}" IsTextSelectionEnabled="True" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource PaperCard}">
+                <StackPanel Spacing="8">
                     <TextBlock Text="ACCOUNT" Style="{StaticResource LabelText}" />
                     <Button Content="Sign out" Style="{StaticResource GhostButton}" Width="150" Click="SignOut_Click" />
                     <TextBlock Style="{StaticResource BodyText}"
                                Text="Signing out never deletes anything: books, sessions and sparks stay on your account." />
+                    <TextBlock Text="DELETE THE ACCOUNT" Style="{StaticResource LabelText}" Margin="0,10,0,0" />
+                    <TextBlock Style="{StaticResource BodyText}"
+                               Text="This tears out the page: every book, session, note, tether, spark, duel and challenge entry, permanently. Export first if you want a copy. Type DELETE to arm the button." />
+                    <TextBox x:Name="DeleteBox" PlaceholderText="DELETE" Width="200" HorizontalAlignment="Left"
+                             TextChanged="DeleteBox_TextChanged" />
+                    <Button x:Name="DeleteAccountButton" Content="Locked" Style="{StaticResource GhostButton}" Width="190"
+                            IsEnabled="False" Click="DeleteAccount_Click" />
+                    <TextBlock x:Name="DeleteStatus" Style="{StaticResource BodyText}" />
                 </StackPanel>
             </Border>
         </StackPanel>

@@ -2,6 +2,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
+using System.Text.Json.Nodes;
+
 namespace Booklit.Windows;
 
 /// <summary>
@@ -46,6 +48,11 @@ public static class SessionDialog
             AcceptsReturn = false,
         };
 
+        var medium = new ComboBox { Header = "What are you reading on?", MinWidth = 220 };
+        medium.Items.Add("Paper book");
+        medium.Items.Add("E-reader");
+        medium.SelectedIndex = 0;
+
         var body = new StackPanel { Spacing = 8, MinWidth = 380 };
         body.Children.Add(new TextBlock
         {
@@ -57,6 +64,44 @@ public static class SessionDialog
         });
         body.Children.Add(startPage);
         body.Children.Add(firstLine);
+        body.Children.Add(medium);
+
+        PageScan? startScan = null;
+        var startScanButton = new Button
+        {
+            Content = "Scan the page you are opening",
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        var startScanNote = new TextBlock
+        {
+            FontSize = 10,
+            Foreground = TodayPage.Brush("InkMuteBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            Text = "A scan is what makes this session verifiable. The photo is read here and deleted.",
+        };
+        startScanButton.Click += async (_, _) =>
+        {
+            startScanButton.IsEnabled = false;
+            startScanNote.Text = "Reading the page…";
+            startScan = await PageScan.CaptureAsync();
+            startScanButton.IsEnabled = true;
+            startScanButton.Content = startScan is null ? "Scan the page you are opening" : "Scan again";
+            startScanNote.Text = startScan is null
+                ? PageScan.UnavailableMessage
+                : $"Scanned page {startScan.DetectedPage?.ToString() ?? "—"} · {(startScan.Text.Length > 40 ? startScan.Text[..40] + "…" : startScan.Text)}";
+        };
+        body.Children.Add(startScanButton);
+        body.Children.Add(startScanNote);
+
+        // An e-reader cannot be photographed, and this dialog will not pretend it can.
+        medium.SelectionChanged += (_, _) =>
+        {
+            var ereader = medium.SelectedIndex == 1;
+            startScanButton.Visibility = ereader ? Visibility.Collapsed : Visibility.Visible;
+            startScanNote.Text = ereader
+                ? "An e-reader is sealed by pages turned in the app while the window is in front."
+                : "A scan is what makes this session verifiable. The photo is read here and deleted.";
+        };
         body.Children.Add(new TextBlock
         {
             Text = "The clock starts now. Come back and finish when you stop reading.",
@@ -79,6 +124,9 @@ public static class SessionDialog
 
         var page = int.TryParse(startPage.Text, out var parsed) ? Math.Max(1, parsed) : Math.Max(1, book.CurrentPage + 1);
         SessionRunner.Begin(book, page, firstLine.Text.Trim());
+        var live = SessionRunner.Current!;
+        live.Medium = medium.SelectedIndex == 1 ? "ebook" : "physical";
+        live.StartScan = live.IsEreader ? null : startScan;
         MainWindow.Shell?.ShowSessionBar();
     }
 
@@ -96,7 +144,9 @@ public static class SessionDialog
 
         var endPage = new TextBox
         {
-            Text = Math.Min(live.StartPage + 12, Math.Max(live.Book.PageCount, live.StartPage + 1)).ToString(),
+            Text = live.IsEreader
+                ? live.PageNow.ToString()
+                : Math.Min(live.StartPage + 12, Math.Max(live.Book.PageCount, live.StartPage + 1)).ToString(),
             Style = (Style)Application.Current.Resources["InkTextBox"],
             Header = "Page you stopped on",
         };
@@ -109,7 +159,9 @@ public static class SessionDialog
         };
         var clock = new TextBlock
         {
-            Text = $"{live.ClockLabel} on the clock · {live.Minutes:0.0} minutes",
+            Text = live.IsEreader
+                ? $"{live.CreditedMinutes:0.0} minutes credited · {live.PageTurns.Count} pages turned · {live.ProbesPassed}/{live.ProbesAsked} timed checks"
+                : $"{live.ClockLabel} on the clock · {live.Minutes:0.0} minutes",
             FontFamily = new FontFamily("Consolas"),
             FontSize = 11,
             Foreground = TodayPage.Brush("InkSoftBrush"),
@@ -125,8 +177,149 @@ public static class SessionDialog
             TextWrapping = TextWrapping.Wrap,
         });
         body.Children.Add(clock);
+
+        PageScan? endScan = null;
+        var endScanButton = new Button
+        {
+            Content = "Scan the page you closed on",
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        var endScanNote = new TextBlock
+        {
+            FontSize = 10,
+            Foreground = TodayPage.Brush("InkMuteBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            Text = "Scanning both ends is what earns the verified tier.",
+        };
+        endScanButton.Click += async (_, _) =>
+        {
+            endScanButton.IsEnabled = false;
+            endScanNote.Text = "Reading the page…";
+            endScan = await PageScan.CaptureAsync();
+            endScanButton.IsEnabled = true;
+            endScanButton.Content = endScan is null ? "Scan the page you closed on" : "Scan again";
+            if (endScan is not null && endScan.DetectedPage is int detected)
+            {
+                endPage.Text = detected.ToString();
+            }
+            endScanNote.Text = endScan is null
+                ? PageScan.UnavailableMessage
+                : $"Scanned page {endScan.DetectedPage?.ToString() ?? "—"} · {(endScan.Text.Length > 40 ? endScan.Text[..40] + "…" : endScan.Text)}";
+        };
         body.Children.Add(endPage);
         body.Children.Add(lastLine);
+        if (!live.IsEreader)
+        {
+            body.Children.Add(endScanButton);
+            body.Children.Add(endScanNote);
+        }
+
+        // An e-reader closes with recall anchors, not with a photograph.
+        var anchorBox = new TextBox
+        {
+            Style = (Style)Application.Current.Resources["InkTextBox"],
+            Header = "Opening words of a page you finished",
+            PlaceholderText = "A few words, from memory",
+        };
+        var anchorButton = new Button { Content = "Save the words", HorizontalAlignment = HorizontalAlignment.Left };
+        var anchorNote = new TextBlock
+        {
+            FontSize = 10,
+            Foreground = TodayPage.Brush("InkMuteBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            Text = "The same words cannot come from two different pages. Say what you read, not what you see.",
+        };
+        anchorButton.Click += (_, _) =>
+        {
+            var typed = anchorBox.Text;
+            if (live.RecordAnchor(typed))
+            {
+                anchorBox.Text = string.Empty;
+                anchorNote.Text = $"Saved · {live.Anchors.Count} page(s) recalled.";
+            }
+            else
+            {
+                anchorNote.Text = live.SealNote ?? "A few words, not one.";
+            }
+        };
+        if (live.IsEreader)
+        {
+            body.Children.Add(anchorBox);
+            body.Children.Add(anchorButton);
+            body.Children.Add(anchorNote);
+        }
+
+        // Possession: a page Booklit remembers, not a page you are holding.
+        string? challengeReceipt = null;
+        string? challengeToken = null;
+        var challengeButton = new Button
+        {
+            Content = "Prove possession",
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        var challengeNote = new TextBlock
+        {
+            FontSize = 10,
+            Foreground = TodayPage.Brush("InkMuteBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            Text = "Booklit may ask for a page you already turned. Photograph the page it names.",
+        };
+        challengeButton.Click += async (_, _) =>
+        {
+            challengeButton.IsEnabled = false;
+            try
+            {
+                if (challengeToken is null)
+                {
+                    challengeNote.Text = "Asking which page to prove…";
+                    var challenge = await App.Api.RequestChallengeAsync(live.Book);
+                    if (challenge is null)
+                    {
+                        challengeNote.Text = "Read a little further first — there is no recorded page to check yet.";
+                        return;
+                    }
+                    challengeToken = challenge.Value.Token;
+                    challengeButton.Content = $"Scan page {challenge.Value.Page?.ToString() ?? "already turned"}";
+                    challengeNote.Text = "Hold the book up to the camera and press the button again.";
+                    return;
+                }
+
+                challengeNote.Text = "Reading the page…";
+                var scan = await PageScan.CaptureAsync();
+                if (scan is null)
+                {
+                    challengeNote.Text = PageScan.UnavailableMessage;
+                    return;
+                }
+                var (passed, message) = await App.Api.AnswerChallengeAsync(challengeToken, scan);
+                if (passed)
+                {
+                    challengeReceipt = message;
+                    challengeButton.Content = "Possession answered";
+                    challengeButton.IsEnabled = false;
+                    challengeNote.Text = "Answered — this book is provably yours. +5 trust.";
+                }
+                else
+                {
+                    challengeNote.Text = message ?? "That page did not match what you read earlier.";
+                    challengeToken = null;
+                    challengeButton.Content = "Prove possession";
+                }
+            }
+            catch (Exception ex)
+            {
+                challengeNote.Text = ex.Message;
+            }
+            finally
+            {
+                if (challengeReceipt is null) challengeButton.IsEnabled = true;
+            }
+        };
+        if (!live.IsEreader)
+        {
+            body.Children.Add(challengeButton);
+            body.Children.Add(challengeNote);
+        }
         body.Children.Add(new TextBlock
         {
             Text = $"Started on page {live.StartPage}. Nothing is saved until the server scores it.",
@@ -153,7 +346,19 @@ public static class SessionDialog
             var deferral = args.GetDeferral();
             try
             {
-                var target = int.TryParse(endPage.Text, out var parsed) ? parsed : 0;
+                var target = live.IsEreader ? live.PageNow : int.TryParse(endPage.Text, out var parsed) ? parsed : 0;
+                if (live.IsEreader && live.PageTurns.Count == 0)
+                {
+                    args.Cancel = true;
+                    ShowError(body, "No page was turned, so nothing was read. Turn the page as you finish each one.");
+                    return;
+                }
+                if (live.IsEreader && live.AnchorsDue)
+                {
+                    args.Cancel = true;
+                    ShowError(body, "Save the opening words of the page you just finished first.");
+                    return;
+                }
                 if (target <= live.StartPage)
                 {
                     args.Cancel = true;
@@ -174,7 +379,12 @@ public static class SessionDialog
                     live.StartLine,
                     lastLine.Text.Trim(),
                     live.StartedAt,
-                    live.ElapsedSeconds);
+                    live.ElapsedSeconds,
+                    live.StartScan,
+                    live.IsEreader ? null : endScan,
+                    challengeReceipt,
+                    live.Medium,
+                    live.IsEreader ? EreaderPayload(live) : null);
 
                 verdict = result.Verdict;
                 snapshot = result.Snapshot;
@@ -318,6 +528,33 @@ public static class SessionDialog
             XamlRoot = root,
         };
         await dialog.ShowAsync();
+    }
+
+    /// <summary>
+    /// What an e-reader session can prove: foreground seconds, the pages turned,
+    /// the words recalled from them, and how the timed checks went. The server
+    /// judges these with the same rules as the phone and the website.
+    /// </summary>
+    private static JsonObject EreaderPayload(LiveSession live)
+    {
+        var turns = new JsonArray();
+        foreach (var turn in live.PageTurns)
+        {
+            turns.Add(new JsonObject { ["at"] = turn.At, ["page"] = turn.Page });
+        }
+        var anchors = new JsonArray();
+        foreach (var anchor in live.Anchors)
+        {
+            anchors.Add(new JsonObject { ["page"] = anchor.Page, ["at"] = anchor.At, ["text"] = anchor.Text });
+        }
+        return new JsonObject
+        {
+            ["wallSeconds"] = live.ElapsedSeconds,
+            ["foregroundSeconds"] = live.ForegroundSeconds,
+            ["pageTurns"] = turns,
+            ["anchors"] = anchors,
+            ["probes"] = new JsonObject { ["asked"] = live.ProbesAsked, ["passed"] = live.ProbesPassed },
+        };
     }
 
     private static void ShowError(Panel host, string message)

@@ -63,6 +63,8 @@ export interface SharedPartition {
   followsByUserId: ServerDataShape['followsByUserId'];
   sparksByEventId: ServerDataShape['sparksByEventId'];
   activityFeed: ServerDataShape['activityFeed'];
+  /** Partial scans waiting for a human; lives with the shared row, not a shelf. */
+  scanReviews: ServerDataShape['scanReviews'];
   schemaVersion: number;
   updatedAt: string;
 }
@@ -140,6 +142,7 @@ export function splitStore(store: ServerDataShape): StorePartitions {
       followsByUserId: store.followsByUserId ?? {},
       sparksByEventId: store.sparksByEventId ?? {},
       activityFeed: store.activityFeed ?? [],
+      scanReviews: store.scanReviews ?? {},
       schemaVersion: store.schemaVersion ?? 0,
       updatedAt: now,
     },
@@ -246,6 +249,7 @@ export function joinStore(parts: StorePartitions, fallback?: Partial<ServerDataS
     followsByUserId: shared?.followsByUserId ?? {},
     sparksByEventId: shared?.sparksByEventId ?? {},
     activityFeed: shared?.activityFeed ?? [],
+    scanReviews: shared?.scanReviews ?? {},
     schemaVersion: shared?.schemaVersion ?? fallback?.schemaVersion,
     updatedAt: shared?.updatedAt ?? fallback?.updatedAt ?? new Date().toISOString(),
   };
@@ -463,6 +467,7 @@ export function mergeStores(local: ServerDataShape, durable: ServerDataShape): S
     },
     sparksByEventId: { ...local.sparksByEventId, ...durable.sparksByEventId },
     activityFeed: (newer.activityFeed ?? []).slice(0, 200),
+    scanReviews: { ...local.scanReviews, ...durable.scanReviews },
     schemaVersion: durable.schemaVersion ?? local.schemaVersion,
     updatedAt: newer.updatedAt,
   };
@@ -482,6 +487,7 @@ export function emptyPartitions(): StorePartitions {
     followsByUserId: {},
     sparksByEventId: {},
     activityFeed: [],
+    scanReviews: {},
   }).shared };
 }
 

@@ -7,6 +7,38 @@ import {
   scoreReadingSession,
 } from '../src/lib/domain/verificationEngine';
 import { computeSignatureDistance } from '../src/lib/domain/ocrService';
+import {
+  creditedSecondsSoFar,
+  evaluateEreaderSeal,
+  looksLikeProse,
+} from '../src/lib/domain/ereaderSeal';
+import { describeSessionEvidence } from '../src/lib/domain/evidence';
+import {
+  ARCHIVE_SESSION_COLUMNS,
+  archiveFileName,
+  buildArchive,
+  buildArchiveCsv,
+} from '../src/lib/domain/archive';
+import { findIsbnInText, isIsbn, isIsbn10, isIsbn13 } from '../src/lib/domain/isbn';
+import {
+  FINISHED_BOOK_POINT,
+  JOURNEY_LEVELS,
+  SESSION_POINT,
+  SHELF_CAPACITY,
+  journeyFor,
+  journeyPoints,
+  streakShelves,
+} from '../src/lib/domain/journey';
+import {
+  GEOMETRY_FLAT,
+  GEOMETRY_PASS,
+  TEXT_MATCH_PASS,
+  TEXT_MATCH_REJECT,
+  evaluateScanEvidence,
+  geometryScore,
+  looksLikeFlatScreen,
+  textMatchRatio,
+} from '../src/lib/domain/scanEvidence';
 import { normalizeTrustScore, toTrustPercent } from '../src/lib/domain/trust';
 import { scoreField } from '../src/lib/domain/fuzzySearch';
 import { searchCatalog } from '../src/lib/domain/catalog';
@@ -361,8 +393,23 @@ function runDomainTests() {
 
   // 12. E-Reader seal: no page scan possible, so paced checkpoints + presence +
   //     voice + comprehension must still verify and stay challenge eligible.
+  // A genuinely-read e-book session: 22 pages turned at a human pace, the tab in
+  // front the whole time, every timed check answered. This is the only kind of
+  // e-book session that can verify — "checkpoint verified" alone proves nothing.
+  const genuineSeal = evaluateEreaderSeal({
+    wallSeconds: 22 * 60,
+    foregroundSeconds: 21 * 60,
+    startPage: 200,
+    endPage: 222,
+    pageTurns: Array.from({ length: 22 }, (_, i) => ({ at: 30 + i * 55, page: 201 + i })),
+    anchors: [{ page: 208, text: 'the tide came in without a sound', at: 700 }],
+    probes: { asked: 2, passed: 2 },
+  });
+  assert.equal(genuineSeal.verdict, 'sealed');
+
   const ereaderScoring = scoreReadingSession({
     medium: 'ebook',
+    ereaderSeal: genuineSeal,
     book: litBook,
     wpmBand: litSpeed,
     startedAtIso: '2026-11-24T15:00:00Z',
@@ -396,8 +443,55 @@ function runDomainTests() {
   assert.equal(ereaderScoring.challengeEligible, true);
   assert(ereaderScoring.flags.every((f) => f.severity !== 'escalated'));
 
+  // The path that used to be impossible: a Kindle-style session that reports no
+  // page numbers at all. The seal's turns are the pages, so a held seal verifies
+  // even though start_page === end_page.
+  const percentOnlySeal = evaluateEreaderSeal({
+    wallSeconds: 30 * 60,
+    foregroundSeconds: 29 * 60,
+    startPage: 0,
+    endPage: 0,
+    pageTurns: Array.from({ length: 16 }, (_, i) => ({ at: 60 + i * 105, page: 1 })),
+    anchors: [
+      { page: 2, text: 'the harbour was still that morning', at: 420 },
+      { page: 9, text: 'she counted the stairs twice', at: 1260 },
+    ],
+    probes: { asked: 3, passed: 3 },
+  });
+  assert.equal(percentOnlySeal.verdict, 'sealed');
+  const percentOnlyScoring = scoreReadingSession({
+    medium: 'ebook',
+    ereaderSeal: percentOnlySeal,
+    book: litBook,
+    wpmBand: litSpeed,
+    startedAtIso: '2026-11-24T15:00:00Z',
+    endedAtIso: '2026-11-24T15:30:00Z',
+    monotonicElapsedSeconds: 30 * 60,
+    startPage: 0,
+    endPage: 0,
+    hasTier1ScanOrImport: false,
+    liveCameraStart: false,
+    liveCameraEnd: false,
+    ereaderCheckpointVerified: false,
+    recentVerificationEvents7d: [],
+    recentSessions7d: [],
+  });
+  assert.equal(
+    percentOnlyScoring.verified,
+    true,
+    'a sealed session with turns is reading, whether or not the device moves a page number'
+  );
+
   // E-reader sessions with no position progress can never verify
   const ereaderStalled = scoreReadingSession({
+    ereaderSeal: evaluateEreaderSeal({
+      wallSeconds: 20 * 60,
+      foregroundSeconds: 19 * 60,
+      startPage: 200,
+      endPage: 200,
+      pageTurns: [],
+      probes: { asked: 0, passed: 0 },
+    }),
     medium: 'ebook',
     book: litBook,
     wpmBand: litSpeed,
@@ -416,8 +510,21 @@ function runDomainTests() {
   assert.equal(ereaderStalled.verified, false);
   assert(ereaderStalled.flags.some((f) => f.code === 'ereader_no_progress'));
 
-  // E-reader readers who only track "% read" (no page numbers) still verify
+  // E-reader readers who only track "% read" (no page numbers) still verify, as
+  // long as they were actually turning pages — the seal counts turns, not numbers.
+  const percentSeal = evaluateEreaderSeal({
+    wallSeconds: 25 * 60,
+    foregroundSeconds: 24 * 60,
+    startPage: 45,
+    endPage: 45,
+    pageTurns: Array.from({ length: 24 }, (_, i) => ({ at: 20 + i * 58, page: 45 })),
+    anchors: [{ page: 45, text: 'the captain would not say her name', at: 800 }],
+    probes: { asked: 2, passed: 2 },
+  });
+  assert.equal(percentSeal.verdict, 'sealed');
+
   const ereaderPercentOnly = scoreReadingSession({
+    ereaderSeal: percentSeal,
     medium: 'ebook',
     book: litBook,
     wpmBand: litSpeed,
@@ -541,6 +648,409 @@ function runDomainTests() {
   assert(matched > fresh);
 
   console.log('✓ Discovery matching (taste, readers, books, feed ranking) verified.');
+
+  // --- Scan evidence: paper, screen, and the honest middle -----------------
+  const pageWords =
+    'the harbour was still that morning and the gulls had not yet begun to argue over the nets, ' +
+    'while the boats leaned into the tide and the men counted rope they did not need to count';
+  // A real re-read of the same page: overlapping words, minor OCR damage.
+  const honestReRead = textMatchRatio(
+    `${pageWords} and the boats leaned into the tide`,
+    pageWords
+  );
+  assert(honestReRead !== null && honestReRead > 0.8, 're-reading a page should recall most of its words');
+  // A different page of the same book shares only glue words.
+  const wrongPage = textMatchRatio(
+    'she counted the stairs twice before deciding the house had been built to be climbed slowly, ' +
+      'and then she counted them again because the number had changed while she was looking',
+    pageWords
+  );
+  assert(wrongPage !== null && wrongPage < TEXT_MATCH_PASS, 'a different page must not pass as the challenged page');
+  // Too little text to judge is not evidence of anything.
+  assert.equal(textMatchRatio('the harbour was still', 'the harbour was still'), null, 'short pages cannot be judged');
+
+  const paper = { pagePlanes: 2, spineCurvature: 0.62, edgeFlatness: 0.4, glareRatio: 0.02, textLineSkew: 0.55 };
+  const monitor = { pagePlanes: 1, spineCurvature: 0.02, edgeFlatness: 0.9, glareRatio: 0.0, textLineSkew: 0.01 };
+  const paperScore = geometryScore(paper) ?? 0;
+  const monitorScore = geometryScore(monitor) ?? 0;
+  assert(paperScore > GEOMETRY_PASS);
+  assert(monitorScore < GEOMETRY_FLAT);
+  assert.equal(looksLikeFlatScreen(monitor), true);
+  assert.equal(looksLikeFlatScreen(paper), false);
+  assert.equal(looksLikeFlatScreen(null), false, 'a missing measurement is not a screen');
+
+  const passVerdict = evaluateScanEvidence({
+    expectedPage: 40,
+    expectedText: pageWords,
+    detectedPage: 40,
+    observedText: `${pageWords} and the boats leaned into the tide`,
+    ocrConfidence: 0.9,
+    geometry: paper,
+  });
+  assert.equal(passVerdict.verdict, 'pass');
+  assert.equal(passVerdict.needsHumanReview, false);
+
+  const screenVerdict = evaluateScanEvidence({
+    expectedPage: 40,
+    expectedText: pageWords,
+    detectedPage: 40,
+    observedText: pageWords,
+    ocrConfidence: 0.95,
+    geometry: monitor,
+  });
+  assert.equal(screenVerdict.flatScreenSuspected, true);
+  assert.notEqual(screenVerdict.verdict, 'pass', 'a screen cannot be a page');
+
+  // First scan of a page: there is no earlier transcript to compare against, so
+  // the page number and the paper itself have to carry the verdict.
+  const firstScan = evaluateScanEvidence({
+    expectedPage: 40,
+    expectedText: '',
+    detectedPage: 40,
+    observedText: 'some words that were never recorded before',
+    ocrConfidence: 0.8,
+    geometry: paper,
+  });
+  assert.equal(firstScan.verdict, 'pass');
+  assert.equal(firstScan.needsHumanReview, false);
+
+  // A client that cannot measure geometry is never silently upgraded.
+  const noGeometry = evaluateScanEvidence({
+    expectedPage: 40,
+    expectedText: pageWords,
+    detectedPage: 40,
+    observedText: `${pageWords} and the boats leaned into the tide`,
+    ocrConfidence: 0.9,
+    geometry: null,
+  });
+  assert.equal(noGeometry.verdict, 'partial');
+  assert.equal(noGeometry.needsHumanReview, true, 'a partial pass goes to a human, never to a pass');
+
+  // The thresholds are exported constants on purpose: the phone and the desktop
+  // have to import the same numbers, not their own copies.
+  assert(TEXT_MATCH_REJECT < TEXT_MATCH_PASS && GEOMETRY_FLAT < GEOMETRY_PASS);
+  console.log('✓ Scan evidence (text recall, page geometry, human-review fallback) verified.');
+
+  // --- The habit engine: levels and a shelf, not a tally -------------------
+  assert.equal(SESSION_POINT, 1);
+  assert.equal(FINISHED_BOOK_POINT, 5);
+  assert.deepEqual(
+    JOURNEY_LEVELS.map((level) => level.label),
+    ['First Chapter', 'Dog-eared', 'Marginalia', 'Well-Read', 'Spine-Cracker', 'Grand Librarian']
+  );
+  assert.equal(journeyPoints({ verifiedSessions: 4, booksFinished: 2 }), 14);
+  assert.equal(journeyFor({ verifiedSessions: 0, booksFinished: 0 }).level.id, 'first_chapter');
+  assert.equal(journeyFor({ verifiedSessions: 8, booksFinished: 0 }).level.id, 'dog_eared');
+  assert.equal(journeyFor({ verifiedSessions: 0, booksFinished: 2 }).level.label, 'Dog-eared');
+  const nearTop = journeyFor({ verifiedSessions: 120, booksFinished: 20 });
+  assert.equal(nearTop.level.id, 'spine_cracker');
+  assert(nearTop.toNext > 0 && nearTop.progress >= 0 && nearTop.progress <= 1);
+  const top = journeyFor({ verifiedSessions: 400, booksFinished: 40 });
+  assert.equal(top.level.id, 'grand_librarian');
+  assert.equal(top.next, null);
+  assert.equal(top.progress, 1);
+  // Unverified logging cannot move it: the input is verified counts only.
+  assert.equal(journeyPoints({ verifiedSessions: 0, booksFinished: 0 }), 0);
+
+  const five = streakShelves(5);
+  assert.equal(five.days, 5);
+  assert.equal(five.rows.length, 2, 'one shelf in use, one to grow into');
+  assert.equal(five.rows[0].filter((book) => book.filled).length, 5);
+  assert.equal(five.uncounted, 0);
+  const full = streakShelves(SHELF_CAPACITY * 3 + 4);
+  assert.equal(full.uncounted, 4, 'days past the drawn shelves are counted, not invented');
+  // Deterministic: the same streak draws the same shelf every time and everywhere.
+  assert.deepEqual(streakShelves(9).rows, streakShelves(9).rows);
+  assert.equal(streakShelves(0).rows[0].every((book) => !book.filled), true);
+  console.log('✓ Habit engine (Journey levels, shelf streak) verified.');
+
+  // --- The E-Reader Seal: start-and-walk-away must earn nothing ------------
+  const walkAway = evaluateEreaderSeal({
+    wallSeconds: 3600,
+    foregroundSeconds: 60,
+    startPage: 10,
+    endPage: 40,
+    pageTurns: [],
+    anchors: [],
+    probes: { asked: 3, passed: 0 },
+  });
+  assert.equal(walkAway.verdict, 'reject');
+  assert.equal(walkAway.creditedSeconds, 0, 'an hour with no page turned is worth nothing');
+
+  // A reader who turns pages steadily, in front of the app, is credited.
+  const honest = evaluateEreaderSeal({
+    wallSeconds: 1800,
+    foregroundSeconds: 1740,
+    startPage: 10,
+    endPage: 26,
+    pageTurns: Array.from({ length: 16 }, (_, i) => ({ at: 60 + i * 105, page: 11 + i })),
+    anchors: [
+      { page: 14, text: 'the harbour was still that morning', at: 420 },
+      { page: 22, text: 'she counted the stairs twice', at: 1260 },
+    ],
+    probes: { asked: 3, passed: 3 },
+  });
+  assert.equal(honest.verdict, 'sealed');
+  assert(honest.creditedSeconds > 1500, 'honest reading keeps its minutes');
+  assert.equal(honest.coverage, 0.967);
+
+  // A long stall in the middle is not credited, even though the tab stayed open.
+  const stalled = evaluateEreaderSeal({
+    wallSeconds: 3600,
+    foregroundSeconds: 3500,
+    startPage: 10,
+    endPage: 24,
+    pageTurns: [
+      { at: 60, page: 11 },
+      { at: 120, page: 12 },
+      { at: 2400, page: 13 }, // 38 minutes on "one page"
+      { at: 2520, page: 14 },
+    ],
+    probes: { asked: 2, passed: 1 },
+  });
+  assert.notEqual(stalled.verdict, 'sealed', 'a 38-minute page is not a page');
+  assert(stalled.creditedSeconds < 1800, 'the stalled stretch is not credited');
+  assert(stalled.longestGapSeconds >= 15 * 60);
+
+  // Blurred through in seconds: pages turned faster than reading.
+  const blurred = evaluateEreaderSeal({
+    wallSeconds: 600,
+    foregroundSeconds: 590,
+    startPage: 1,
+    endPage: 40,
+    pageTurns: Array.from({ length: 40 }, (_, i) => ({ at: i * 3, page: 2 + i })),
+    probes: { asked: 2, passed: 2 },
+  });
+  assert.notEqual(blurred.verdict, 'sealed');
+  assert.equal(blurred.impossibleTurns > 0, true);
+
+  // The same words on different pages is a copied line, not a read page.
+  const copied = evaluateEreaderSeal({
+    wallSeconds: 1800,
+    foregroundSeconds: 1750,
+    startPage: 1,
+    endPage: 13,
+    pageTurns: Array.from({ length: 12 }, (_, i) => ({ at: 60 + i * 120, page: 2 + i })),
+    anchors: [
+      { page: 4, text: 'a room with a green door', at: 400 },
+      { page: 9, text: 'a room with a green door', at: 900 },
+    ],
+    probes: { asked: 2, passed: 2 },
+  });
+  assert.equal(copied.repeatedAnchors, 1);
+  assert.notEqual(copied.verdict, 'sealed');
+
+  // A checkpoint answered with mashed keys is not a page. Two of them and the
+  // session is thin even though the clock and the turns look honest.
+  const mashed = evaluateEreaderSeal({
+    wallSeconds: 1800,
+    foregroundSeconds: 1750,
+    startPage: 1,
+    endPage: 13,
+    pageTurns: Array.from({ length: 12 }, (_, i) => ({ at: 60 + i * 120, page: 2 + i })),
+    anchors: [
+      { page: 4, text: 'asdf asdf asdf asdf', at: 400 },
+      { page: 9, text: 'zzzzzzzzzzzzzzzz', at: 900 },
+    ],
+    probes: { asked: 2, passed: 2 },
+  });
+  assert.equal(mashed.weakAnchors, 2);
+  assert.notEqual(mashed.verdict, 'sealed', 'typing something is not typing the page');
+  assert.ok(!looksLikeProse('asdf asdf asdf asdf'), 'a filled box is not prose');
+  assert.ok(!looksLikeProse('the the the the the'), 'one word repeated is not a page');
+  assert.ok(looksLikeProse('the harbour was still that morning'));
+  assert.ok(looksLikeProse('the river ran 4 miles past the mill'), 'digits do not disqualify a line');
+
+  // Claiming 40 pages having turned 6 is a thin seal.
+  const claimed = evaluateEreaderSeal({
+    wallSeconds: 1800,
+    foregroundSeconds: 1750,
+    startPage: 1,
+    endPage: 41,
+    pageTurns: Array.from({ length: 6 }, (_, i) => ({ at: 60 + i * 240, page: 2 + i })),
+    probes: { asked: 2, passed: 2 },
+  });
+  assert.notEqual(claimed.verdict, 'sealed');
+
+  // The live counter is the verdict, taken early: same turns, same sum.
+  const liveTurns = [
+    { at: 60, page: 11 },
+    { at: 180, page: 12 },
+    { at: 300, page: 13 },
+  ];
+  // 120 + 120 between turns, plus the 100 seconds of the page still being read.
+  assert.equal(creditedSecondsSoFar(liveTurns, 400, 380), 340);
+  assert.equal(creditedSecondsSoFar([], 900, 900), 0, 'no turns is no credit, at any point');
+  const liveSeal = evaluateEreaderSeal({
+    wallSeconds: 400,
+    foregroundSeconds: 380,
+    startPage: 10,
+    endPage: 14,
+    pageTurns: liveTurns,
+    probes: { asked: 0, passed: 0 },
+  });
+  assert.equal(
+    liveSeal.creditedSeconds,
+    creditedSecondsSoFar(liveTurns, 400, 380),
+    'the number on screen and the number in the database are the same number'
+  );
+
+  // The engine must not verify an e-book session the seal refused — and must not
+  // credit its minutes.
+  const ereaderBase = {
+    medium: 'ebook' as const,
+    book: litBook,
+    wpmBand: litSpeed,
+    startedAtIso: '2026-11-24T14:00:00Z',
+    endedAtIso: '2026-11-24T14:30:00Z',
+    monotonicElapsedSeconds: 30 * 60,
+    startPage: 10,
+    endPage: 26,
+    liveCameraStart: false,
+    liveCameraEnd: false,
+    recentVerificationEvents7d: [],
+    recentSessions7d: [],
+  };
+  const refused = scoreReadingSession({
+    ...ereaderBase,
+    medium: 'ebook',
+    ereaderCheckpointVerified: true,
+    ereaderSeal: walkAway,
+    hasTier1ScanOrImport: false,
+  });
+  assert.equal(refused.verified, false);
+  assert.equal(refused.actualMinutes, 0);
+  assert.equal(refused.verificationTier, 'none');
+  assert(refused.flags.some((flag) => flag.code === 'ereader_unsealed'));
+
+  const sealedScoring = scoreReadingSession({
+    ...ereaderBase,
+    medium: 'ebook',
+    ereaderCheckpointVerified: true,
+    ereaderSeal: honest,
+    hasTier1ScanOrImport: false,
+  });
+  assert.equal(sealedScoring.verified, true);
+  assert.equal(sealedScoring.verificationTier, 'active');
+  assert(sealedScoring.actualMinutes > 20);
+  console.log('✓ E-Reader Seal (foreground clock, page turns, recall anchors) verified.');
+
+  // --- ISBNs: a scanned cover is checked, not guessed ----------------------
+  assert(isIsbn13('9780441013593'), 'Dune is an ISBN-13');
+  assert(isIsbn('978-0-441-01359-3'), 'punctuation does not make an ISBN invalid');
+  assert(isIsbn10('0441013597'), 'the ISBN-10 form is accepted too');
+  assert(isIsbn10('0-306-40615-2'), 'an X-less ISBN-10 with dashes passes');
+  assert(isIsbn10('097522980X'), 'a trailing X is worth ten');
+  assert.equal(isIsbn13('9780441013594'), false, 'one wrong digit fails the checksum');
+  assert.equal(isIsbn10('0441013598'), false);
+  assert.equal(isIsbn('19.99'), false, 'a price is not a book');
+  assert.equal(
+    findIsbnInText('ISBN 978-0-441-01359-3\n$19.99\nAce Books'),
+    '9780441013593',
+    "the ISBN is found among the cover's other numbers"
+  );
+  assert.equal(findIsbnInText('Ace Books · $19.99 · Printed in the USA'), null);
+  // ---- The archive: what the database holds, handed back ----------------------
+{
+  const bucket = {
+    profile: { id: 'me', display_name: 'Ada', bio: 'Reads at night' },
+    books: {
+      b1: { id: 'b1', title: 'Dune, or "Arrakis"', author: 'Herbert', genre: ['fiction', 'history'], status: 'reading' },
+    },
+    sessions: {
+      s1: {
+        id: 's1', book_id: 'b1', medium: 'physical', started_at: '2026-11-01T10:00:00.000Z',
+        ended_at: '2026-11-01T10:40:00.000Z', start_page: 10, end_page: 30,
+        verified: true, verification_tier: 'active', trust_score: 900,
+        predicted_minutes: 30, actual_minutes: 25, wpm_observed: 220,
+        challenge_eligible: true, strike_issued: false, cure_session_id: null,
+      },
+      s2: {
+        id: 's2', book_id: 'b1', medium: 'ebook', started_at: '2026-11-03T10:00:00.000Z',
+        ended_at: '2026-11-03T10:10:00.000Z', start_page: 30, end_page: 31,
+        verified: false, verification_tier: 'none', trust_score: 0,
+        predicted_minutes: 5, actual_minutes: 0,
+      },
+    },
+    notes: { n1: { id: 'n1', title: 'Night', body: 'x' } },
+    tbr: { b2: { id: 'b2' } },
+    verificationEvents: { v1: { id: 'v1', passed: true } },
+    dailyAggregates: { d1: { id: 'd1', date: '2026-11-01', minutes: 25 } },
+    scanIndex: { b1: { 12: { text: 'the harbour was still that morning' } } },
+  };
+
+  const archive = buildArchive(
+    { id: 'me', username: 'ada', displayName: 'Ada', email: 'ada@example.com' },
+    bucket,
+    '2026-11-24T12:00:00.000Z'
+  ) as Record<string, any>;
+
+  assert.equal(archive.app, 'Booklit');
+  assert.equal(archive.totals.books, 1);
+  assert.equal(archive.totals.sessions, 2);
+  assert.equal(archive.totals.verifiedSessions, 1, 'an unsealed session is exported but not counted as verified');
+  assert.equal(archive.totals.verifiedMinutes, 25, 'only verified minutes count in the total');
+  assert.equal(archive.totals.notes, 1);
+  assert.equal((archive.sessions as unknown[]).length, 2, 'every row is exported, verified or not');
+  assert.ok((archive as Record<string, unknown>).profile, 'the profile row travels with the archive');
+  assert.equal(
+    Object.keys(archive.scanIndex ?? {}).length,
+    1,
+    'the words read off scanned pages are part of the record too'
+  );
+
+  const csv = buildArchiveCsv(bucket);
+  const lines = csv.split('\n');
+  assert.equal(lines[0], ARCHIVE_SESSION_COLUMNS.join(','));
+  assert.equal(lines.length, 3, 'one header and one row per session');
+  assert.ok(lines[1].startsWith('s2,'), 'newest session first');
+  assert.ok(
+    lines[2].includes('"Dune, or ""Arrakis"""'),
+    'a comma and a quote in a title must not break the columns'
+  );
+  assert.ok(lines[2].includes('fiction|history'), 'genres travel as one cell');
+  assert.equal(archiveFileName('csv', '2026-11-24T12:00:00.000Z'), 'booklit-archive-2026-11-24.csv');
+}
+
+// ---- The evidence line: the record saying what proved a session ------------
+{
+  const sealLine = describeSessionEvidence({
+    ereaderSeal: {
+      verdict: 'sealed',
+      creditedSeconds: 1890,
+      coverage: 0.975,
+      turns: 19,
+      claimedPages: 20,
+      medianDwellSeconds: 85,
+      impossibleTurns: 0,
+      repeatedAnchors: 0,
+      longestGapSeconds: 240,
+      reasons: [],
+    },
+  });
+  assert.equal(sealLine, 'sealed · 19 turns · 98% in front · 85s a page');
+
+  const scanLine = describeSessionEvidence({
+    scan: {
+      start: { verdict: 'passed', textMatchRatio: 0.92, geometryScore: 0.8, flatScreenSuspected: false },
+      challenge: { attempted: true, passed: true, page: 41 },
+    },
+  });
+  assert.equal(scanLine, 'possession answered · p.41', 'the possession answer outranks the opening scan');
+
+  const openingLine = describeSessionEvidence({
+    scan: { start: { verdict: 'passed', textMatchRatio: 0.92, geometryScore: 0.8, flatScreenSuspected: false } },
+  });
+  assert.equal(openingLine, 'scan passed · 92% of the words matched');
+
+  const digitalLine = describeSessionEvidence({ digital: { visiblePageRatio: 0.88 } });
+  assert.equal(digitalLine, 'in-app · 88% of pages visible');
+
+  assert.equal(describeSessionEvidence(null), null, 'no evidence means no sentence, not a fake one');
+  assert.equal(describeSessionEvidence({}), null);
+}
+
+console.log('✓ ISBN checksums verified (a cover scan cannot be fooled by a price).');
 
   console.log('✓ All 13 Booklit v3 social, 1v1 duel, e-reader & anti-cheat invariants verified.');
 }

@@ -26,6 +26,13 @@ services:
       # The tables are created on first boot.
       - key: BOOKLIT_DATABASE_URL
         sync: false
+      # Signs possession challenges and receipts. Set it once (>= 16 chars) so a
+      # challenge issued before a deploy still verifies after it.
+      - key: BOOKLIT_CHALLENGE_SECRET
+        sync: false
+      # The moderator key for the human-review queue (>= 12 chars).
+      - key: BOOKLIT_REVIEW_KEY
+        sync: false
       # Optional, only for a local/self-hosted Postgres without TLS.
       - key: BOOKLIT_DB_SSL
         sync: false

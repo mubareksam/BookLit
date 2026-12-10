@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 
 namespace Booklit.Windows;
 
@@ -45,6 +46,59 @@ public sealed partial class TodayPage : Page
     /// No session yet: the page still opens, with an empty shelf and one honest
     /// pointer to the sign-in door instead of an error from the API.
     /// </summary>
+    /// <summary>
+    /// The Journey and the streak shelf: the same six titles and the same twelve
+    /// spines as the phone and the browser, moved only by verified sessions and
+    /// finished books.
+    /// </summary>
+    private void RenderJourney()
+    {
+        var verified = _snapshot.Sessions.Count(session => session.Verified);
+        var finished = _snapshot.Books.Count(book => book.Status == "finished");
+        var state = Journey.ForReader(verified, finished);
+
+        JourneyTitle.Text = state.Level.Label;
+        JourneyPoints.Text = $"{state.Points} pt";
+        JourneyNote.Text = state.Next is null
+            ? $"The top of the shelf. {state.Level.Blurb}"
+            : $"{state.ToNext} point{(state.ToNext == 1 ? "" : "s")} to {state.Next.Label}. {state.Level.Blurb}";
+        JourneyProgress.Value = state.Progress * 100;
+
+        var streak = _snapshot.Reader?.StreakCount ?? MainWindow.Shell?.CurrentReader?.StreakCount ?? 0;
+        var shelves = Journey.ShelfFor(streak);
+        ShelfPanel.Children.Clear();
+        foreach (var row in shelves.Rows)
+        {
+            var line = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 2,
+                Height = 92,
+            };
+            foreach (var spine in row)
+            {
+                line.Children.Add(new Rectangle
+                {
+                    Width = spine.Width,
+                    Height = spine.Filled ? spine.Height : 8,
+                    Fill = TodayPage.Brush(spine.Filled ? "AccentBrush" : "LineBrush"),
+                    RadiusX = 2,
+                    RadiusY = 2,
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    Opacity = spine.Filled ? 1 : 0.5,
+                    RenderTransformOrigin = new global::Windows.Foundation.Point(0.5, 1),
+                    RenderTransform = new RotateTransform { Angle = spine.Lean },
+                });
+            }
+            ShelfPanel.Children.Add(line);
+        }
+        ShelfNote.Text = shelves.Days == 0
+            ? "No streak yet. One verified session puts the first book on the shelf."
+            : shelves.Uncounted > 0
+                ? $"{shelves.Days}-day streak · {shelves.Uncounted} more days than the shelf draws."
+                : $"{shelves.Days}-day streak, one book per day read.";
+    }
+
     private void ShowGuestShelf()
     {
         HandNote.Text = "Look around first. Sign in when you want a shelf and a streak that follow you.";
@@ -59,6 +113,12 @@ public sealed partial class TodayPage : Page
         LogPanel.Children.Clear();
         LogEmpty.Visibility = Visibility.Visible;
         LogEmpty.Text = "Sessions you log will be listed here.";
+        JourneyTitle.Text = "First Chapter";
+        JourneyPoints.Text = "0 pt";
+        JourneyNote.Text = "The Journey moves on verified sessions and finished books, so it starts at the first page.";
+        JourneyProgress.Value = 0;
+        ShelfPanel.Children.Clear();
+        ShelfNote.Text = "The shelf fills one book per day you actually read.";
     }
 
     private void Render()
@@ -93,6 +153,8 @@ public sealed partial class TodayPage : Page
             ActiveProgress.Value = active.Progress * 100;
         }
 
+        RenderJourney();
+
         LogPanel.Children.Clear();
         LogEmpty.Visibility = _snapshot.Sessions.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         foreach (var session in _snapshot.Sessions.Take(6))
@@ -121,6 +183,17 @@ public sealed partial class TodayPage : Page
             FontSize = 10,
             Foreground = Brush("InkMuteBrush"),
         });
+        if (session.EvidenceLine is { } proof)
+        {
+            // The proof the database kept, not a badge this app decided on.
+            left.Children.Add(new TextBlock
+            {
+                Text = proof,
+                FontSize = 10,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = Brush("InkSoftBrush"),
+            });
+        }
         row.Children.Add(left);
 
         var badge = new Border

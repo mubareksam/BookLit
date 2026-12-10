@@ -129,6 +129,80 @@ public sealed class ApiClient
         return Snapshot.From(JsonNodeToElement(json["syncedSnapshot"]));
     }
 
+    /// <summary>
+    /// The server's shortlist of readers and books for this reader.
+    /// Ranked server-side from their own shelf, so the desktop gets the same
+    /// answers as the browser and the phone.
+    /// </summary>
+    public async Task<Discovery> GetDiscoveryAsync(int limit = 8)
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to see who reads like you.");
+        var json = await GetAsync($"/api/discover?limit={limit}");
+        var element = JsonNodeToElement(json)
+            ?? throw new ApiException(500, "The server did not return a shortlist.");
+        return Discovery.From(element);
+    }
+
+    /// <summary>The challenges the server is keeping score for, with my own share of each.</summary>
+    public async Task<IReadOnlyList<ChallengeRow>> GetChallengesAsync()
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to enter the arena.");
+        var json = await GetAsync("/api/challenges");
+        var element = JsonNodeToElement(json)
+            ?? throw new ApiException(500, "The server did not return the arena.");
+        var rows = new List<ChallengeRow>();
+        if (element.TryGetProperty("challenges", out var items) && items.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in items.EnumerateArray().Where(one => one.ValueKind == JsonValueKind.Object))
+            {
+                rows.Add(ChallengeRow.From(item, UserId));
+            }
+        }
+        return rows;
+    }
+
+    /// <summary>Enter a challenge. The server records the membership; the app only asks.</summary>
+    public async Task<bool> JoinChallengeAsync(string challengeId)
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to enter the arena.");
+        var json = await PostAsync("/api/challenges", new JsonObject
+        {
+            ["action"] = "join",
+            ["challengeId"] = challengeId,
+        });
+        return json["joined"]?.GetValue<bool>() ?? false;
+    }
+
+    /// <summary>The duels I am in, was invited to, or could take up.</summary>
+    public async Task<IReadOnlyList<DuelRow>> GetDuelsAsync()
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to see your duels.");
+        var json = await GetAsync("/api/duels");
+        var element = JsonNodeToElement(json)
+            ?? throw new ApiException(500, "The server did not return your duels.");
+        var rows = new List<DuelRow>();
+        if (element.TryGetProperty("duels", out var items) && items.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in items.EnumerateArray().Where(one => one.ValueKind == JsonValueKind.Object))
+            {
+                rows.Add(DuelRow.From(item, UserId));
+            }
+        }
+        return rows;
+    }
+
+    /// <summary>Accept or decline an invitation. Guards live on the server.</summary>
+    public async Task<bool> AnswerDuelAsync(string duelId, bool accept)
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to answer a duel.");
+        var json = await PostAsync("/api/duels", new JsonObject
+        {
+            ["action"] = accept ? "accept" : "decline",
+            ["duelId"] = duelId,
+        });
+        return json["ok"]?.GetValue<bool>() ?? true;
+    }
+
     public async Task<IReadOnlyList<FeedEntry>> GetFeedAsync()
     {
         try
@@ -178,38 +252,119 @@ public sealed class ApiClient
         return json["recoveryCode"]?.GetValue<string>();
     }
 
-    public async Task<Snapshot> AddBookAsync(SearchHit hit)
+    /// <summary>
+    /// Shelves a book. The server creates the row (and finds the existing one if
+    /// this reader already has the book), so no id is invented here and the same
+    /// book cannot be shelved twice under two names.
+    /// </summary>
+    public async Task<Snapshot> AddBookAsync(SearchHit hit, string status = "reading")
     {
-        var now = DateTime.UtcNow.ToString("o");
-        var bookId = $"book-{Guid.NewGuid()}";
-        var book = new JsonObject
+        var json = await PostAsync("/api/books", new JsonObject
         {
-            ["id"] = bookId,
-            ["user_id"] = UserId,
+            ["action"] = "add",
             ["title"] = hit.Title,
             ["author"] = hit.Author,
             ["isbn"] = string.IsNullOrWhiteSpace(hit.Isbn) ? null : hit.Isbn,
+            ["pageCount"] = hit.PageCount,
             ["genre"] = new JsonArray(hit.Genre.Select(g => (JsonNode?)g).ToArray()),
-            ["subgenre"] = new JsonArray(),
-            ["page_count"] = hit.PageCount,
-            ["current_page"] = 0,
-            ["word_count_estimate"] = hit.PageCount * 280,
-            ["difficulty_band"] = hit.Difficulty,
-            ["cover_url"] = null,
+            ["difficulty"] = hit.Difficulty,
             ["description"] = hit.Description,
-            ["source"] = "manual",
-            ["status"] = "reading",
-            ["medium_default"] = "physical",
-            ["rating"] = null,
-            ["finished_at"] = null,
-            ["sample_passages"] = new JsonArray(),
-            ["created_at"] = now,
-            ["updated_at"] = now,
-        };
-
-        await PushAsync(new JsonArray(SyncItem(bookId, "book", book, now)));
+            ["status"] = status,
+        });
+        if (json?["book"] is null) throw new ApiException(500, "The server did not return the book.");
         return await GetSnapshotAsync();
     }
+
+    /// <summary>
+    /// Changes a book's status, page or rating. Only the fields sent are merged,
+    /// so the word count the pace model reads is never overwritten with nothing.
+    /// </summary>
+    public async Task<Snapshot> UpdateBookAsync(
+        string bookId,
+        string? status = null,
+        int? currentPage = null,
+        int? rating = null)
+    {
+        var body = new JsonObject { ["action"] = "update", ["bookId"] = bookId };
+        if (status is not null) body["status"] = status;
+        if (currentPage is not null) body["currentPage"] = currentPage.Value;
+        if (rating is not null) body["rating"] = rating.Value;
+        await PostAsync("/api/books", body);
+        return await GetSnapshotAsync();
+    }
+
+    /// <summary>Takes a book off the shelf, and off the waiting pile with it.</summary>
+    public async Task<Snapshot> RemoveBookAsync(string bookId)
+    {
+        await PostAsync("/api/books", new JsonObject { ["action"] = "remove", ["bookId"] = bookId });
+        return await GetSnapshotAsync();
+    }
+
+    /// <summary>
+    /// Which earlier page does Booklit want proved?
+    ///
+    /// The page is chosen server-side from this reader's own transcripts, inside a
+    /// signed token, so the app cannot pick a page it happens to have open.
+    /// Returns null when there is nothing to check yet.
+    /// </summary>
+    public async Task<(string Token, int? Page)?> RequestChallengeAsync(Book book)
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in first.");
+        var json = await GetAsync($"/api/verify/scan-challenge?bookId={Uri.EscapeDataString(book.Id)}");
+        if (!(json?["available"]?.GetValue<bool>() ?? false)) return null;
+        var token = json?["token"]?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(token)) return null;
+        int? page = json?["page"] is JsonNode node && int.TryParse(node.ToString(), out var parsed)
+            ? parsed
+            : null;
+        return (token!, page);
+    }
+
+    /// <summary>Send the photograph's numbers as an answer.</summary>
+    public async Task<(bool Passed, string? Message)> AnswerChallengeAsync(
+        string challengeToken,
+        PageScan scan)
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in first.");
+        var json = await PostAsync("/api/verify/scan-challenge", new JsonObject
+        {
+            ["token"] = challengeToken,
+            ["detectedPage"] = scan.DetectedPage is int page ? JsonValue.Create(page) : null,
+            ["observedText"] = scan.Text,
+            ["ocrConfidence"] = scan.Confidence,
+            ["geometry"] = new JsonObject
+            {
+                ["pagePlanes"] = scan.PagePlanes,
+                ["spineCurvature"] = scan.SpineCurvature,
+                ["edgeFlatness"] = scan.EdgeFlatness,
+                ["glareRatio"] = scan.GlareRatio,
+                ["textLineSkew"] = scan.TextLineSkew,
+            },
+        });
+        var passed = json?["passed"]?.GetValue<bool>() ?? false;
+        var message = json?["message"]?.GetValue<string>()
+            ?? json?["receipt"]?.GetValue<string>();
+        return (passed, message);
+    }
+
+    /// <summary>
+    /// The scan, as the shared route expects it: a page (or nothing), the words,
+    /// and the five measurements of the paper.
+    /// </summary>
+    private static JsonObject ScanJson(PageScan scan) => new()
+    {
+        ["detectedPage"] = scan.DetectedPage is int page ? JsonValue.Create(page) : null,
+        ["observedText"] = scan.Text,
+        ["ocrConfidence"] = scan.Confidence,
+        ["geometry"] = new JsonObject
+        {
+            ["pagePlanes"] = scan.PagePlanes,
+            ["spineCurvature"] = scan.SpineCurvature,
+            ["edgeFlatness"] = scan.EdgeFlatness,
+            ["glareRatio"] = scan.GlareRatio,
+            ["textLineSkew"] = scan.TextLineSkew,
+        },
+    };
 
     /// <summary>
     /// Score a session on the server, then store what it returned.
@@ -228,7 +383,12 @@ public sealed class ApiClient
         string startLine,
         string endLine,
         DateTimeOffset startedAt,
-        long monotonicSeconds)
+        long monotonicSeconds,
+        PageScan? startScan = null,
+        PageScan? endScan = null,
+        string? challengeReceipt = null,
+        string medium = "physical",
+        JsonObject? ereader = null)
     {
         if (!IsSignedIn) throw new ApiException(401, "Sign in to log a session.");
         if (endPage <= startPage)
@@ -239,7 +399,7 @@ public sealed class ApiClient
         var json = await PostAsync("/api/sessions/score", new JsonObject
         {
             ["bookId"] = book.Id,
-            ["medium"] = "physical",
+            ["medium"] = medium,
             ["startPage"] = startPage,
             ["endPage"] = endPage,
             ["startedAt"] = startedAt.ToString("o"),
@@ -249,6 +409,16 @@ public sealed class ApiClient
             ["endLine"] = endLine,
             ["notes"] = "",
         });
+
+        // A typed line is evidence; a scan is more. When the reader scanned, the
+        // words and the five geometry numbers travel with the session and the
+        // same engine that grades the website grades this desktop app.
+        if (startScan is not null) json["startScan"] = ScanJson(startScan);
+        if (endScan is not null) json["endScan"] = ScanJson(endScan);
+        if (!string.IsNullOrWhiteSpace(challengeReceipt)) json["challengeReceipt"] = challengeReceipt;
+        // An e-reader session travels with its page turns and foreground seconds;
+        // the server seals it, this app never scores itself.
+        if (ereader is not null) json["ereader"] = ereader;
 
         var session = json["session"] as JsonObject
             ?? throw new ApiException(500, "The server did not return a session.");
@@ -326,6 +496,19 @@ public sealed class ApiClient
         await PushAsync(new JsonArray(SyncItem(note.Id, "note", payload, now)));
     }
 
+    /// <summary>
+    /// Write this reader's own page: name, a few words, who may see it, and the
+    /// daily goal. One `profile` upsert through `/api/sync` — the same route the
+    /// website writes, so a change here is a change there and on the phone.
+    /// </summary>
+    public async Task SaveProfileAsync(Reader reader, string displayName, string bio, string visibility, int goalTarget)
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to edit your page.");
+        var now = DateTimeOffset.UtcNow.ToString("o");
+        var payload = reader.ToPatch(displayName, bio, visibility, goalTarget);
+        await PushAsync(new JsonArray(SyncItem(reader.Id, "profile", payload, now)));
+    }
+
     public async Task DeleteNoteAsync(string noteId)
     {
         if (!IsSignedIn) throw new ApiException(401, "Sign in to delete a note.");
@@ -383,6 +566,66 @@ public sealed class ApiClient
         if (node is null) return null;
         var document = JsonDocument.Parse(node.ToJsonString());
         return document.RootElement.Clone();
+    }
+
+    /// <summary>
+    /// Everything the database holds for this reader, exactly as the server sends
+    /// it — the same file `/api/account/export` hands the browser and the phone.
+    /// No reshaping here: an archive that the client edits is not an archive.
+    /// </summary>
+    public async Task<string> ExportArchiveAsync(string format = "json")
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to export your archive.");
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, BaseUrl + $"/api/account/export?format={format}");
+            Authenticate(request);
+            using var response = await Http.SendAsync(request);
+            var text = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new ApiException(
+                    (int)response.StatusCode,
+                    "The server would not hand back your archive. Signing out and in usually means the session expired.");
+            }
+            return text;
+        }
+        catch (ApiException)
+        {
+            throw;
+        }
+        catch (Exception err)
+        {
+            throw new ApiException(0, $"Can't reach {Host}. Check the server address, or your connection. ({err.GetType().Name})");
+        }
+    }
+
+    /// <summary>
+    /// Delete the account and every row attached to it. Permanent, on the server
+    /// first: the shell clears its own copy only after the database has let go.
+    /// </summary>
+    public async Task DeleteAccountAsync()
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in first.");
+        using var request = new HttpRequestMessage(HttpMethod.Delete, BaseUrl + "/api/sync");
+        Authenticate(request);
+        using var response = await Http.SendAsync(request);
+        if (!response.IsSuccessStatusCode)
+        {
+            var text = await response.Content.ReadAsStringAsync();
+            var message = $"The server answered {(int)response.StatusCode}.";
+            try
+            {
+                message = JsonNode.Parse(text)?["error"]?.GetValue<string>() ?? message;
+            }
+            catch
+            {
+                // Non-JSON body: keep the status message.
+            }
+            throw new ApiException((int)response.StatusCode, message);
+        }
+        Token = null;
+        UserId = null;
     }
 
     /// <summary>True when something answers at BaseUrl — even a 500 means a server is there.</summary>

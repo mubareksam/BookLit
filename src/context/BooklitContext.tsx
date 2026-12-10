@@ -47,6 +47,7 @@ import {
 } from '@/lib/db/dexie';
 import { estimateUserGenreSpeed } from '@/lib/domain/speedModel';
 import { findCurableStrikeSession, scoreReadingSession } from '@/lib/domain/verificationEngine';
+import { evaluateEreaderSeal } from '@/lib/domain/ereaderSeal';
 import { haptic } from '@/lib/haptics';
 import {
   applyThemePreference,
@@ -77,6 +78,51 @@ export interface BooklitToast {
   tone?: 'success' | 'error' | 'info';
 }
 
+interface SessionScanPayload {
+  detectedPage?: number | null;
+  observedText?: string;
+  ocrConfidence?: number;
+  geometry?: Record<string, unknown> | null;
+}
+
+interface SessionEvidencePayload {
+  /** Numbers measured on the device; images never travel. */
+  startScan?: SessionScanPayload | null;
+  endScan?: SessionScanPayload | null;
+  /** Signed receipt from a passed possession challenge. */
+  challengeReceipt?: string | null;
+  /**
+   * E-book sessions: foreground time, the pages turned in the app, the words
+   * typed from those pages, and the timed checks. Judged by `ereaderSeal.ts`.
+   */
+  ereader?: {
+    wallSeconds?: number;
+    foregroundSeconds?: number;
+    pageTurns?: { at: number; page: number }[];
+    anchors?: { page: number; text: string; at: number }[];
+    probes?: { asked: number; passed: number } | null;
+  } | null;
+  /** Digital reading: what the reader actually had on screen. */
+  digital?: {
+    visiblePageRatio?: number;
+    eligiblePages?: number;
+    chunkDwellSatisfied?: boolean;
+    comprehensionProbes?: { asked: number; passed: number } | null;
+  } | null;
+}
+
+/** A server verdict for one end of a session. */
+interface ScanLegEvidence {
+  verdict: 'pass' | 'partial' | 'reject';
+  confidence: number;
+  pageMatches: boolean;
+  textMatchRatio: number;
+  geometryScore: number;
+  flatScreenSuspected: boolean;
+  needsHumanReview: boolean;
+  reasons: string[];
+}
+
 interface CompleteSessionPayload {
   draft: SessionDraft;
   endPage: number;
@@ -90,6 +136,7 @@ interface CompleteSessionPayload {
   ereaderAttentionChecks?: number;
   ereaderAttentionChecksPassed?: number;
   notes?: string;
+  evidence?: SessionEvidencePayload;
 }
 
 interface BooklitContextValue {
@@ -1337,10 +1384,80 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
           ? Math.round((draft.start_words_on_page + payload.endWordsOnPage) / 2)
           : payload.endWordsOnPage ?? draft.start_words_on_page;
 
+      // Server-judged evidence. The shelf is local, but the verdict is not: the
+      // scans, the challenge receipt and the review queue live on the server so
+      // the phone, the desktop app and this tab are judged by one engine.
+      let startEvidence: ScanLegEvidence | null = null;
+      let endEvidence: ScanLegEvidence | null = null;
+      let challengeResult: { attempted: boolean; passed: boolean; page?: number } | null = null;
+      let aggregateWpm: number | null = null;
+      let underReview = false;
+      let bothLegsPassed = false;
+
+      const evidence = payload.evidence;
+      const hasScanPayload = Boolean(evidence?.startScan || evidence?.endScan);
+      const canAskServer =
+        activeUserId && !isGuestUserId(activeUserId) && isOnline && (hasScanPayload || Boolean(evidence?.challengeReceipt));
+
+      if (canAskServer) {
+        try {
+          const response = await fetch('/api/verify/scan-evidence', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({
+              bookId: book.id,
+              startPage: draft.start_page,
+              endPage: payload.endPage,
+              startScan: evidence?.startScan ?? null,
+              endScan: evidence?.endScan ?? null,
+              challengeReceipt: evidence?.challengeReceipt ?? null,
+            }),
+          });
+          if (response.ok) {
+            const judged = (await response.json()) as {
+              start: ScanLegEvidence | null;
+              end: ScanLegEvidence | null;
+              challenge: { attempted: boolean; passed: boolean; page?: number } | null;
+              underReview: boolean;
+              bothLegsPassed: boolean;
+              aggregateWpm: number | null;
+            };
+            startEvidence = judged.start;
+            endEvidence = judged.end;
+            challengeResult = judged.challenge;
+            underReview = Boolean(judged.underReview);
+            bothLegsPassed = Boolean(judged.bothLegsPassed);
+            aggregateWpm = judged.aggregateWpm;
+          }
+        } catch {
+          // Offline or server asleep: fall back to the measurements alone. The
+          // engine treats "no judge" as no scan credit, never as a pass.
+        }
+      }
+
+      // The E-Reader Seal, judged here with the same rules the server uses for the
+      // native clients. Time is credited between turned pages, in the foreground.
+      const seal =
+        draft.medium === 'ebook'
+          ? evaluateEreaderSeal({
+              wallSeconds:
+                evidence?.ereader?.wallSeconds ??
+                Math.max(1, Math.round((endedAt.getTime() - new Date(startedAtIso).getTime()) / 1000)),
+              foregroundSeconds: evidence?.ereader?.foregroundSeconds ?? 0,
+              startPage: draft.start_page,
+              endPage: payload.endPage,
+              pageTurns: evidence?.ereader?.pageTurns ?? [],
+              anchors: evidence?.ereader?.anchors ?? [],
+              probes: evidence?.ereader?.probes ?? null,
+            })
+          : null;
+
       const scoring = scoreReadingSession({
         medium: draft.medium,
         book,
         wpmBand,
+        ereaderSeal: seal,
         startedAtIso,
         endedAtIso: endedAt.toISOString(),
         monotonicElapsedSeconds: monotonicSeconds,
@@ -1349,7 +1466,10 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         wordsPerPageObserved: avgWordsPerPage,
         startScanConfidence: draft.start_scan_confidence,
         endScanConfidence: payload.endScanConfidence,
-        hasTier1ScanOrImport: payload.hasTier1ScanOrImport,
+        // A session is "tier 1" only when the judge says the paper was real at
+        // both ends, or the e-book sealed itself. Local liveness flags alone are
+        // not enough: they are the client's own word.
+        hasTier1ScanOrImport: payload.hasTier1ScanOrImport || bothLegsPassed,
         liveCameraStart: draft.start_scanned_live,
         liveCameraEnd: payload.endScannedLive,
         startFrameSignature: draft.start_frame_signature,
@@ -1366,6 +1486,36 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         focusTransitions: draft.focus_transitions,
         voiceCheck: draft.voice_check_result ?? null,
         comprehensionCheck: draft.comprehension_result ?? null,
+        scanEvidence: {
+          start: startEvidence
+            ? {
+                verdict: startEvidence.verdict,
+                textMatchRatio: startEvidence.textMatchRatio,
+                geometryScore: startEvidence.geometryScore,
+                flatScreenSuspected: startEvidence.flatScreenSuspected,
+              }
+            : null,
+          end: endEvidence
+            ? {
+                verdict: endEvidence.verdict,
+                textMatchRatio: endEvidence.textMatchRatio,
+                geometryScore: endEvidence.geometryScore,
+                flatScreenSuspected: endEvidence.flatScreenSuspected,
+              }
+            : null,
+          challenge: challengeResult,
+          underReview,
+        },
+        digital:
+          draft.medium === 'ebook' || evidence?.digital
+            ? {
+                visiblePageRatio: evidence?.digital?.visiblePageRatio ?? null,
+                eligiblePages: evidence?.digital?.eligiblePages ?? null,
+                chunkDwellSatisfied: evidence?.digital?.chunkDwellSatisfied ?? null,
+                comprehensionProbes: evidence?.digital?.comprehensionProbes ?? null,
+                aggregateWpm,
+              }
+            : null,
         recentVerificationEvents7d: recentEvents7d,
         recentSessions7d,
       });
@@ -1428,6 +1578,42 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
         is_cure_for_session_id: curedTargetSession?.id ?? null,
         synced: isOnline,
         notes: payload.notes,
+        // The proof travels with the session into the database.
+        evidence: {
+          scan:
+            startEvidence || endEvidence || challengeResult
+              ? {
+                  start: startEvidence
+                    ? {
+                        verdict: startEvidence.verdict,
+                        textMatchRatio: startEvidence.textMatchRatio,
+                        geometryScore: startEvidence.geometryScore,
+                        flatScreenSuspected: startEvidence.flatScreenSuspected,
+                      }
+                    : null,
+                  end: endEvidence
+                    ? {
+                        verdict: endEvidence.verdict,
+                        textMatchRatio: endEvidence.textMatchRatio,
+                        geometryScore: endEvidence.geometryScore,
+                        flatScreenSuspected: endEvidence.flatScreenSuspected,
+                      }
+                    : null,
+                  challenge: challengeResult,
+                  underReview,
+                }
+              : null,
+          ereaderSeal: seal,
+          digital: evidence?.digital
+            ? {
+                visiblePageRatio: evidence.digital.visiblePageRatio ?? null,
+                eligiblePages: evidence.digital.eligiblePages ?? null,
+                chunkDwellSatisfied: evidence.digital.chunkDwellSatisfied ?? null,
+                comprehensionProbes: evidence.digital.comprehensionProbes ?? null,
+                aggregateWpm,
+              }
+            : null,
+        },
       };
 
       const createdEvents: VerificationEvent[] = [];
@@ -1958,10 +2144,23 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
   const exportUserData = useCallback(
     async (formatType: 'json' | 'csv') => {
       if (!activeUserId) return;
-      const content =
-        formatType === 'json'
-          ? await exportAllUserDataJson(activeUserId)
-          : await exportAllUserDataCsv(activeUserId);
+      // The server holds the durable record, and `/api/account/export` is the same
+      // archive the phone and the desktop download. Prefer it, so "my archive" is
+      // one file in one shape; fall back to the local copy when offline, because a
+      // reader without a signal still deserves their data.
+      let content: string | null = null;
+      try {
+        const response = await fetch(`/api/account/export?format=${formatType}`);
+        if (response.ok) content = await response.text();
+      } catch {
+        content = null;
+      }
+      if (content === null) {
+        content =
+          formatType === 'json'
+            ? await exportAllUserDataJson(activeUserId)
+            : await exportAllUserDataCsv(activeUserId);
+      }
 
       const mime = formatType === 'json' ? 'application/json' : 'text/csv;charset=utf-8;';
       const blob = new Blob([content], { type: mime });

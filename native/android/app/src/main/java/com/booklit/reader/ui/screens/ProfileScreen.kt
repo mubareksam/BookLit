@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,10 +63,16 @@ fun ProfileScreen(
     onTestServer: () -> Unit = {},
     onServerUrlChange: (String) -> Unit = {},
     onAppearance: (String) -> Unit = {},
-    onOpenMore: () -> Unit = {}
+    onOpenMore: () -> Unit = {},
+    onSaveProfile: (String, String, String, Int) -> Unit = { _, _, _, _ -> },
+    onExportArchive: (String) -> Unit = {},
+    onDeleteAccount: () -> Unit = {}
 ) {
     val colors = paperInk
     val reader = state.reader
+    var deleteTyped by remember { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val deleteArmed = deleteTyped.trim().uppercase() == "DELETE"
 
     Column(
         modifier = Modifier
@@ -99,6 +106,109 @@ fun ProfileScreen(
                                 color = colors.inkMute
                             )
                         }
+                    }
+                }
+            }
+        }
+
+        if (reader != null) {
+            Reveal(index = 1) {
+                var editing by remember(reader.id) { mutableStateOf(false) }
+                var name by remember(reader.id) { mutableStateOf(reader.displayName) }
+                var bio by remember(reader.id) { mutableStateOf(reader.bio) }
+                var visibility by remember(reader.id) { mutableStateOf(reader.visibility) }
+                var goal by remember(reader.id) { mutableStateOf(reader.goalTarget.toString()) }
+
+                PaperCard(padding = Space.md) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SectionLabel("Your page")
+                        Box(Modifier.weight(1f))
+                        TextAction(
+                            label = if (editing) "Close" else "Edit",
+                            onClick = { editing = !editing }
+                        )
+                    }
+                    if (!editing) {
+                        SpacerH(4.dp)
+                        Text(
+                            text = if (reader.bio.isBlank()) {
+                                "No words about yourself yet. A bio is what another reader sees " +
+                                    "before they tether with you."
+                            } else {
+                                reader.bio
+                            },
+                            style = BooklitType.prose,
+                            color = colors.inkSoft
+                        )
+                        SpacerH(6.dp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Chip(
+                                when (reader.visibility) {
+                                    "private" -> "Only tethers see me"
+                                    "readers" -> "Readers see me"
+                                    else -> "Anyone can find me"
+                                }
+                            )
+                            Chip("goal ${reader.goalTarget}/day")
+                        }
+                    } else {
+                        SpacerH(Space.sm)
+                        InkField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = "Your name"
+                        )
+                        SpacerH(Space.sm)
+                        InkField(
+                            value = bio,
+                            onValueChange = { bio = if (it.length <= 120) it else bio },
+                            label = "A few words about you",
+                            placeholder = "reads at night, loses bookmarks"
+                        )
+                        SpacerH(Space.sm)
+                        SectionLabel("Who can see your page")
+                        SpacerH(4.dp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                "public" to "Anyone",
+                                "readers" to "Readers",
+                                "private" to "Tethers"
+                            ).forEach { (value, label) ->
+                                val active = visibility == value
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(Radius.chip))
+                                        .background(if (active) colors.accentSoft else colors.surfaceAlt)
+                                        .clickable { visibility = value }
+                                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = BooklitType.small,
+                                        color = if (active) colors.ink else colors.inkMute
+                                    )
+                                }
+                            }
+                        }
+                        SpacerH(Space.sm)
+                        InkField(
+                            value = goal,
+                            onValueChange = { goal = it.filter { ch -> ch.isDigit() } },
+                            label = "Daily goal in minutes",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+                        SpacerH(Space.sm)
+                        LetterpressButton(
+                            label = "Save my page",
+                            onClick = {
+                                val target = goal.toIntOrNull()?.coerceIn(1, 2000) ?: reader.goalTarget
+                                onSaveProfile(name, bio, visibility, target)
+                                editing = false
+                            },
+                            glyph = InkGlyph.Check
+                        )
+                        SpacerH(2.dp)
+                        HandNote("Saved to your account, on every device.")
                     }
                 }
             }
@@ -217,6 +327,33 @@ fun ProfileScreen(
         }
 
         if (reader != null) {
+            Reveal(index = 4) {
+                PaperCard(padding = Space.md) {
+                    SectionLabel("Your archive")
+                    SpacerH(Space.xs)
+                    Text(
+                        text = "Everything the database holds about you: books, sessions with the " +
+                            "evidence that proved them, aggregates, notes and your page. JSON to keep, " +
+                            "CSV to read in a spreadsheet. It is saved to Downloads so you can find it.",
+                        style = BooklitType.small,
+                        color = colors.inkMute
+                    )
+                    SpacerH(Space.sm)
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                        GhostButton(
+                            label = "Save JSON",
+                            onClick = { onExportArchive("json") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GhostButton(
+                            label = "Save CSV",
+                            onClick = { onExportArchive("csv") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
             Reveal(index = 5) {
                 PaperCard(padding = Space.md) {
                     SectionLabel("Account")
@@ -238,6 +375,44 @@ fun ProfileScreen(
                     ) {
                         Text("Sign out", style = BooklitType.button, color = colors.danger)
                     }
+                    SpacerH(Space.md)
+                    InkDivider()
+                    SpacerH(Space.sm)
+                    SectionLabel("Delete the account")
+                    SpacerH(Space.xs)
+                    Text(
+                        text = "Tears out the page: every book, session, note, tether, spark, duel and " +
+                            "challenge entry. Save your archive first. Type DELETE to arm the button.",
+                        style = BooklitType.small,
+                        color = colors.inkMute
+                    )
+                    SpacerH(Space.sm)
+                    InkField(
+                        value = deleteTyped,
+                        onValueChange = { deleteTyped = it },
+                        label = "Type DELETE",
+                        placeholder = "DELETE"
+                    )
+                    SpacerH(Space.sm)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(Radius.control))
+                            .border(
+                                1.dp,
+                                if (deleteArmed) colors.danger else colors.line,
+                                RoundedCornerShape(Radius.control)
+                            )
+                            .clickable(enabled = deleteArmed) { confirmDelete = true }
+                            .padding(vertical = 13.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (deleteArmed) "Tear out this page" else "Locked",
+                            style = BooklitType.button,
+                            color = if (deleteArmed) colors.danger else colors.inkMute
+                        )
+                    }
                 }
             }
         }
@@ -247,10 +422,59 @@ fun ProfileScreen(
                 InkDivider()
                 SpacerH(Space.sm)
                 Text(
-                    text = "Booklit 1.5 · paper, ink, spruce · native Android, no embedded browser",
+                    text = "Booklit · paper, ink, spruce · native Android, no embedded browser",
                     style = BooklitType.small,
                     color = colors.inkMute
                 )
+            }
+        }
+    }
+
+    if (confirmDelete) {
+        Dialog(onDismissRequest = { confirmDelete = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Radius.sheet))
+                    .background(colors.surface)
+                    .border(1.dp, colors.line, RoundedCornerShape(Radius.sheet))
+                    .padding(Space.lg)
+            ) {
+                SectionLabel("This cannot be undone")
+                SpacerH(Space.xs)
+                Text("Delete the account?", style = BooklitType.heading, color = colors.ink)
+                SpacerH(4.dp)
+                Text(
+                    text = "Your shelf, sessions, notes, sparks and challenge entries go with it. " +
+                        "If you want a copy, close this and save your archive first.",
+                    style = BooklitType.small,
+                    color = colors.inkMute
+                )
+                SpacerH(Space.md)
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    GhostButton(
+                        label = "Keep it",
+                        onClick = {
+                            confirmDelete = false
+                            deleteTyped = ""
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .clip(RoundedCornerShape(Radius.control))
+                            .background(colors.danger)
+                            .clickable {
+                                confirmDelete = false
+                                onDeleteAccount()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Delete", style = BooklitType.button, color = colors.surface)
+                    }
+                }
             }
         }
     }

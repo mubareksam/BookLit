@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +60,8 @@ import com.booklit.reader.ui.screens.AddBookDialog
 import com.booklit.reader.ui.screens.AnalyticsScreen
 import com.booklit.reader.ui.screens.ArenaScreen
 import com.booklit.reader.ui.screens.AuthScreen
+import com.booklit.reader.ui.screens.BookSheet
+import com.booklit.reader.ui.screens.DiscoverScreen
 import com.booklit.reader.ui.screens.FeedScreen
 import com.booklit.reader.ui.screens.LibraryScreen
 import com.booklit.reader.ui.screens.NotesScreen
@@ -89,7 +92,8 @@ private enum class Destination(val label: String, val glyph: InkGlyph) {
     Profile("You", InkGlyph.Profile),
     Notes("Notes", InkGlyph.Plus),
     Arena("Arena", InkGlyph.Flame),
-    Analytics("Analytics", InkGlyph.Clock)
+    Analytics("Analytics", InkGlyph.Clock),
+    Discover("Discover", InkGlyph.Search)
 }
 
 /** The five that sit on the index strip. */
@@ -104,6 +108,7 @@ private val TABS = listOf(
 private val OVERFLOW = listOf(
     Destination.Notes,
     Destination.Arena,
+    Destination.Discover,
     Destination.Analytics
 )
 
@@ -175,7 +180,7 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
                     Destination.Library -> LibraryScreen(
                         books = state.snapshot.books,
                         onAddBook = { needsAccount { addBookOpen = true } },
-                        onOpenBook = { book -> needsAccount { viewModel.beginSession(book) } }
+                        onOpenBook = { book -> needsAccount { viewModel.openBook(book) } }
                     )
 
                     Destination.Feed -> FeedScreen(
@@ -193,17 +198,36 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
                         books = state.snapshot.books,
                         signedIn = !state.guest,
                         onSave = viewModel::saveNote,
+                        onMoveNote = viewModel::moveNote,
                         onDelete = viewModel::deleteNote,
                         onSignIn = viewModel::openAuth
                     )
 
                     Destination.Arena -> ArenaScreen(
                         challenges = state.challenges,
+                        duels = state.duels,
+                        onAnswerDuel = viewModel::answerDuel,
                         signedIn = !state.guest,
                         onJoin = viewModel::joinChallenge,
                         onSignIn = viewModel::openAuth,
                         onRefresh = viewModel::refresh
                     )
+
+                    Destination.Discover -> {
+                        // The shortlist is fetched when the page is opened, and kept
+                        // until the reader asks for another one.
+                        LaunchedEffect(destination) { viewModel.loadDiscover() }
+                        DiscoverScreen(
+                            discovery = state.discovery,
+                            loading = state.discoveryLoading,
+                            busy = state.busy,
+                            signedIn = !state.guest,
+                            onRefresh = { viewModel.loadDiscover(force = true) },
+                            onOpenReader = viewModel::openProfile,
+                            onShelve = { book -> viewModel.addDiscoveredBook(book) },
+                            onSignIn = viewModel::openAuth
+                        )
+                    }
 
                     Destination.Analytics -> AnalyticsScreen(
                         books = state.snapshot.books,
@@ -219,7 +243,10 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
                         onTestServer = viewModel::probeServer,
                         onServerUrlChange = viewModel::saveServerUrl,
                         onAppearance = viewModel::setAppearance,
-                        onOpenMore = { viewModel.setMoreOpen(true) }
+                        onOpenMore = { viewModel.setMoreOpen(true) },
+                        onSaveProfile = viewModel::saveProfile,
+                        onExportArchive = viewModel::exportArchive,
+                        onDeleteAccount = viewModel::deleteAccount
                     )
                 }
             }
@@ -268,12 +295,39 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
                     viewModel.updateSession { it.copy(endPage = text.filter { ch -> ch.isDigit() }) }
                 },
                 onEndLine = { text -> viewModel.updateSession { it.copy(endLine = text) } },
+                onStartScan = viewModel::recordStartScan,
+                onEndScan = viewModel::recordEndScan,
+                onRequestChallenge = viewModel::requestChallenge,
+                onChallengeScan = viewModel::answerChallenge,
                 onStartClock = viewModel::startClock,
                 onPause = viewModel::pauseClock,
                 onResume = viewModel::startClock,
                 onFinishReading = viewModel::finishReading,
                 onSubmit = viewModel::submitSession,
-                onCancel = viewModel::cancelSession
+                onCancel = viewModel::cancelSession,
+                onMedium = viewModel::setMedium,
+                onTurnPage = viewModel::turnPage,
+                onAnchorDraft = viewModel::updateAnchorDraft,
+                onSaveAnchor = viewModel::saveAnchor,
+                onForeground = viewModel::setAppForeground
+            )
+        }
+    }
+
+    // One book, and what can be done with it. Every action is a server write.
+    state.bookSheet?.let { book ->
+        SheetScaffold(onDismiss = viewModel::closeBook) {
+            BookSheet(
+                book = book,
+                busy = state.busy,
+                onStartReading = {
+                    viewModel.closeBook()
+                    viewModel.beginSession(book)
+                },
+                onStatus = { status -> viewModel.setBookStatus(book, status) },
+                onPage = { page -> viewModel.updateBookPage(book, page) },
+                onRemove = { viewModel.removeBook(book) },
+                onClose = viewModel::closeBook
             )
         }
     }

@@ -26,8 +26,60 @@ public static class AddBookDialog
             Foreground = TodayPage.Brush("InkMuteBrush"),
         };
 
+        // Scan a book: the same on-device OCR that reads a page reads the ISBN
+        // printed beside the barcode. No barcode library, and the photograph is
+        // deleted as soon as it is read.
+        var scanButton = new Button
+        {
+            Content = "Scan a book",
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        var scanNote = new TextBlock
+        {
+            FontSize = 10,
+            Foreground = TodayPage.Brush("InkMuteBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            Text = "Hold the back cover up to the camera. Only the ISBN is kept.",
+        };
+        scanButton.Click += async (_, _) =>
+        {
+            scanButton.IsEnabled = false;
+            scanNote.Text = "Reading the cover…";
+            var scan = await PageScan.CaptureAsync();
+            scanButton.IsEnabled = true;
+            if (scan is null)
+            {
+                scanNote.Text = PageScan.UnavailableMessage;
+                return;
+            }
+            var isbn = PageScan.FindIsbn(scan.Text);
+            if (isbn is not null)
+            {
+                query.Text = isbn;
+                scanNote.Text = $"ISBN {isbn} read from the cover.";
+                return;
+            }
+            var guess = scan.Text
+                .Split('\n')
+                .Select(line => line.Trim())
+                .Where(line => line.Length is >= 3 and <= 60)
+                .OrderByDescending(line => line.Length)
+                .FirstOrDefault();
+            if (guess is not null)
+            {
+                query.Text = guess;
+                scanNote.Text = "No ISBN in the frame. Searching the words it could read.";
+            }
+            else
+            {
+                scanNote.Text = "Nothing readable in that frame. Try the back cover, in good light.";
+            }
+        };
+
         var body = new StackPanel { Spacing = 8, MinWidth = 420 };
         body.Children.Add(query);
+        body.Children.Add(scanButton);
+        body.Children.Add(scanNote);
         body.Children.Add(status);
         body.Children.Add(new ScrollViewer { Content = results, MaxHeight = 320 });
 

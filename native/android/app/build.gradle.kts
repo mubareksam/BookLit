@@ -12,8 +12,8 @@ android {
         applicationId = "com.booklit.reader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "1.5.0"
+        versionCode = 15
+        versionName = "1.7.0"
 
         // The deployment this build talks to. CI overrides it:
         //   ./gradlew assembleRelease -PbooklitBaseUrl=https://booklit.example
@@ -53,6 +53,9 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.3")
+    // On-device Latin OCR: the model ships inside the APK, so a scan works with
+    // no network and no frame ever leaves the phone.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.compose.foundation:foundation")

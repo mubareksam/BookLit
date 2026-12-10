@@ -1,6 +1,7 @@
 package com.booklit.reader.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,12 +54,30 @@ fun LibraryScreen(
 ) {
     val colors = paperInk
     var filter by remember { mutableStateOf("reading") }
-    val visible = books.filter {
-        when (filter) {
-            "reading" -> it.status == "reading"
-            "finished" -> it.status == "finished"
+    // Length and how far in: a shelf is browsed by feel, not only by status.
+    var length by remember { mutableStateOf("any") }
+    var progress by remember { mutableStateOf("any") }
+
+    val visible = books.filter { book ->
+        val statusOk = when (filter) {
+            "reading" -> book.status == "reading"
+            "finished" -> book.status == "finished"
             else -> true
         }
+        val lengthOk = when (length) {
+            "short" -> book.pageCount in 1..299
+            "medium" -> book.pageCount in 300..599
+            "long" -> book.pageCount >= 600
+            else -> true
+        }
+        val ratio = if (book.pageCount <= 0) 0.0 else book.currentPage.toDouble() / book.pageCount
+        val progressOk = when (progress) {
+            "started" -> ratio in 0.0001..0.33
+            "halfway" -> ratio > 0.33 && ratio < 0.7
+            "almost" -> ratio >= 0.7 && book.status != "finished"
+            else -> true
+        }
+        statusOk && lengthOk && progressOk
     }
 
     LazyColumn(
@@ -111,6 +130,23 @@ fun LibraryScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        item {
+            Reveal(index = 1) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterStrip(
+                        options = listOf("any" to "Any length", "short" to "Short", "medium" to "Medium", "long" to "Long"),
+                        selected = length,
+                        onSelect = { length = it }
+                    )
+                    FilterStrip(
+                        options = listOf("any" to "Any progress", "started" to "Started", "halfway" to "Halfway", "almost" to "Almost"),
+                        selected = progress,
+                        onSelect = { progress = it }
+                    )
                 }
             }
         }
@@ -187,6 +223,38 @@ fun LibraryScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * One row of filters, drawn as loose paper chips rather than a form control.
+ * Selecting the same chip twice clears it.
+ */
+@Composable
+private fun FilterStrip(
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit
+) {
+    val colors = paperInk
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEach { (value, label) ->
+            val active = selected == value
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(Radius.chip))
+                    .background(if (active) colors.accentSoft else colors.surface)
+                    .border(1.dp, if (active) colors.accent else colors.line, RoundedCornerShape(Radius.chip))
+                    .clickable { onSelect(if (active && value != "any") "any" else value) }
+                    .padding(horizontal = Space.sm, vertical = 6.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = BooklitType.small.copy(fontSize = 11.sp),
+                    color = if (active) colors.accentDeep else colors.inkSoft
+                )
             }
         }
     }

@@ -92,6 +92,17 @@ known copy and refusing to overwrite anything, which is the safe failure.
 `restoredAccounts` counts deletions the guard refused; a number above zero means
 it saved a reader from a bad write.
 
+Two more worth setting, because they gate features rather than polish:
+
+- `BOOKLIT_CHALLENGE_SECRET` — at least 16 characters. Signs the possession
+  challenges and their receipts. Without it the server generates a key at boot,
+  which works, but every challenge issued before a deploy stops verifying:
+  readers mid-session are simply asked again.
+- `BOOKLIT_REVIEW_KEY` — at least 12 characters. The key a moderator sends as
+  `x-booklit-review-key` to `/api/verify/review` to see and clear the queue of
+  scans that needed a human. Without it that endpoint answers 503 on purpose:
+  no key, no entry to readers' evidence.
+
 Optional, only if you want them:
 
 - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — Google sign-in. Whitelist
