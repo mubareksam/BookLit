@@ -10,7 +10,8 @@
     "test": "npx tsx scripts/verify-domain.ts && npx tsx scripts/verify-storage.ts && npx tsx scripts/verify-db.ts && npx tsx scripts/verify-auth.ts && npx tsx scripts/verify-native-apps.ts",
     "test:ui": "tsx --tsconfig tsconfig.scripts.json scripts/verify-ui.tsx",
     "db:report": "tsx scripts/db-report.ts",
-    "db:check": "tsx scripts/db-check.ts"
+    "db:check": "tsx scripts/db-check.ts",
+    "smoke": "tsx --tsconfig tsconfig.scripts.json scripts/smoke-api.ts"
   },
   "engines": {
     "node": ">=20.0.0"

@@ -113,9 +113,13 @@ export async function POST(req: NextRequest) {
   // An e-reader that only shows a percentage has no page numbers to move through;
   // its progress is proved by the pages turned in the app, which the seal reads.
   // Paper, and e-readers with pages, still have to move.
-  const percentOnlyReader =
-    body.medium === 'ebook' && (body.ereader?.pageTurns?.length ?? 0) > 0 && endPage === startPage;
-  if (endPage <= startPage && !percentOnlyReader) {
+  //
+  // This includes an e-reader session with *no* turns: it is a real thing a reader
+  // can submit — the app open, the book closed — and the seal should say so
+  // ("nothing was turned") rather than the route refusing to grade it. A refusal
+  // reads as a broken app; a rejected session reads as a verdict.
+  const ebookSession = body.medium === 'ebook' && Boolean(body.ereader);
+  if (endPage <= startPage && !ebookSession) {
     return NextResponse.json(
       {
         error: 'An end page past the start page is what proves you moved.',

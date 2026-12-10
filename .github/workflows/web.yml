@@ -1,0 +1,64 @@
+name: web
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+jobs:
+  web:
+    name: Web (type-check · unit · build · API smoke · UI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BOOKLIT_CHALLENGE_SECRET: ci-challenge-secret-0123456789
+      BOOKLIT_REVIEW_KEY: ci-review-key-0123456789
+      NEXT_TELEMETRY_DISABLED: '1'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      # The rules: scoring, the seal, storage, the database, sign-in, and the
+      # parity of both native clients with the TypeScript originals.
+      - name: Rules and invariants
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Start the server
+        run: |
+          npm start > /tmp/booklit-server.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/api/health > /dev/null; then
+              echo "server up after ${attempt}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "server did not start"
+          cat /tmp/booklit-server.log
+          exit 1
+
+      # The routes: every endpoint a client uses, against a real server.
+      - name: API smoke
+        run: SMOKE_BASE_URL=http://127.0.0.1:3000 npm run smoke
+
+      # The screens: the React UI driven against the same server.
+      - name: UI smoke
+        run: npm run test:ui
+
+      - name: Server log
+        if: failure()
+        run: cat /tmp/booklit-server.log || true

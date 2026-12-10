@@ -1,0 +1,385 @@
+/**
+ * The whole surface, against a running server.
+ *
+ * `npm test` proves the rules; this proves the routes. It registers an account,
+ * drives every endpoint a client uses, and checks the answers are the ones the
+ * apps rely on — a challenge join that reports `joined`, a turn-less e-reader
+ * session that comes back graded rather than refused, an export that carries the
+ * evidence, a delete that really deletes.
+ *
+ * Usage:  npm run dev   (in one terminal)
+ *         npm run smoke (in another)
+ *
+ * Env: SMOKE_BASE_URL (default http://127.0.0.1:3000), SMOKE_VERBOSE=1 to print
+ * every check rather than only the failures.
+ */
+
+const BASE = (process.env.SMOKE_BASE_URL ?? 'http://127.0.0.1:3000').replace(/\/$/, '');
+const VERBOSE = process.env.SMOKE_VERBOSE === '1';
+
+let cookie = '';
+let checks = 0;
+const failures: string[] = [];
+
+type Reply = { status: number; text: string; headers: Headers; json: () => any };
+
+async function call(
+  path: string,
+  body?: unknown,
+  method: 'GET' | 'POST' | 'DELETE' = body === undefined ? 'GET' : 'POST'
+): Promise<Reply> {
+  const response = await fetch(BASE + path, {
+    method,
+    headers: {
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(cookie ? { Cookie: cookie } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const setCookie = response.headers.get('set-cookie');
+  if (setCookie && /booklit/i.test(setCookie)) cookie = setCookie.split(';')[0];
+  const text = await response.text();
+  return {
+    status: response.status,
+    text,
+    headers: response.headers,
+    json: () => {
+      try {
+        return JSON.parse(text);
+      } catch {
+        return {};
+      }
+    },
+  };
+}
+
+function expect(label: string, got: unknown, want: unknown): void {
+  checks += 1;
+  const ok = typeof want === 'function' ? Boolean((want as (value: unknown) => boolean)(got)) : got === want;
+  if (!ok) failures.push(`${label}: got ${JSON.stringify(got)}, wanted ${String(want)}`);
+  if (VERBOSE || !ok) console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}: ${JSON.stringify(got)}`);
+}
+
+async function main() {
+  const stamp = String(Date.now()).slice(-6);
+  const handle = `smoke${stamp}`;
+
+  // ---- a server to talk to --------------------------------------------------
+  const health = await call('/api/health');
+  if (health.status !== 200) {
+    console.error(`No server at ${BASE} (health answered ${health.status}). Start one with \`npm run dev\`.`);
+    process.exit(1);
+  }
+  expect('health', health.status, 200);
+  expect('auth providers', (await call('/api/auth/providers')).status, 200);
+
+  // ---- an account -----------------------------------------------------------
+  const registration = {
+    email: `${handle}@booklit.test`,
+    username: handle,
+    displayName: 'Smoke Tester',
+    password: 'paper-ink-42',
+    timezone: 'UTC',
+    goalType: 'minutes_day',
+    goalTarget: 30,
+    preferredGenres: ['literary_fiction'],
+  };
+  const registered = await call('/api/auth/register', registration);
+  expect('register', registered.status, 200);
+  const userId = registered.json().user?.id as string;
+  expect('register returns an id', typeof userId === 'string' && userId.length > 0, true);
+
+  const duplicate = await call('/api/auth/register', registration);
+  expect('a duplicate account is refused', duplicate.status >= 400 && duplicate.status < 500, true);
+  expect('sign in with @username', (await call('/api/auth/token', { identifier: `@${handle}`, password: 'paper-ink-42' })).status, 200);
+
+  // ---- the shelf ------------------------------------------------------------
+  const added = await call('/api/books', {
+    action: 'add',
+    title: 'Smoke, or "Prose"',
+    author: 'A Reader',
+    pageCount: 320,
+    genre: ['literary_fiction'],
+    difficulty: 3,
+  });
+  expect('add a book', added.status, 200);
+  const book = added.json().book;
+  expect('a new book starts unread', book.current_page, 0);
+
+  const updated = await call('/api/books', {
+    action: 'update',
+    bookId: book.id,
+    status: 'reading',
+    currentPage: 12,
+    rating: 4,
+  });
+  expect('update a book', updated.status, 200);
+  expect('the page is kept', updated.json().book.current_page, 12);
+
+  // ---- scoring: honest and dishonest shapes ---------------------------------
+  const scoredAt = { startedAt: '2026-12-10T09:00:00Z', endedAt: '2026-12-10T09:30:00Z', monotonicSeconds: 1800 };
+  const score = (payload: Record<string, unknown>) =>
+    call('/api/sessions/score', { bookId: book.id, ...scoredAt, ...payload });
+
+  const turns = Array.from({ length: 16 }, (_, i) => ({ at: 60 + i * 105, page: 13 + i }));
+  const anchors = [
+    { page: 14, text: 'the harbour was still that morning', at: 420 },
+    { page: 21, text: 'she counted the stairs twice', at: 1260 },
+  ];
+
+  const sealed = await score({
+    medium: 'ebook',
+    startPage: 12,
+    endPage: 12,
+    ereader: { wallSeconds: 1800, foregroundSeconds: 1740, pageTurns: turns, anchors, probes: { asked: 3, passed: 3 } },
+  });
+  const sealedSession = sealed.json().session;
+  expect('a percent-only e-reader scores', sealed.status, 200);
+  expect('a percent-only e-reader verifies', sealedSession?.verified, true);
+  expect('its seal is sealed', sealedSession?.evidence?.ereaderSeal?.verdict, 'sealed');
+  expect('its turns are recorded as pages', sealedSession?.end_page - sealedSession?.start_page, 16);
+
+  const walkAway = await score({
+    medium: 'ebook',
+    startPage: 12,
+    endPage: 12,
+    ereader: { wallSeconds: 1800, foregroundSeconds: 1740, pageTurns: [], anchors: [], probes: { asked: 3, passed: 0 } },
+  });
+  expect('a walk-away is graded, not refused', walkAway.status, 200);
+  expect('a walk-away does not verify', walkAway.json().session?.verified, false);
+  expect('a walk-away credits nothing', Math.round(walkAway.json().session?.actual_minutes ?? -1), 0);
+
+  const mashed = await score({
+    medium: 'ebook',
+    startPage: 12,
+    endPage: 12,
+    ereader: {
+      wallSeconds: 1800,
+      foregroundSeconds: 1740,
+      pageTurns: turns,
+      anchors: [
+        { page: 14, text: 'asdf asdf asdf asdf', at: 420 },
+        { page: 21, text: 'zzzzzzzzzzzzzzzz', at: 1260 },
+      ],
+      probes: { asked: 3, passed: 3 },
+    },
+  });
+  expect('mashed checkpoints are graded', mashed.status, 200);
+  expect('mashed checkpoints thin the seal', mashed.json().session?.evidence?.ereaderSeal?.verdict, 'thin');
+  expect('mashed checkpoints do not verify', mashed.json().session?.verified, false);
+
+  expect(
+    'a paper session that did not move is refused',
+    (await score({ medium: 'physical', startPage: 12, endPage: 12 })).status,
+    400
+  );
+
+  const typed = await score({
+    medium: 'physical',
+    startPage: 20,
+    endPage: 44,
+    startLine: 'The morning came up over the harbour wall',
+    endLine: 'and the boats were already out on the water',
+  });
+  expect('a typed-lines session scores', typed.status, 200);
+  expect('typed lines are not a scan', typed.json().session?.verified, false);
+  expect('typed lines still credit minutes', (typed.json().session?.actual_minutes ?? 0) > 0, true);
+  expect(
+    'the evidence is stored beside the session',
+    Object.keys(typed.json().session?.evidence ?? {}).sort().join(','),
+    'digital,ereaderSeal,scan'
+  );
+
+  // ---- sync -----------------------------------------------------------------
+  const now = '2026-12-10T09:30:00Z';
+  const item = (entity: string, payload: Record<string, unknown>) => ({
+    id: payload.id,
+    user_id: userId,
+    entity,
+    operation: 'upsert',
+    payload,
+    created_at: now,
+    attempts: 0,
+  });
+  const synced = await call('/api/sync', {
+    items: [
+      item('session', sealedSession),
+      item('book', sealed.json().book),
+      item('note', {
+        id: `note-${stamp}`,
+        user_id: userId,
+        kind: 'sticky',
+        title: 'Smoke',
+        body: 'A note that should travel.',
+        color: 'ochre',
+        pinned: false,
+        created_at: now,
+        updated_at: now,
+      }),
+      item('profile', {
+        id: userId,
+        display_name: 'Smoke Tester II',
+        bio: 'Reads at night',
+        profile_visibility: 'readers',
+        reading_goal_target: 45,
+      }),
+    ],
+  });
+  expect('sync accepts a mixed batch', synced.status, 200);
+
+  const bucket = (await call('/api/sync')).json().syncedSnapshot ?? {};
+  expect('the session is stored', Boolean(bucket.sessions?.[sealedSession.id]), true);
+  expect('the note is stored', Boolean(bucket.notes?.[`note-${stamp}`]), true);
+  expect('the profile is written', bucket.profile?.reading_goal_target, 45);
+
+  // ---- the archive ----------------------------------------------------------
+  const archiveReply = await call('/api/account/export?format=json');
+  const archive = archiveReply.json();
+  expect('export json', archiveReply.status, 200);
+  expect(
+    'export names the file',
+    /booklit-archive-\d{4}-\d{2}-\d{2}\.json/.test(archiveReply.headers.get('content-disposition') ?? ''),
+    true
+  );
+  expect('export counts the session', (archive.totals?.sessions ?? 0) >= 1, true);
+  expect('export carries the evidence', Boolean(archive.sessions?.[0]?.evidence), true);
+
+  const csv = await call('/api/account/export?format=csv');
+  expect('export csv', csv.status, 200);
+  expect('the csv has a header and a row', csv.text.trim().split('\n').length >= 2, true);
+  expect('export refuses an unknown format', (await call('/api/account/export?format=xml')).status, 400);
+
+  // ---- discovery ------------------------------------------------------------
+  const discovery = await call('/api/discover?limit=4');
+  const found = discovery.json();
+  expect('discover', discovery.status, 200);
+  expect('discover answers with taste and lists', Boolean(found.taste) && Array.isArray(found.books), true);
+
+  // ---- the arena ------------------------------------------------------------
+  const created = await call('/api/challenges', {
+    action: 'create',
+    title: 'Smoke Challenge',
+    description: 'Ten minutes a day',
+    metric: 'verified_minutes',
+    targetValue: 120,
+    durationDays: 7,
+  });
+  expect('create a challenge', created.status, 200);
+  const challenge = created.json().challenge;
+
+  const joined = await call('/api/challenges', { action: 'join', challengeId: challenge.id });
+  expect('join a challenge', joined.status, 200);
+  expect('a join answers with the truth', joined.json().joined, true);
+
+  const challenges = await call('/api/challenges');
+  expect('list challenges', challenges.status, 200);
+  expect(
+    'the challenge shows me among its readers',
+    (challenges.json().challenges ?? []).some((row: any) =>
+      (row.participants ?? []).some((p: any) => p.userId === userId)
+    ),
+    true
+  );
+
+  expect('list duels', (await call('/api/duels')).status, 200);
+  const selfDuel = await call('/api/duels', {
+    action: 'create',
+    invitedUsername: handle,
+    title: 'A duel with myself',
+    metric: 'verified_minutes',
+    targetValue: 60,
+    durationHours: 24,
+  });
+  expect('a duel with yourself is refused', selfDuel.status >= 400, true);
+
+  // ---- the desk -------------------------------------------------------------
+  const feed = (await call('/api/social')).json();
+  expect('the feed answers', Array.isArray(feed.activityFeed), true);
+
+  // The desk is shared, so find *my* line on it rather than assuming the newest
+  // one is mine. A spark is an endorsement; nobody endorses themselves.
+  const myEvent = (feed.activityFeed ?? []).find((event: any) => event.actorUserId === userId);
+  expect('my verified session reaches the desk', Boolean(myEvent), true);
+  if (myEvent) {
+    expect(
+      'nobody sparks their own session',
+      (await call('/api/social', { action: 'toggle_spark', eventId: myEvent.id })).status,
+      403
+    );
+  }
+
+  expect(
+    'live-watch opens a room',
+    (await call('/api/live-watch', { action: 'create', title: 'Smoke Room', targetMinutes: 30 })).status,
+    200
+  );
+
+  // A transcript with no audio is not a voice check: the route must say so
+  // rather than pass it.
+  const speech = await verifySpeech('the harbour was still that morning');
+  expect('speech verification answers', speech.status, 200);
+  expect('a transcript alone is not a pass', speech.json().result === 'pass', false);
+  expect('no audio was processed', speech.json().audioBytesProcessed, 0);
+
+  // ---- authorisation --------------------------------------------------------
+  const anonymous = await fetch(BASE + '/api/sync');
+  expect('sync needs a session', anonymous.status, 401);
+  const anonymousExport = await fetch(BASE + '/api/account/export?format=json');
+  expect('export needs a session', anonymousExport.status, 401);
+
+  // ---- and the end of it ----------------------------------------------------
+  const deleted = await call('/api/sync', undefined, 'DELETE');
+  expect('delete the account', deleted.status, 200);
+  expect('export after delete', (await call('/api/account/export?format=json')).status, 401);
+  expect('sync after delete', (await call('/api/sync')).status, 401);
+
+  console.log('');
+  if (failures.length > 0) {
+    console.log(`${checks - failures.length}/${checks} checks passed.`);
+    for (const line of failures) console.log(`  - ${line}`);
+    process.exit(1);
+  }
+  console.log(`✓ ${checks} API checks passed against ${BASE}.`);
+}
+
+/**
+ * The speech route takes multipart, not JSON: the real client sends a clip and a
+ * transcript. Here the transcript stands alone, which the route must judge
+ * inconclusive rather than passed.
+ */
+async function verifySpeech(expected: string): Promise<Reply> {
+  const boundary = `----smoke${Date.now()}`;
+  const fields: Record<string, string> = {
+    expectedText: expected,
+    transcript: expected,
+    durationSeconds: '6.5',
+  };
+  const payload =
+    Object.entries(fields)
+      .map(([name, value]) => `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`)
+      .join('') + `--${boundary}--\r\n`;
+
+  const response = await fetch(BASE + '/api/verify-speech', {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
+    body: payload,
+  });
+  const text = await response.text();
+  return {
+    status: response.status,
+    text,
+    headers: response.headers,
+    json: () => {
+      try {
+        return JSON.parse(text);
+      } catch {
+        return {};
+      }
+    },
+  };
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

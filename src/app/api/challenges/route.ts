@@ -164,7 +164,12 @@ export async function POST(req: NextRequest) {
         writeServerStore(store);
       }
 
-      return NextResponse.json({ challenge: target });
+      // `joined` is what the native clients read: without it a successful join
+      // comes back looking like a failure on the phone ("Could not join").
+      return NextResponse.json({
+        joined: target.participants.some((p) => p.userId === user.id),
+        challenge: target,
+      });
     }
 
     if (body.action === 'record_verified_session') {
