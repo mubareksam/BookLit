@@ -235,7 +235,7 @@ npm test                  # domain, storage, sign-in and native-client invariant
 npm run build             # production build
 npm run dev               # in one terminal…
 npm run smoke             # …then in another: every API route, end to end
-npm run test:ui           # …and the React screens in jsdom
+npm run test:ui           # …and the React screens in jsdom (needs Node 22+)
 ```
 
 `npm run smoke` registers a throwaway reader, drives every route the clients use

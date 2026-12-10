@@ -9,7 +9,24 @@
  * Run the app first: `npm run dev`, then `npx tsx scripts/verify-ui.tsx`.
  */
 import assert from 'node:assert/strict';
-import { JSDOM } from 'jsdom';
+
+// jsdom 31 pulls undici 8, whose zstd interceptor needs `zlib.createZstdDecompress`
+// — Node 22.8 and later. On Node 20 the import dies with "Cannot read properties of
+// undefined (reading 'bind')", which says nothing useful, so say the useful thing.
+const nodeMajor = Number(process.versions.node.split('.')[0]);
+if (nodeMajor < 22) {
+  console.error(
+    `This UI smoke needs Node 22 or newer (running ${process.versions.node}). ` +
+      'jsdom 31 depends on undici 8, which uses zstd APIs older Node lacks. ' +
+      'The app itself runs on Node 20; only this test needs the newer runtime.'
+  );
+  process.exit(1);
+}
+
+// Required, not imported: the guard above has to run before jsdom is loaded, and
+// this script is compiled to CommonJS where top-level await is not available.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { JSDOM } = require('jsdom') as typeof import('jsdom');
 
 // Backs IndexedDB (Dexie) inside jsdom for this smoke test.
 import 'fake-indexeddb/auto';
