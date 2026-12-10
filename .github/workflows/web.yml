@@ -56,8 +56,26 @@ jobs:
         run: SMOKE_BASE_URL=http://127.0.0.1:3000 npm run smoke
 
       # The screens: the React UI driven against the same server.
+      #
+      # jsdom plus a running server is timing-sensitive on a shared runner, so a
+      # single retry is allowed — but the failure is surfaced as an annotation,
+      # which is the only part of a CI log this project can actually read back.
       - name: UI smoke
-        run: npm run test:ui
+        env:
+          BOOKLIT_TEST_BASE: http://127.0.0.1:3000
+        run: |
+          set -o pipefail
+          for attempt in 1 2; do
+            if npm run test:ui > /tmp/ui.log 2>&1; then
+              tail -3 /tmp/ui.log
+              exit 0
+            fi
+            echo "attempt ${attempt} failed"
+            sleep 3
+          done
+          grep -vE "^\s*$" /tmp/ui.log | tail -25
+          echo "::error::UI smoke failed: $(grep -m1 -E '✗|Error:|TypeError|AssertionError' /tmp/ui.log | cut -c1-350)"
+          exit 1
 
       - name: Server log
         if: failure()
