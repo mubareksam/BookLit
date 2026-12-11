@@ -146,10 +146,9 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
     // The server-rendered hero links here with ?signup=1 / ?guest=1, so the page
     // still does the right thing when JavaScript is slow or absent.
     if (params.get('signup') === '1') setMode('signup');
-    if (params.get('guest') === '1') {
-      enterGuestMode();
-      window.history.replaceState({}, '', window.location.pathname);
-    }
+    // The guest intent is handled once, in the shell's bootstrap, and only when
+    // no account is signed in. Doing it here too would log a signed-in reader
+    // out into a local shelf just because the landing flashed for a moment.
     const authError = params.get('auth_error');
     if (authError) {
       setErrorMsg(googleErrorMessage(authError));

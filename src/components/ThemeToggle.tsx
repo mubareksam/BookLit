@@ -87,7 +87,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const Icon = pref === 'system' ? MonitorSmartphone : ICONS[pref as Exclude<ThemePreference, 'system'>];
   const label =
     pref === 'system'
-      ? 'Follow the room'
+      ? 'System'
       : THEME_OPTIONS.find((option) => option.id === pref)?.label ?? 'Warm Paper';
 
   return (
@@ -165,7 +165,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
             }`}
           >
             <MonitorSmartphone className="w-3.5 h-3.5" />
-            Follow the room
+            System
             <span className="ml-auto text-[10px] text-ink-mute">system</span>
           </button>
           <p className="px-2 pt-2 pb-1 text-[10px] text-ink-mute leading-relaxed">

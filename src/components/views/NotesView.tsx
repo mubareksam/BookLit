@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { NotebookPen, Pin, PinOff, Plus, StickyNote, Trash2, X } from 'lucide-react';
 import { useBooklit } from '@/context/BooklitContext';
+import { PageHeader } from '@/components/ui/Spread';
 import {
   NoteColor,
   NoteFont,
@@ -49,55 +50,52 @@ export function NotesView() {
 
   return (
     <div className="space-y-6 pb-20 min-w-0">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--ink-mute)]">
-            <NotebookPen className="w-3 h-3" /> The margin
-          </div>
-          <h1 className="page-title">
-            Notes
-          </h1>
-          <p className="page-lede mt-1">
-            {stickies.length} stick{stickies.length === 1 ? 'y' : 'ies'} · {pages.length}{' '}
-            {pages.length === 1 ? 'note' : 'notes'}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="flex rounded-[4px] border border-[color:var(--line)] p-0.5" role="tablist">
-            {(
-              [
-                ['board', 'Board', StickyNote],
-                ['pages', 'Pages', NotebookPen],
-              ] as const
-            ).map(([id, label, Icon]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={tab === id}
-                onClick={() => setTab(id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                  tab === id
-                    ? 'bg-[color:var(--accent-soft)] text-[color:var(--accent-deep)]'
-                    : 'text-[color:var(--ink-mute)] hover:text-[color:var(--ink)]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {label}
-              </button>
-            ))}
-          </div>
+      <PageHeader
+        folio="04"
+        kicker="The margin"
+        title="Notes"
+        lede={`${stickies.length} stick${stickies.length === 1 ? 'y' : 'ies'} · ${pages.length} ${
+          pages.length === 1 ? 'note' : 'notes'
+        } pinned to the desk and the page.`}
+        actions={
           <button
             type="button"
             onClick={() => setComposer({ kind: tab === 'board' ? 'sticky' : 'note' })}
-            className="btn-ink !text-xs"
+            className="btn-ink"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             New
           </button>
-        </div>
-      </header>
+        }
+      />
+
+      <div className="flex items-center gap-5 border-b border-[color:var(--rule)]" role="tablist">
+        {(
+          [
+            ['board', 'Board', StickyNote],
+            ['pages', 'Pages', NotebookPen],
+          ] as const
+        ).map(([id, label, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`relative flex items-center gap-1.5 pb-2 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors ${
+              tab === id
+                ? 'text-[color:var(--ink)] font-semibold'
+                : 'text-[color:var(--ink-mute)] hover:text-[color:var(--ink-soft)]'
+            }`}
+          >
+            <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+            {label}
+            {tab === id && (
+              <span className="absolute -bottom-px inset-x-0 h-[2px] bg-[color:var(--accent)]" aria-hidden="true" />
+            )}
+          </button>
+        ))}
+      </div>
 
       {tab === 'board' ? (
         <section className="space-y-2">

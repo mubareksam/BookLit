@@ -20,6 +20,7 @@ import { useBooklit } from '@/context/BooklitContext';
 import { ReadingGoalType } from '@/lib/types';
 import { THEME_OPTIONS, applyThemePreference } from '@/lib/theme';
 import { InstallAppButton, usePwaInstallState } from '@/components/InstallAppButton';
+import { PageHeader } from '@/components/ui/Spread';
 
 export function SettingsAndPrivacyView() {
   const {
@@ -105,27 +106,56 @@ export function SettingsAndPrivacyView() {
 
   return (
     <div className="w-full space-y-5 pb-20 min-w-0 overflow-x-hidden">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
-        <div className="min-w-0">
-          <h1 className="page-title">Profile & Settings</h1>
-          <p className="page-lede mt-1">Account, verification rules, and data controls.</p>
-        </div>
+      <PageHeader
+        folio="11"
+        kicker="You"
+        title="Profile & Settings"
+        lede="The account, the look, the verification rules and what leaves this device."
+        actions={
+          <button
+            type="button"
+            onClick={() => signOutAccount()}
+            className="btn-ghost"
+          >
+            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+            Sign out
+          </button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={() => signOutAccount()}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[4px] card-paper text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 shrink-0"
+      <div className="grid lg:grid-cols-12 gap-6 items-start">
+        <nav
+          aria-label="Settings sections"
+          className="lg:col-span-3 lg:sticky lg:top-[86px] -mx-4 px-4 lg:mx-0 lg:px-0 overflow-x-auto no-scrollbar"
         >
-          <LogOut className="w-3.5 h-3.5" />
-          Sign Out
-        </button>
-      </div>
+          <ul className="flex lg:flex-col gap-1 min-w-max lg:min-w-0 border-b lg:border-b-0 lg:border-l border-[color:var(--rule)] pb-2 lg:pb-0">
+            {[
+              ['account', 'Account & goal'],
+              ['appearance', 'Appearance'],
+              ['verification', 'Verification'],
+              ['sign-in', 'Sign-in'],
+              ['data', 'Data & durability'],
+              ['danger', 'Danger zone'],
+            ].map(([id, label]) => (
+              <li key={id}>
+                <a
+                  href={`#${id}`}
+                  className="block px-3 py-1.5 whitespace-nowrap font-mono text-[9.5px] uppercase tracking-[0.12em] text-[color:var(--ink-mute)] hover:text-[color:var(--ink)] hover:bg-[color:var(--sheet)] lg:border-l-2 lg:border-transparent lg:hover:border-[color:var(--accent)] lg:-ml-px rounded-[3px] lg:rounded-none"
+                >
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <div className="lg:col-span-9 space-y-5 min-w-0">
 
       {/* Account & Reading Goal */}
       <form
+        id="account"
         onSubmit={saveAccountGoals}
-        className="rounded-[6px] card-paper p-4 sm:p-5 space-y-4 min-w-0"
+        className="scroll-mt-24 rounded-[6px] card-paper p-4 sm:p-5 space-y-4 min-w-0"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -263,7 +293,7 @@ export function SettingsAndPrivacyView() {
       </form>
 
       {/* App & Appearance */}
-      <div className="rounded-[6px] card-paper p-4 sm:p-5 space-y-3 min-w-0">
+      <div id="appearance" className="scroll-mt-24 rounded-[6px] card-paper p-4 sm:p-5 space-y-3 min-w-0">
         <div className="flex items-center gap-2 text-xs font-semibold">
           <Smartphone className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>App & Appearance</span>
@@ -352,7 +382,7 @@ export function SettingsAndPrivacyView() {
       </div>
 
       {/* Sign-in & password */}
-      <div className="rounded-[6px] card-paper p-4 sm:p-5 space-y-2 min-w-0">
+      <div id="sign-in" className="scroll-mt-24 rounded-[6px] card-paper p-4 sm:p-5 space-y-2 min-w-0">
         <div className="flex items-center gap-2 text-xs font-semibold">
           <KeyRound className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>Sign-in & Password</span>
@@ -394,6 +424,7 @@ export function SettingsAndPrivacyView() {
       </div>
 
       {/* Data durability */}
+      <span id="data" className="block scroll-mt-24" />
       <div className="rounded-[6px] card-paper p-4 sm:p-5 space-y-2 min-w-0">
         <div className="flex items-center gap-2 text-xs font-semibold">
           <Database className="w-4 h-4 text-spruce shrink-0" />
@@ -480,6 +511,7 @@ export function SettingsAndPrivacyView() {
       </div>
 
       {/* Danger Zone */}
+      <span id="danger" className="block scroll-mt-24" />
       <div className="rounded-[6px] border border-rose-500/25 bg-rose-500/5 p-4 sm:p-5 space-y-3 min-w-0">
         <div className="text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
           <Trash2 className="w-4 h-4 shrink-0" />
@@ -607,6 +639,8 @@ export function SettingsAndPrivacyView() {
           </div>
         </div>
       )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -4,7 +4,15 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Copy, KeyRound, Plus, Radio, Users, X } from 'lucide-react';
 import { useBooklit } from '@/context/BooklitContext';
 import { LiveWatchSession } from '@/lib/types';
+import { Empty, PageHeader, Panel } from '@/components/ui/Spread';
+import { useDialog } from '@/lib/useDialog';
 
+/**
+ * Live rooms — tables in the reading room.
+ *
+ * A room is a table: who is sitting at it, how long they have read, and a code
+ * to pull up a chair. Presence only — no camera, no microphone broadcast.
+ */
 export function LiveWatchView() {
   const { user, openSessionFlow } = useBooklit();
   const [rooms, setRooms] = useState<LiveWatchSession[]>([]);
@@ -13,6 +21,7 @@ export function LiveWatchView() {
   const [targetMinutes, setTargetMinutes] = useState(30);
   const [joinCode, setJoinCode] = useState('');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const dialogRef = useDialog(createOpen, () => setCreateOpen(false));
 
   const loadRooms = useCallback(async () => {
     try {
@@ -38,11 +47,7 @@ export function LiveWatchView() {
     const res = await fetch('/api/live-watch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'create',
-        title: title.trim(),
-        targetMinutes,
-      }),
+      body: JSON.stringify({ action: 'create', title: title.trim(), targetMinutes }),
     });
     if (res.ok) {
       setTitle('');
@@ -74,200 +79,233 @@ export function LiveWatchView() {
   };
 
   return (
-    <div className="space-y-5 pb-20 min-w-0">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="page-title">Live Rooms</h1>
-          <p className="page-lede mt-1">
-            Silent co-reading rooms—presence only, no camera or mic broadcast.
-          </p>
+    <div className="space-y-6 min-w-0">
+      <PageHeader
+        folio="10"
+        kicker="Read together"
+        title="Live rooms"
+        lede="Silent co-reading rooms: presence only, no camera or microphone broadcast."
+        actions={
+          <button type="button" onClick={() => setCreateOpen(true)} className="btn-ink">
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            Host a room
+          </button>
+        }
+      />
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-8 min-w-0 space-y-4">
+          {rooms.length === 0 ? (
+            <Empty
+              icon={<Radio className="w-6 h-6" aria-hidden="true" />}
+              title="No rooms open right now"
+              note="host a silent sprint and read alongside your tethers."
+              action={
+                <button type="button" onClick={() => setCreateOpen(true)} className="btn-ghost">
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Host a room
+                </button>
+              }
+            />
+          ) : (
+            <div className="card-paper overflow-hidden">
+              <div className="hidden md:grid grid-cols-[minmax(0,1fr)_120px_100px] items-center gap-3 px-4 py-2.5 border-b border-[color:var(--rule-strong)] font-mono text-[9px] uppercase tracking-[0.14em] text-[color:var(--ink-mute)]">
+                <span>Room</span>
+                <span>At the table</span>
+                <span className="text-right">Enter</span>
+              </div>
+              <ul className="divide-y divide-[color:var(--rule)]">
+                {rooms.map((rm) => {
+                  const inside = rm.participants.some((p) => p.userId === user.id);
+                  const isHost = rm.host_user_id === user.id;
+                  return (
+                    <li key={rm.id} className="px-4 py-3.5 min-w-0">
+                      <div className="grid md:grid-cols-[minmax(0,1fr)_120px_100px] md:items-center gap-x-3 gap-y-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--accent)] shrink-0" aria-hidden="true" />
+                            <h3 className="font-display text-[15px] font-semibold truncate">
+                              {rm.title}
+                            </h3>
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-2 font-mono text-[9.5px] uppercase tracking-[0.08em] text-[color:var(--ink-mute)]">
+                            <span>{rm.target_minutes}m sprint</span>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await navigator.clipboard.writeText(rm.room_code);
+                                setCopiedCode(rm.room_code);
+                                setTimeout(() => setCopiedCode(null), 2000);
+                              }}
+                              className="inline-flex items-center gap-1 border border-[color:var(--rule)] px-1.5 py-0.5 hover:border-[color:var(--rule-strong)]"
+                              title="Copy room code"
+                            >
+                              {copiedCode === rm.room_code ? (
+                                <Check className="w-2.5 h-2.5 text-[color:var(--accent)]" aria-hidden="true" />
+                              ) : (
+                                <Copy className="w-2.5 h-2.5" aria-hidden="true" />
+                              )}
+                              {rm.room_code}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {rm.participants.slice(0, 5).map((p) => (
+                            <span
+                              key={p.userId}
+                              title={`${p.displayName} · ${p.verifiedMinutesInRoom}m`}
+                              className="grid place-items-center w-6 h-6 rounded-[3px] bg-[color:var(--accent-soft)] text-[color:var(--accent-deep)] font-mono text-[9px] font-bold shrink-0"
+                            >
+                              {p.displayName.slice(0, 1).toUpperCase()}
+                            </span>
+                          ))}
+                          <span className="flex items-center gap-1 font-mono text-[9.5px] text-[color:var(--ink-mute)] ml-0.5">
+                            <Users className="w-3 h-3" aria-hidden="true" />
+                            {rm.participants.length}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-start md:justify-end gap-2">
+                          {inside ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openSessionFlow()}
+                                className="btn-ink !py-1.5 !px-2.5 !text-[11px]"
+                              >
+                                Start
+                              </button>
+                              {isHost && (
+                                <button
+                                  type="button"
+                                  onClick={() => completeRoom(rm.room_code)}
+                                  className="btn-quiet !text-[10.5px]"
+                                >
+                                  End
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => joinRoomByCode(rm.room_code)}
+                              className="btn-ghost !py-1.5 !px-2.5 !text-[11px]"
+                            >
+                              Join
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setCreateOpen(true)}
-          className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[4px] bg-emerald-600 text-xs font-semibold shrink-0"
-        >
-          <Plus className="w-4 h-4" />
-          Host Room
-        </button>
+        <aside className="lg:col-span-4 space-y-6 min-w-0">
+          <Panel title="Join with a code" bodyClassName="px-4 py-4">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                joinRoomByCode(joinCode);
+              }}
+              className="flex items-center gap-2"
+            >
+              <KeyRound className="w-4 h-4 text-[color:var(--ink-mute)] shrink-0" aria-hidden="true" />
+              <label htmlFor="room-code" className="sr-only">
+                Room code
+              </label>
+              <input
+                id="room-code"
+                type="text"
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                placeholder="RM-4K9A"
+                className="field !py-1.5 !text-[12px] font-mono uppercase"
+              />
+              <button type="submit" className="btn-ghost !py-2 shrink-0">
+                Join
+              </button>
+            </form>
+            <p className="mt-2 text-[10.5px] leading-snug text-[color:var(--ink-mute)]">
+              Codes are shared by the host. Everyone reads quietly; only presence and verified
+              minutes are shared.
+            </p>
+          </Panel>
+
+          <Panel title="Room rules" bodyClassName="px-4 py-3">
+            <ul className="space-y-2 text-[11px] leading-snug text-[color:var(--ink-soft)]">
+              <li>Camera and microphone are never broadcast.</li>
+              <li>Sessions count only while you are at the table.</li>
+              <li>The host ends the room; minutes stay in your log.</li>
+            </ul>
+          </Panel>
+        </aside>
       </div>
 
-      {/* Join by Room Code */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          joinRoomByCode(joinCode);
-        }}
-        className="rounded-[6px] card-paper px-3.5 py-2.5 flex items-center gap-2 max-w-md"
-      >
-        <KeyRound className="w-4 h-4 text-zinc-400 shrink-0" />
-        <input
-          type="text"
-          value={joinCode}
-          onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-          placeholder="Room code (e.g. RM-4K9A)"
-          className="flex-1 min-w-0 bg-transparent text-xs font-mono uppercase focus:outline-none"
-        />
-        <button
-          type="submit"
-          className="px-3 py-1.5 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold shrink-0"
-        >
-          Join
-        </button>
-      </form>
-
       {createOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 dialog-backdrop flex items-center justify-center p-4"
+          onClick={() => setCreateOpen(false)}
+        >
           <form
+            ref={dialogRef as unknown as React.RefObject<HTMLFormElement>}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="host-room-title"
+            onClick={(event) => event.stopPropagation()}
             onSubmit={createRoom}
-            className="w-full max-w-sm rounded-[8px] card-paper p-5 space-y-3.5 shadow-2xl"
+            className="w-full max-w-sm rounded-[6px] card-paper p-5 space-y-4 anim-rise"
           >
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold">Host Silent Reading Room</h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="host-room-title" className="font-display text-[17px] font-semibold">
+                Host a silent room
+              </h2>
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="p-1.5 rounded-lg text-zinc-400"
+                aria-label="Close"
+                className="btn-quiet !p-1.5"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-zinc-500 mb-1">Room Name *</label>
+              <label className="label-ink" htmlFor="room-title">
+                Room name *
+              </label>
               <input
+                id="room-title"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Evening 30-Min Sprint"
-                className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs"
+                placeholder="e.g. Evening 30-minute sprint"
+                className="field"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-zinc-500 mb-1">
-                Target Duration (mins)
+              <label className="label-ink" htmlFor="room-minutes">
+                Target duration (minutes)
               </label>
               <input
+                id="room-minutes"
                 type="number"
                 min={10}
                 max={180}
                 value={targetMinutes}
                 onChange={(e) => setTargetMinutes(Number(e.target.value) || 30)}
-                className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 font-mono text-xs"
+                className="field font-mono"
               />
             </div>
 
-            <button
-              type="submit"
-              className="btn-ink w-full py-2.5 rounded-[4px] bg-emerald-600 text-xs font-semibold"
-            >
-              Start Room
+            <button type="submit" className="btn-ink w-full">
+              Start the room
             </button>
           </form>
-        </div>
-      )}
-
-      {rooms.length === 0 ? (
-        <div className="rounded-[8px] border border-dashed border-zinc-200 dark:border-zinc-800 p-10 text-center space-y-3">
-          <Radio className="w-7 h-7 text-zinc-400 mx-auto" />
-          <div className="space-y-1">
-            <h3 className="text-sm font-semibold">No live rooms right now</h3>
-            <p className="text-xs text-zinc-500 max-w-xs mx-auto">
-              Host a silent reading sprint so signed-in members can read alongside you in real time.
-            </p>
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {rooms.map((rm) => {
-            const inside = rm.participants.some((p) => p.userId === user.id);
-            const isHost = rm.host_user_id === user.id;
-            return (
-              <div
-                key={rm.id}
-                className="rounded-[6px] card-paper p-5 space-y-3.5 min-w-0"
-              >
-                <div className="flex items-start justify-between gap-2 min-w-0">
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-bold truncate">{rm.title}</h3>
-                    <p className="text-xs text-zinc-500 truncate">
-                      {rm.target_minutes}m sprint ·{' '}
-                      <span className="inline-flex items-center gap-1">
-                        <Users className="w-3 h-3" /> {rm.participants.length}
-                      </span>
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(rm.room_code);
-                      setCopiedCode(rm.room_code);
-                      setTimeout(() => setCopiedCode(null), 2000);
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] font-mono shrink-0"
-                  >
-                    {copiedCode === rm.room_code ? (
-                      <Check className="w-3 h-3 text-emerald-600" />
-                    ) : (
-                      <Copy className="w-3 h-3 text-zinc-400" />
-                    )}
-                    {rm.room_code}
-                  </button>
-                </div>
-
-                <div className="space-y-1.5">
-                  {rm.participants.map((p) => (
-                    <div
-                      key={p.userId}
-                      className="flex items-center justify-between text-xs bg-zinc-50 dark:bg-zinc-800/70 rounded-[4px] px-3 py-2 min-w-0"
-                    >
-                      <span className="font-medium truncate">
-                        {p.displayName}{' '}
-                        <span className="text-zinc-400 font-mono">@{p.username}</span>
-                      </span>
-                      <span className="text-[11px] font-mono text-emerald-600 shrink-0 ml-2">
-                        {p.verifiedMinutesInRoom}m
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex gap-2">
-                  {inside ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => openSessionFlow()}
-                        className="btn-ink flex-1 py-2 rounded-[4px] bg-emerald-600 text-xs font-semibold"
-                      >
-                        Start Session
-                      </button>
-                      {isHost && (
-                        <button
-                          type="button"
-                          onClick={() => completeRoom(rm.room_code)}
-                          className="px-3 py-2 rounded-[4px] border border-zinc-200 dark:border-zinc-700 text-xs"
-                        >
-                          End Room
-                        </button>
-                      )}
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => joinRoomByCode(rm.room_code)}
-                      className="w-full py-2 rounded-[4px] bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold"
-                    >
-                      Join Room
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
         </div>
       )}
     </div>

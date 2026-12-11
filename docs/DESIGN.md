@@ -37,12 +37,18 @@ was previously 4.3:1 at 10px, which failed WCAG AA wherever it was used.
 - 1px rules do the work that shadows used to. A panel is `.card-paper`: flat
   sheet, one rule, a 2–3px hard offset shadow.
 - Corners are 3–6px. Nothing is pill-shaped except status dots and avatars.
-- The spine numbers every destination (`01`–`11`); the active tab is a piece of
-  the sheet pulled forward with the accent inked down its edge.
+- Navigation is a single folio bar: the five rooms you use daily sit in the bar,
+  and **Contents** opens the full index as a book's table of contents — every
+  destination numbered `01`–`11`, grouped, with one line on what it is for.
+- Pages begin with a folio line and a title, not a toolbar; the number follows
+  the reader through the bar, the index and the footer.
 - A `.ledger-head` is a small-caps label followed by a rule — it opens a panel
   without adding a second heading level.
 - `.ledger-row` uses a dotted leader between label and value, like a table of
   contents.
+- Lists that compare numbers are registers: a ruled table header, one row per
+  item, columns for shelf, progress, pages and action — not a grid of cards.
+  The library, sessions and reader directory all use this form.
 - `.stamp` is a rubber stamp: double rule, letterspaced caps, −1.4° rotation.
   It appears only where something is verified or at risk.
 
@@ -62,11 +68,28 @@ legacy `zinc` / `emerald` ramps, so screens written earlier follow the theme too
 The Eye-Care class is `.eye-care`, not `.sepia`: Tailwind ships a `.sepia` filter
 utility, and using that name applied a second sepia filter to the whole page.
 
-## Motion
+## Motion — ink, thread, stamp, leaf
 
-Motion only where it explains: 200–260ms view entry, a 100ms press on buttons,
-a stamp-press on verification. No bounce, no parallax, no transition on colour
-alone. `prefers-reduced-motion` disables all of it.
+The motion language is drawn from bookbinding, not from dashboards. Four motifs
+carry the whole app (`components/motion/Ink.tsx`):
+
+- **Ink** — a ruled progress line fills, nib first, in 900ms. Used on the
+  cover's book scale, today's goal in a session, and every register row.
+- **Thread** — a streak is a stitched spine: one knot per day, tied on a
+  dashed thread, the current day an open loop. Never tally marks. Hovering a
+  knot names the day and its minutes. Today shows the last seven; Sessions
+  shows four stitched rows of seven.
+- **Stamp** — verification lands as a rubber seal pressing onto the page, with
+  one faint ink bloom. Used when a session is verified or struck, and as the
+  mark on recap cards.
+- **Leaf** — views enter like a page turning from the fore-edge (320ms), and
+  the Contents index opens with a slight cover turn.
+
+Numbers that change (goal, streak, honest rate) turn like page numbers rather
+than ticking. Rows darken their fore-edge under the pointer — a two-pixel
+peel, not a hover card. Everything is CSS, nothing repeats information the
+static page does not state, and `prefers-reduced-motion` reduces all of it to
+an instant state change.
 
 ## Dialogs
 
