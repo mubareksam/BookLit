@@ -5,6 +5,7 @@ import { BookOpen, Play, Plus, Search, Star } from 'lucide-react';
 import { useBooklit } from '@/context/BooklitContext';
 import { Book, GENRE_META } from '@/lib/types';
 import { Empty, PageHeader } from '@/components/ui/Spread';
+import { InkRule } from '@/components/motion/Ink';
 
 const FILTERS: Array<{ id: 'all' | Book['status']; label: string }> = [
   { id: 'all', label: 'All' },
@@ -158,7 +159,7 @@ export function LibraryView() {
               return (
                 <li
                   key={book.id}
-                  className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_92px_150px_78px_104px] md:items-center gap-x-4 gap-y-3 px-4 py-3.5 hover:bg-[color:var(--sheet-2)]/40 transition-colors"
+                  className="row-peel grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_92px_150px_78px_104px] md:items-center gap-x-4 gap-y-3 px-4 py-3.5 hover:bg-[color:var(--sheet-2)]/40 transition-colors"
                 >
                   {/* Book */}
                   <div className="flex items-center gap-3 min-w-0">
@@ -214,12 +215,7 @@ export function LibraryView() {
 
                   {/* Progress */}
                   <div className="flex items-center gap-2">
-                    <div className="h-[5px] flex-1 bg-[color:var(--sheet-2)] border border-[color:var(--rule)] overflow-hidden">
-                      <div
-                        className="h-full bg-[color:var(--accent)]"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
+                    <InkRule pct={pct} thickness={5} ticks={false} className="flex-1" delay={80} />
                     <span className="font-mono tnum text-[9.5px] text-[color:var(--ink-mute)] w-8 text-right">
                       {pct}%
                     </span>

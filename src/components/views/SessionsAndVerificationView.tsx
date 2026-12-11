@@ -7,6 +7,7 @@ import { useBooklit } from '@/context/BooklitContext';
 import { formatMinutesHuman } from '@/lib/domain/speedModel';
 import { normalizeTrustScore } from '@/lib/domain/trust';
 import { Empty, PageHeader, Panel, StatStrip } from '@/components/ui/Spread';
+import { StreakThread } from '@/components/motion/Ink';
 
 /** The verified record: every session as a line in the ledger. */
 export function SessionsAndVerificationView() {
@@ -31,6 +32,14 @@ export function SessionsAndVerificationView() {
     () => Math.round(sessions.reduce((acc, s) => acc + s.actual_minutes, 0)),
     [sessions]
   );
+
+  const last28 = useMemo(() => {
+    return Array.from({ length: 28 }, (_, i) => {
+      const day = new Date();
+      day.setDate(day.getDate() - (27 - i));
+      return sessions.some((s) => new Date(s.ended_at).toDateString() === day.toDateString());
+    });
+  }, [sessions]);
 
   return (
     <div className="space-y-6 min-w-0">
@@ -119,32 +128,36 @@ export function SessionsAndVerificationView() {
                     return (
                       <li
                         key={s.id}
-                        className="grid grid-cols-1 md:grid-cols-[86px_minmax(0,1fr)_64px_64px_62px_72px] md:items-center gap-x-3 gap-y-1.5 px-4 py-3 hover:bg-[color:var(--sheet-2)]/40 transition-colors"
+                        className="row-peel grid grid-cols-1 md:grid-cols-[86px_minmax(0,1fr)_64px_64px_62px_72px] md:items-center gap-x-3 gap-y-1.5 px-4 py-3 hover:bg-[color:var(--sheet-2)]/40 transition-colors"
                       >
                         <span className="font-mono tnum text-[10.5px] text-[color:var(--ink-mute)] whitespace-nowrap">
                           {format(new Date(s.ended_at), 'd MMM · HH:mm')}
                         </span>
-                        <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
                           <button
                             type="button"
                             onClick={() => bk?.id && openSessionFlow(bk.id)}
-                            className="block max-w-full truncate text-left text-[12.5px] font-medium hover:text-[color:var(--accent)]"
+                            className="min-w-0 truncate text-left text-[12.5px] font-medium hover:text-[color:var(--accent)]"
                           >
                             {bk?.title ?? 'Book'}
                           </button>
-                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                            {s.challenge_eligible && (
-                              <span className="chip-accent">Challenge seal</span>
-                            )}
-                            {s.flags_json.slice(0, 2).map((f, idx) => (
-                              <span
-                                key={idx}
-                                className="font-mono text-[9px] uppercase tracking-[0.04em] text-[color:var(--ink-mute)]"
-                              >
-                                {f.label}
-                              </span>
-                            ))}
-                          </div>
+                          {s.challenge_eligible && (
+                            <span
+                              className="inline-flex items-center gap-0.5 font-mono text-[8.5px] uppercase tracking-[0.06em] text-[color:var(--accent)] shrink-0"
+                              title="Challenge seal: this session counted toward a challenge"
+                            >
+                              <CheckCircle2 className="w-2.5 h-2.5" aria-hidden="true" />
+                              seal
+                            </span>
+                          )}
+                          {s.flags_json.slice(0, 1).map((f, idx) => (
+                            <span
+                              key={idx}
+                              className="font-mono text-[8.5px] uppercase tracking-[0.04em] text-[color:var(--ink-mute)] shrink-0"
+                            >
+                              {f.label}
+                            </span>
+                          ))}
                         </div>
                         <span className="font-mono tnum text-[11px] md:text-right text-[color:var(--ink-soft)]">
                           <span className="md:hidden text-[9px] uppercase text-[color:var(--ink-mute)] mr-1">
@@ -185,6 +198,32 @@ export function SessionsAndVerificationView() {
         </div>
 
         <aside className="lg:col-span-3 space-y-6 min-w-0">
+          <Panel title="The binding" bodyClassName="px-4 py-4">
+            <p className="hand text-[18px] leading-snug mb-2">
+              every verified day is a knot in the spine.
+            </p>
+            <div className="space-y-1">
+              {[0, 1, 2, 3].map((week) => (
+                <StreakThread
+                  key={week}
+                  days={last28.slice(week * 7, week * 7 + 7)}
+                  titles={last28.slice(week * 7, week * 7 + 7).map((_, i) => {
+                    const day = new Date();
+                    day.setDate(day.getDate() - (27 - (week * 7 + i)));
+                    const minutes = sessions
+                      .filter((s) => new Date(s.ended_at).toDateString() === day.toDateString())
+                      .reduce((acc, s) => acc + s.actual_minutes, 0);
+                    return `${day.toDateString()} — ${Math.round(minutes)} min`;
+                  })}
+                  compact
+                />
+              ))}
+            </div>
+            <p className="mt-2 font-mono text-[9px] uppercase tracking-[0.1em] text-[color:var(--ink-mute)]">
+              {last28.filter(Boolean).length} of the last 28 days
+            </p>
+          </Panel>
+
           <Panel title="How a session earns trust" bodyClassName="px-4 py-3">
             <ol className="space-y-3">
               {[

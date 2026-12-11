@@ -31,6 +31,7 @@ import {
 import { computeRandomVoiceCheckProbability } from '@/lib/domain/verificationEngine';
 import { normalizeTrustScore } from '@/lib/domain/trust';
 import { useDialog } from '@/lib/useDialog';
+import { InkRule, StampSeal } from '@/components/motion/Ink';
 
 type FlowStep =
   | 'setup'
@@ -1179,6 +1180,29 @@ export function SessionRunnerModal() {
                   {String(liveSeconds % 60).padStart(2, '0')}
                 </div>
 
+                <div className="max-w-[260px] mx-auto">
+                  <InkRule
+                    pct={Math.min(
+                      100,
+                      (liveSeconds /
+                        Math.max(
+                          60,
+                          (user?.reading_goal_type === 'minutes_day'
+                            ? user.reading_goal_target
+                            : 30) * 60
+                        )) *
+                        100
+                    )}
+                    tone="paper"
+                    thickness={5}
+                    delay={0}
+                  />
+                  <p className="mt-1.5 font-mono text-[8.5px] uppercase tracking-[0.16em] text-zinc-500">
+                    ink toward {user?.reading_goal_type === 'minutes_day' ? user.reading_goal_target : 30}m
+                    goal
+                  </p>
+                </div>
+
                 <p className="text-[11px] text-zinc-400">
                   Lock your screen freely while reading—session draft is saved offline.
                 </p>
@@ -1587,6 +1611,23 @@ export function SessionRunnerModal() {
 
           {step === 'result' && completedResult && (
             <div className="space-y-4">
+              <div className="flex justify-center pt-1">
+                <StampSeal
+                  tone={completedResult.strike_issued ? 'danger' : 'accent'}
+                  top={
+                    completedResult.strike_issued
+                      ? 'Strike'
+                      : completedResult.verified
+                        ? 'Verified'
+                        : 'Logged'
+                  }
+                  main={normalizeTrustScore(
+                    completedResult.trust_score,
+                    completedResult.trust_scale
+                  )}
+                  bottom="of 1000"
+                />
+              </div>
               <div
                 className={`rounded-[6px] p-4 border ${
                   completedResult.strike_issued

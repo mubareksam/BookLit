@@ -273,13 +273,19 @@ export function BooklitShell() {
                     type="button"
                     onClick={() => go(id)}
                     aria-current={active ? 'page' : undefined}
-                    className={`relative px-3.5 text-[12px] transition-colors border-b-2 -mb-px ${
+                    className={`relative px-3.5 text-[12px] transition-colors border-b-2 border-transparent -mb-px ${
                       active
-                        ? 'border-[color:var(--accent)] text-[color:var(--ink)] font-semibold'
-                        : 'border-transparent text-[color:var(--ink-soft)] hover:text-[color:var(--ink)]'
+                        ? 'text-[color:var(--ink)] font-semibold'
+                        : 'text-[color:var(--ink-soft)] hover:text-[color:var(--ink)]'
                     }`}
                   >
                     {item.label}
+                    {active && (
+                      <span
+                        className="absolute left-2 right-2 -bottom-px h-[2px] bg-[color:var(--accent)] ink-under"
+                        aria-hidden="true"
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -373,7 +379,7 @@ export function BooklitShell() {
           </div>
         )}
 
-        <div key={activeView} className="view-enter">
+        <div key={activeView} className="leaf-in relative">
           {activeView === 'dashboard' && <DashboardView />}
           {activeView === 'social' && (guestLocked ? <GuestGate scope="social" /> : <SocialView />)}
           {activeView === 'challenges' &&
@@ -420,7 +426,7 @@ export function BooklitShell() {
             aria-modal="true"
             aria-labelledby="contents-title"
             onClick={(event) => event.stopPropagation()}
-            className="w-full max-w-4xl bg-[color:var(--paper)] lg:rounded-[8px] border-0 lg:border border-[color:var(--rule-strong)] shadow-paper-lift max-h-[100dvh] lg:max-h-[86dvh] overflow-y-auto anim-rise"
+            className="w-full max-w-4xl bg-[color:var(--paper)] lg:rounded-[8px] border-0 lg:border border-[color:var(--rule-strong)] shadow-paper-lift max-h-[100dvh] lg:max-h-[86dvh] overflow-y-auto page-turn-open"
           >
             <div className="sticky top-0 z-10 bg-[color:var(--paper)] border-b border-[color:var(--rule-strong)] px-5 lg:px-8 py-4 flex items-center justify-between gap-4">
               <div>

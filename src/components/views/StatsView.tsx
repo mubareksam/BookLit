@@ -137,26 +137,27 @@ export function StatsView() {
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           <div className="xl:col-span-8 overflow-x-auto">
             <div className="flex items-start gap-2 min-w-max">
-              <div className="grid grid-rows-7 gap-[3px] pt-0 font-mono text-[8px] text-[color:var(--ink-mute)]">
+              <div className="grid grid-rows-7 gap-[4px] pt-0 font-mono text-[8px] text-[color:var(--ink-mute)]">
                 {['M', '', 'W', '', 'F', '', 'S'].map((d, i) => (
-                  <span key={i} className="h-[11px] leading-[11px] w-3 text-right">
+                  <span key={i} className="h-[13px] leading-[13px] w-3 text-right">
                     {d}
                   </span>
                 ))}
               </div>
-              <div className="flex gap-[3px]">
+              <div className="flex gap-[4px]">
                 {heatmap.map((week, wi) => (
-                  <div key={wi} className="grid grid-rows-7 gap-[3px]">
-                    {week.map((day) => (
+                  <div key={wi} className="grid grid-rows-7 gap-[4px]">
+                    {week.map((day, di) => (
                       <span
                         key={day.date.toISOString()}
                         title={`${format(day.date, 'EEE d MMM')} — ${day.minutes} min`}
-                        className="w-[11px] h-[11px] border border-[color:var(--rule)]/70"
+                        className="w-[13px] h-[13px] border border-[color:var(--rule)]/70 ink-in"
                         style={{
                           backgroundColor:
                             day.level === 0
                               ? 'var(--sheet-2)'
                               : `color-mix(in srgb, var(--accent) ${day.level * 22}%, var(--sheet))`,
+                          animationDelay: `${wi * 12 + di * 2}ms`,
                         }}
                       />
                     ))}
@@ -200,14 +201,14 @@ export function StatsView() {
         <Panel title="Last 14 days · minutes" className="lg:col-span-7" bodyClassName="px-4 py-4">
           <div className="h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={last14} margin={{ top: 4, right: 4, bottom: 0, left: -18 }}>
+              <BarChart data={last14} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
                 <XAxis
                   dataKey="day"
                   tick={AXIS_TICK}
                   axisLine={{ stroke: 'var(--rule-strong)' }}
                   tickLine={false}
                 />
-                <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={34} />
+                <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={30} />
                 <Tooltip
                   cursor={{ fill: 'color-mix(in srgb, var(--accent) 8%, transparent)' }}
                   contentStyle={{

@@ -22,6 +22,7 @@ import { predictBookFinish } from '@/lib/domain/speedModel';
 import { computeReaderHonesty, normalizeTrustScore } from '@/lib/domain/trust';
 import { computeAchievementBadges } from '@/lib/domain/badges';
 import { Empty, Panel } from '@/components/ui/Spread';
+import { FlipNumber, InkRule, StreakThread } from '@/components/motion/Ink';
 
 /**
  * Today — the cover of the reading ledger.
@@ -117,6 +118,27 @@ export function DashboardView() {
     });
   }, [user, books, sessions, challenges, duels]);
 
+  const readDays = useMemo(() => {
+    return Array.from({ length: 7 }, (_, i) => {
+      const day = new Date();
+      day.setDate(day.getDate() - (6 - i));
+      return sessions.some((s) => isSameDay(new Date(s.ended_at), day));
+    });
+  }, [sessions]);
+
+  const dayTitles = useMemo(
+    () =>
+      Array.from({ length: 7 }, (_, i) => {
+        const day = new Date();
+        day.setDate(day.getDate() - (6 - i));
+        const minutes = sessions
+          .filter((s) => isSameDay(new Date(s.ended_at), day))
+          .reduce((acc, s) => acc + s.actual_minutes, 0);
+        return `${format(day, 'EEE d MMM')} — ${Math.round(minutes)} min`;
+      }),
+    [sessions]
+  );
+
   const today = new Date();
   const hour = today.getHours();
   const greeting = user?.display_name?.split(' ')[0]
@@ -165,7 +187,31 @@ export function DashboardView() {
             {primaryReading ? (
               <div className="mt-7 pt-5 border-t border-[color:var(--paper)]/20">
                 <div className="flex items-start justify-between gap-4">
-                  <div className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedBookId(primaryReading.id)}
+                    aria-label={`Open ${primaryReading.title}`}
+                    className="bookmark-card relative hidden sm:flex w-[62px] h-[88px] shrink-0 items-end p-2 pl-2.5 text-left overflow-hidden shadow-paper"
+                    style={{ backgroundColor: 'var(--paper)' }}
+                  >
+                    <span
+                      className="absolute inset-y-0 left-0 w-[4px]"
+                      style={{ backgroundColor: 'var(--accent-deep)' }}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className="bookmark-ribbon absolute top-0 right-1.5 w-[7px] h-[20px]"
+                      style={{
+                        backgroundColor: 'var(--accent-deep)',
+                        clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%)',
+                      }}
+                      aria-hidden="true"
+                    />
+                    <span className="relative font-display text-[9px] font-semibold leading-tight text-[color:var(--ink)] line-clamp-4">
+                      {primaryReading.title}
+                    </span>
+                  </button>
+                  <div className="min-w-0 flex-1">
                     <div className="font-mono text-[9px] uppercase tracking-[0.18em] text-[color:var(--paper)]/60">
                       Reading now
                     </div>
@@ -202,20 +248,13 @@ export function DashboardView() {
                     </span>
                     <span>{progress}%</span>
                   </div>
-                  <div className="mt-1.5 relative h-[10px] border border-[color:var(--paper)]/35">
-                    <div
-                      className="absolute inset-y-0 left-0"
-                      style={{ width: `${progress}%`, backgroundColor: 'var(--paper)' }}
-                    />
-                    <div
-                      className="absolute inset-0 opacity-40"
-                      aria-hidden="true"
-                      style={{
-                        backgroundImage:
-                          'repeating-linear-gradient(to right, transparent 0 calc(5% - 1px), var(--paper) calc(5% - 1px) 5%)',
-                      }}
-                    />
-                  </div>
+                  <InkRule
+                    pct={progress}
+                    tone="paper"
+                    thickness={10}
+                    className="mt-1.5"
+                    delay={420}
+                  />
                 </div>
 
                 <div className="mt-5 flex flex-wrap gap-2.5">
@@ -264,10 +303,15 @@ export function DashboardView() {
                 <figcaption className="font-mono text-[9px] uppercase tracking-[0.16em] text-[color:var(--paper)]/55">
                   Today’s goal
                 </figcaption>
-                <div className="mt-1 font-display text-[25px] sm:text-[30px] lg:text-[34px] font-semibold leading-none tnum">
-                  {dailyPct}
-                  <span className="text-[11px] sm:text-[13px] font-normal text-[color:var(--paper)]/55">%</span>
-                </div>
+                <FlipNumber
+                  value={dailyPct}
+                  className="mt-1 font-display text-[25px] sm:text-[30px] lg:text-[34px] font-semibold leading-none tnum"
+                  suffix={
+                    <span className="text-[11px] sm:text-[13px] font-normal text-[color:var(--paper)]/55">
+                      %
+                    </span>
+                  }
+                />
               </div>
               <span className="hidden lg:block font-mono text-[10px] tnum text-[color:var(--paper)]/60 pb-0.5">
                 {todayMinutes}/{dailyGoal}m
@@ -275,16 +319,24 @@ export function DashboardView() {
             </figure>
 
             <figure className="p-3.5 sm:p-6 lg:px-8 lg:py-6 flex lg:items-baseline lg:justify-between gap-2 border-r lg:border-r-0 lg:border-b border-[color:var(--paper)]/15">
-              <div>
+              <div className="min-w-0">
                 <figcaption className="font-mono text-[9px] uppercase tracking-[0.16em] text-[color:var(--paper)]/55">
                   Streak
                 </figcaption>
-                <div className="mt-1 font-display text-[25px] sm:text-[30px] lg:text-[34px] font-semibold leading-none tnum">
-                  {user?.streak_count ?? 0}
-                  <span className="text-[11px] sm:text-[13px] font-normal text-[color:var(--paper)]/55"> d</span>
+                <FlipNumber
+                  value={user?.streak_count ?? 0}
+                  className="mt-1 font-display text-[25px] sm:text-[30px] lg:text-[34px] font-semibold leading-none tnum"
+                  suffix={
+                    <span className="text-[11px] sm:text-[13px] font-normal text-[color:var(--paper)]/55">
+                      d
+                    </span>
+                  }
+                />
+                <div className="mt-2 max-w-[150px] opacity-95">
+                  <StreakThread days={readDays} titles={dayTitles} compact tone="paper" />
                 </div>
               </div>
-              <Flame className="hidden lg:block w-4 h-4 text-[color:var(--paper)]/45" aria-hidden="true" />
+              <Flame className="hidden lg:block w-4 h-4 text-[color:var(--paper)]/45 shrink-0" aria-hidden="true" />
             </figure>
 
             <figure className="p-3.5 sm:p-6 lg:px-8 lg:py-6 flex lg:items-baseline lg:justify-between gap-2">
@@ -292,12 +344,15 @@ export function DashboardView() {
                 <figcaption className="font-mono text-[9px] uppercase tracking-[0.16em] text-[color:var(--paper)]/55">
                   Honest rate
                 </figcaption>
-                <div className="mt-1 font-display text-[25px] sm:text-[30px] lg:text-[34px] font-semibold leading-none tnum">
-                  {honesty.score}
-                  <span className="hidden sm:inline text-[13px] font-normal text-[color:var(--paper)]/55">
-                    /1000
-                  </span>
-                </div>
+                <FlipNumber
+                  value={honesty.score}
+                  className="mt-1 font-display text-[25px] sm:text-[30px] lg:text-[34px] font-semibold leading-none tnum"
+                  suffix={
+                    <span className="hidden sm:inline text-[13px] font-normal text-[color:var(--paper)]/55">
+                      /1000
+                    </span>
+                  }
+                />
               </div>
               <ShieldCheck className="hidden lg:block w-4 h-4 text-[color:var(--paper)]/45" aria-hidden="true" />
             </figure>
@@ -366,12 +421,13 @@ export function DashboardView() {
                     {sessions
                       .slice(-5)
                       .reverse()
-                      .map((s) => {
+                      .map((s, rowIdx) => {
                         const bk = booksById.get(s.book_id);
                         return (
                           <tr
                             key={s.id}
-                            className="border-t border-[color:var(--rule)] text-[12px]"
+                            className="ink-in border-t border-[color:var(--rule)] text-[12px]"
+                            style={{ animationDelay: `${120 + rowIdx * 40}ms` }}
                           >
                             <td className="py-2.5 pr-3 font-mono tnum text-[color:var(--ink-mute)] whitespace-nowrap">
                               {format(new Date(s.ended_at), 'd MMM')}
