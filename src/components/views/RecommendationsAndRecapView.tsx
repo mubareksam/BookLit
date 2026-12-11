@@ -7,6 +7,7 @@ import { useBooklit } from '@/context/BooklitContext';
 import { generateBookRecommendations } from '@/lib/domain/recommendationEngine';
 import { isGuestUserId } from '@/lib/guest';
 import { DiscoveredBook, fetchDiscovery } from '@/lib/discoveryClient';
+import { PageHeader, Panel } from '@/components/ui/Spread';
 
 export function RecommendationsAndRecapView() {
   const { user, books, sessions, addBook, addTbrItem, notify } = useBooklit();
@@ -58,216 +59,245 @@ export function RecommendationsAndRecapView() {
   };
 
   return (
-    <div className="space-y-6 pb-20 min-w-0">
-      <div>
-        <h1 className="page-title">
-          Discover
-        </h1>
-        <p className="page-lede mt-1">
-          Shareable recap cards, and books matched to how you actually read.
-        </p>
-      </div>
+    <div className="space-y-8 min-w-0">
+      <PageHeader
+        folio="09"
+        kicker="Next reads · recaps"
+        title="Discover"
+        lede="Recap cards you can share, and books matched to how you actually read — not what is trending."
+      />
 
-      {/* Shareable Recap Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-        {recapCards.map((rc) => {
-          const shareText = `${user.display_name}’s ${rc.label} on Booklit — ${rc.mins} mins · ${rc.pages} pages (${rc.ratio}% verified).`;
-          return (
-            <div
-              key={rc.id}
-              className="rounded-[6px] bg-[color:var(--accent-deep)] text-[color:var(--paper)] p-5 space-y-3"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">
-                  {rc.label}
-                </span>
+      {/* Recaps */}
+      <section aria-labelledby="recaps-heading">
+        <div className="ledger-head">
+          <h2
+            id="recaps-heading"
+            className="font-mono text-[9.5px] uppercase tracking-[0.18em] text-[color:var(--ink-mute)]"
+          >
+            Your recaps
+          </h2>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {recapCards.map((rc) => {
+            const shareText = `${user.display_name}’s ${rc.label} on Booklit — ${rc.mins} mins · ${rc.pages} pages (${rc.ratio}% verified).`;
+            return (
+              <article key={rc.id} className="card-paper p-5 sm:p-6 relative overflow-hidden">
+                <div className="flex items-baseline justify-between gap-3">
+                  <div>
+                    <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-[color:var(--ink-mute)]">
+                      {rc.label}
+                    </div>
+                    <div className="mt-1 flex items-baseline gap-1.5">
+                      <span className="font-display text-[42px] font-semibold leading-none tnum">
+                        {rc.mins}
+                      </span>
+                      <span className="text-[11px] text-[color:var(--ink-mute)]">minutes</span>
+                    </div>
+                  </div>
+                  <span
+                    className="stamp"
+                    style={{ transform: 'rotate(1.4deg)' }}
+                    title={`${rc.ratio}% of sessions verified`}
+                  >
+                    {rc.ratio}% honest
+                  </span>
+                </div>
+
+                <dl className="mt-4 pt-2 border-t border-[color:var(--rule)]">
+                  <div className="ledger-row">
+                    <dt className="text-[11px] text-[color:var(--ink-soft)]">Pages turned</dt>
+                    <dd className="leader" aria-hidden="true" />
+                    <dd className="font-mono tnum text-[12px] font-semibold">{rc.pages}</dd>
+                  </div>
+                  <div className="ledger-row">
+                    <dt className="text-[11px] text-[color:var(--ink-soft)]">Verified sessions</dt>
+                    <dd className="leader" aria-hidden="true" />
+                    <dd className="font-mono tnum text-[12px] font-semibold">
+                      {rc.sessionsCount}
+                    </dd>
+                  </div>
+                </dl>
+
                 <button
                   type="button"
                   onClick={() => copySummary(rc.id, shareText)}
-                  className="inline-flex items-center gap-1 text-xs text-zinc-300 hover:text-white"
+                  className="mt-3 inline-flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-[color:var(--accent)] hover:underline"
                 >
                   {copiedId === rc.id ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    <Check className="w-3 h-3" aria-hidden="true" />
                   ) : (
-                    <Copy className="w-3.5 h-3.5" />
+                    <Copy className="w-3 h-3" aria-hidden="true" />
                   )}
-                  Share Text
+                  {copiedId === rc.id ? 'Copied' : 'Copy share text'}
                 </button>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 pt-1 text-center">
-                <div className="rounded-[4px] bg-white/5 p-2.5">
-                  <div className="font-mono text-sm font-bold">{rc.mins}m</div>
-                  <div className="text-[10px] text-zinc-400">Minutes</div>
-                </div>
-                <div className="rounded-[4px] bg-white/5 p-2.5">
-                  <div className="font-mono text-sm font-bold">{rc.pages}</div>
-                  <div className="text-[10px] text-zinc-400">Pages</div>
-                </div>
-                <div className="rounded-[4px] bg-white/5 p-2.5">
-                  <div className="font-mono text-sm font-bold text-emerald-400">{rc.ratio}%</div>
-                  <div className="text-[10px] text-zinc-400">Verified</div>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Recommendations */}
-      <div className="space-y-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-          Recommended Next Reads
-        </h2>
+      <section aria-labelledby="recs-heading">
+        <div className="ledger-head">
+          <h2
+            id="recs-heading"
+            className="font-mono text-[9.5px] uppercase tracking-[0.18em] text-[color:var(--ink-mute)] flex items-center gap-1.5"
+          >
+            <Sparkles className="w-3 h-3" aria-hidden="true" />
+            Matched to your shelf
+          </h2>
+        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          {recs.slice(0, 6).map((rec) => (
-            <div
-              key={rec.seed.catalogId}
-              className="rounded-[6px] card-paper p-4 flex flex-col justify-between gap-3 min-w-0"
-            >
-              <div className="flex gap-3 min-w-0">
-                <div
-                  className="w-11 h-14 rounded-[4px] shrink-0"
-                  style={{ backgroundColor: rec.seed.cover_color || '#065f46' }}
-                />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-bold truncate">{rec.seed.title}</h3>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
-                      {rec.score}%
+        {recs.length === 0 ? (
+          <p className="hand text-[19px] text-[color:var(--ink-soft)]">
+            add a book or two and the matcher has something to work with.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {recs.slice(0, 6).map((rec) => (
+              <article
+                key={rec.seed.catalogId}
+                className="card-paper flex flex-col min-w-0 overflow-hidden"
+              >
+                <div className="flex gap-3 p-4 min-w-0">
+                  <div
+                    className="w-[34px] h-[48px] shrink-0 flex items-end p-1 pl-1.5"
+                    style={{ backgroundColor: rec.seed.cover_color || 'var(--accent-deep)' }}
+                    aria-hidden="true"
+                  >
+                    <span className="font-display text-[6px] font-semibold leading-tight text-[color:var(--paper)] line-clamp-4">
+                      {rec.seed.title}
                     </span>
                   </div>
-                  <p className="text-xs text-zinc-500 truncate">
-                    {rec.seed.author} · {rec.seed.page_count}p
-                  </p>
-                  <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-1 line-clamp-2">
-                    {rec.rationale}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-[11px] font-mono text-zinc-400">
-                  ~{rec.formattedFinish} read
-                </span>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const created = await addBook({
-                      title: rec.seed.title,
-                      author: rec.seed.author,
-                      isbn: rec.seed.isbn || null,
-                      genre: rec.seed.genre,
-                      subgenre: rec.seed.subgenre,
-                      page_count: rec.seed.page_count,
-                      word_count_estimate: rec.seed.word_count_estimate,
-                      difficulty_band: rec.seed.difficulty_band,
-                      medium_default: 'physical',
-                      description: rec.seed.description,
-                      source: rec.seed.source,
-                      status: 'tbr',
-                      sample_passages: rec.seed.sample_passages,
-                    });
-                    await addTbrItem({ bookId: created.id });
-                  }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[4px] bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add to TBR
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Shelf picks from the shared catalogue */}
-      {shelfPicks.length > 0 && (
-        <section className="space-y-3">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ink-mute)] inline-flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5" />
-              Beyond your shelf
-            </h2>
-            <span className="text-[11px] text-[color:var(--ink-mute)]">
-              matched across the catalogue
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {shelfPicks.map((pick) => (
-              <article
-                key={pick.seed.catalogId}
-                className="rounded-[6px] card-paper p-4 flex flex-col justify-between gap-3 min-w-0 transition hover:-translate-y-0.5"
-              >
-                <div className="flex gap-3 min-w-0">
-                  <div
-                    className="w-2.5 shrink-0 rounded-full self-stretch"
-                    style={{ backgroundColor: pick.seed.cover_color || '#2F6B57' }}
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0">
-                    <div className="flex items-baseline gap-2 min-w-0">
-                      <h3 className="text-sm font-semibold truncate font-display">
-                        {pick.seed.title}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="font-display text-[15px] font-semibold leading-tight line-clamp-2">
+                        {rec.seed.title}
                       </h3>
-                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[color:var(--accent-soft)] text-[color:var(--accent-deep)] shrink-0">
-                        {pick.score}
+                      <span className="font-mono text-[10px] tnum text-[color:var(--accent)] shrink-0 pt-0.5">
+                        {rec.score}%
                       </span>
                     </div>
-                    <p className="text-[11.5px] text-[color:var(--ink-mute)] truncate">
-                      {pick.seed.author} · {pick.seed.page_count}p
-                    </p>
-                    <p className="text-[11.5px] text-[color:var(--ink-soft)] mt-1.5 line-clamp-2">
-                      {pick.reasons.join(' · ')}
+                    <p className="text-[10.5px] text-[color:var(--ink-mute)] truncate mt-0.5">
+                      {rec.seed.author} · {rec.seed.page_count}p
                     </p>
                   </div>
                 </div>
-
-                <div className="flex items-center justify-between gap-2 pt-0.5">
-                  <span className="text-[11px] font-mono text-[color:var(--ink-mute)]">
-                    ~{Math.max(1, Math.round(pick.estimatedMinutes / 60))}h at 238 wpm
+                <p className="px-4 text-[11px] text-[color:var(--ink-soft)] leading-snug line-clamp-2 flex-1">
+                  {rec.rationale}
+                </p>
+                <div className="mt-3 px-4 py-2.5 border-t border-[color:var(--rule)] flex items-center justify-between gap-2">
+                  <span className="font-mono text-[9.5px] uppercase tracking-[0.08em] text-[color:var(--ink-mute)]">
+                    ~{rec.formattedFinish}
                   </span>
                   <button
                     type="button"
-                    disabled={savingPick === pick.seed.catalogId}
                     onClick={async () => {
-                      setSavingPick(pick.seed.catalogId);
-                      try {
-                        const created = await addBook({
-                          title: pick.seed.title,
-                          author: pick.seed.author,
-                          isbn: pick.seed.isbn || null,
-                          genre: pick.seed.genre,
-                          subgenre: pick.seed.subgenre,
-                          page_count: pick.seed.page_count,
-                          word_count_estimate: pick.seed.word_count_estimate,
-                          difficulty_band: pick.seed.difficulty_band,
-                          medium_default: 'physical',
-                          description: pick.seed.description,
-                          source: pick.seed.source,
-                          status: 'tbr',
-                          sample_passages: pick.seed.sample_passages as never,
-                        });
-                        await addTbrItem({ bookId: created.id });
-                        setShelfPicks((prev) =>
-                          prev.filter((p) => p.seed.catalogId !== pick.seed.catalogId)
-                        );
-                        notify('Added to the pile', 'success');
-                      } catch {
-                        notify('Could not add that book', 'error');
-                      } finally {
-                        setSavingPick(null);
-                      }
+                      const created = await addBook({
+                        title: rec.seed.title,
+                        author: rec.seed.author,
+                        isbn: rec.seed.isbn || null,
+                        genre: rec.seed.genre,
+                        subgenre: rec.seed.subgenre,
+                        page_count: rec.seed.page_count,
+                        word_count_estimate: rec.seed.word_count_estimate,
+                        difficulty_band: rec.seed.difficulty_band,
+                        medium_default: 'physical',
+                        description: rec.seed.description,
+                        source: rec.seed.source,
+                        status: 'tbr',
+                        sample_passages: rec.seed.sample_passages,
+                      });
+                      await addTbrItem({ bookId: created.id });
                     }}
-                    className="btn-ink !text-[11.5px] !py-1.5"
+                    className="btn-ghost !py-1.5 !px-2.5 !text-[11px]"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    {savingPick === pick.seed.catalogId ? 'Adding…' : 'On the pile'}
+                    <Plus className="w-3 h-3" aria-hidden="true" />
+                    To the pile
                   </button>
                 </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Catalogue picks */}
+      {shelfPicks.length > 0 && (
+        <section aria-labelledby="beyond-heading">
+          <div className="ledger-head">
+            <h2
+              id="beyond-heading"
+              className="font-mono text-[9.5px] uppercase tracking-[0.18em] text-[color:var(--ink-mute)] flex items-center gap-1.5"
+            >
+              <Layers className="w-3 h-3" aria-hidden="true" />
+              Beyond your shelf
+            </h2>
+          </div>
+          <div className="card-paper divide-y divide-[color:var(--rule)]">
+            {shelfPicks.map((pick) => (
+              <article
+                key={pick.seed.catalogId}
+                className="flex flex-wrap sm:flex-nowrap items-center gap-3 px-4 py-3 min-w-0"
+              >
+                <span
+                  className="w-1 self-stretch shrink-0"
+                  style={{ backgroundColor: pick.seed.cover_color || 'var(--accent)' }}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline gap-2">
+                    <h3 className="font-display text-[14.5px] font-semibold truncate">
+                      {pick.seed.title}
+                    </h3>
+                    <span className="font-mono text-[9.5px] tnum text-[color:var(--accent)] shrink-0">
+                      {pick.score}
+                    </span>
+                  </div>
+                  <p className="text-[10.5px] text-[color:var(--ink-mute)] truncate">
+                    {pick.seed.author} · {pick.seed.page_count}p · {pick.reasons.join(' · ')}
+                  </p>
+                </div>
+                <span className="hidden sm:block font-mono text-[9.5px] text-[color:var(--ink-mute)] shrink-0">
+                  ~{Math.max(1, Math.round(pick.estimatedMinutes / 60))}h
+                </span>
+                <button
+                  type="button"
+                  disabled={savingPick === pick.seed.catalogId}
+                  onClick={async () => {
+                    setSavingPick(pick.seed.catalogId);
+                    try {
+                      const created = await addBook({
+                        title: pick.seed.title,
+                        author: pick.seed.author,
+                        isbn: pick.seed.isbn || null,
+                        genre: pick.seed.genre,
+                        subgenre: pick.seed.subgenre,
+                        page_count: pick.seed.page_count,
+                        word_count_estimate: pick.seed.word_count_estimate,
+                        difficulty_band: pick.seed.difficulty_band,
+                        medium_default: 'physical',
+                        description: pick.seed.description,
+                        source: pick.seed.source,
+                        status: 'tbr',
+                        sample_passages: pick.seed.sample_passages as never,
+                      });
+                      await addTbrItem({ bookId: created.id });
+                      setShelfPicks((prev) =>
+                        prev.filter((p) => p.seed.catalogId !== pick.seed.catalogId)
+                      );
+                      notify('Added to the pile', 'success');
+                    } catch {
+                      notify('Could not add that book', 'error');
+                    } finally {
+                      setSavingPick(null);
+                    }
+                  }}
+                  className="btn-ghost !py-1.5 !px-2.5 !text-[11px] shrink-0"
+                >
+                  <Plus className="w-3 h-3" aria-hidden="true" />
+                  {savingPick === pick.seed.catalogId ? 'Adding…' : 'On the pile'}
+                </button>
               </article>
             ))}
           </div>
