@@ -56,14 +56,9 @@ export function GuestGate({ scope }: { scope: 'social' | 'challenges' | 'live_wa
   const Icon = scope === 'social' ? Users : scope === 'challenges' ? Sparkles : scope === 'search' ? BookMarked : Feather;
 
   return (
-    <div className="relative overflow-hidden rounded-[22px] card-paper-lift px-5 py-7 sm:px-9 sm:py-9 min-w-0">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-10 -top-10 w-44 h-44 rounded-full opacity-[0.07]"
-        style={{ background: 'radial-gradient(circle, var(--ink) 0%, transparent 70%)' }}
-      />
+    <div className="relative overflow-hidden rounded-[6px] card-paper px-5 py-7 sm:px-9 sm:py-9 min-w-0">
       <div className="flex flex-col sm:flex-row sm:items-start gap-5">
-        <div className="shrink-0 grid place-items-center w-14 h-14 rounded-2xl border border-[color:var(--line)] bg-[color:var(--paper)] shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]">
+        <div className="shrink-0 grid place-items-center w-14 h-14 rounded-[6px] border border-[color:var(--line)] bg-[color:var(--paper)] shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]">
           <Icon className="w-6 h-6 text-[color:var(--accent)]" strokeWidth={1.6} />
         </div>
 

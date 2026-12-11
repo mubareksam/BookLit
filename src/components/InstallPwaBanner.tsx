@@ -81,7 +81,7 @@ export function InstallPwaAndNotificationBanners() {
   return (
     <div className="space-y-2.5 mb-4">
       {showInstallCard && (
-        <div className="rounded-xl border border-emerald-700/25 bg-emerald-500/5 dark:bg-emerald-900/20 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="rounded-[4px] border border-emerald-700/25 bg-emerald-500/5 dark:bg-emerald-900/20 px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="p-2 rounded-lg bg-emerald-700/15 text-emerald-700 dark:text-emerald-300 shrink-0">
               <Smartphone className="w-4 h-4" />
@@ -115,7 +115,7 @@ export function InstallPwaAndNotificationBanners() {
       )}
 
       {showFirstSessionNotificationBanner && (
-        <div className="rounded-xl border border-amber-600/30 bg-amber-500/10 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="rounded-[4px] border border-amber-600/30 bg-amber-500/10 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className="p-2 rounded-lg bg-amber-600/20 text-amber-800 dark:text-amber-300 shrink-0">
               <Bell className="w-4 h-4" />

@@ -111,12 +111,12 @@ export function TbrView() {
           <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--ink-mute)]">
             <Layers className="w-3 h-3" /> The pile
           </div>
-          <h1 className="font-display text-2xl sm:text-[28px] font-semibold tracking-tight leading-tight">
+          <h1 className="page-title">
             {activeTbr.length === 0
               ? 'Nothing waiting'
               : `${activeTbr.length} ${activeTbr.length === 1 ? 'book' : 'books'} waiting`}
           </h1>
-          <p className="text-xs text-[color:var(--ink-soft)] mt-0.5">
+          <p className="page-lede mt-1">
             {activeTbr.length > 0 && (
               <>
                 about {Math.max(1, Math.round(totalMinutes / 60))}h of reading
@@ -135,7 +135,7 @@ export function TbrView() {
         <button
           type="button"
           onClick={() => setAddBookModalOpen(true)}
-          className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl !text-xs shrink-0"
+          className="btn-ink shrink-0"
         >
           <BookPlus className="w-4 h-4" />
           Add to the pile
@@ -143,8 +143,8 @@ export function TbrView() {
       </header>
 
       {activeTbr.length === 0 ? (
-        <div className="rounded-[22px] border border-dashed border-[color:var(--line)] px-6 py-12 text-center">
-          <div className="mx-auto w-14 h-14 rounded-2xl border border-[color:var(--line)] bg-[color:var(--surface)] grid place-items-center rotate-[-3deg]">
+        <div className="empty-sheet max-w-xl mx-auto px-6 py-10 text-center">
+          <div className="mx-auto w-14 h-14 rounded-[6px] border border-[color:var(--line)] bg-[color:var(--surface)] grid place-items-center rotate-[-3deg]">
             <Layers className="w-6 h-6 text-[color:var(--ink-mute)]" strokeWidth={1.5} />
           </div>
           <p className="font-display text-lg font-semibold mt-4">The pile is clear</p>
@@ -171,7 +171,7 @@ export function TbrView() {
                     <div
                       key={item.id}
                       aria-hidden="true"
-                      className="absolute inset-x-3 sm:inset-x-6 top-0 h-[236px] sm:h-[220px] rounded-[20px] card-paper"
+                      className="absolute inset-x-3 sm:inset-x-6 top-0 h-[236px] sm:h-[220px] rounded-[6px] card-paper"
                       style={{
                         transform: `translateY(${depth * -13}px) scale(${1 - depth * 0.035}) rotate(${depth === 1 ? 1.6 : -2.2}deg)`,
                         opacity: depth === 2 ? 0.55 : 0.8,
@@ -245,7 +245,7 @@ export function TbrView() {
                   return (
                     <li
                       key={item.id}
-                      className="group flex items-stretch gap-0 rounded-xl border border-[color:var(--line)] bg-[color:var(--surface)]/70 overflow-hidden transition hover:border-[color:var(--line-strong)]"
+                      className="group flex items-stretch gap-0 rounded-[4px] border border-[color:var(--line)] bg-[color:var(--surface)]/70 overflow-hidden transition hover:border-[color:var(--line-strong)]"
                     >
                       <span
                         aria-hidden="true"
@@ -349,12 +349,12 @@ function PileCard({
         if (info.offset.x > 110) onOpen();
         else if (info.offset.x < -110) onSetAside();
       }}
-      className="absolute inset-x-3 sm:inset-x-6 top-0 h-[236px] sm:h-[220px] rounded-[20px] card-paper-lift cursor-grab active:cursor-grabbing touch-pan-y"
+      className="absolute inset-x-3 sm:inset-x-6 top-0 h-[236px] sm:h-[220px] rounded-[6px] card-paper-lift cursor-grab active:cursor-grabbing touch-pan-y"
     >
       {/* Direction cues live on the card, so the gesture explains itself. */}
       <motion.div
         style={{ opacity: openOpacity }}
-        className="pointer-events-none absolute inset-0 rounded-[20px] border-2 border-[color:var(--accent)] bg-[color:var(--accent-soft)]/40 flex items-center justify-center"
+        className="pointer-events-none absolute inset-0 rounded-[6px] border-2 border-[color:var(--accent)] bg-[color:var(--accent-soft)]/40 flex items-center justify-center"
       >
         <span className="inline-flex items-center gap-2 font-display text-lg font-semibold text-[color:var(--accent-deep)]">
           <Play className="w-5 h-5 fill-current" /> Open this one
@@ -362,7 +362,7 @@ function PileCard({
       </motion.div>
       <motion.div
         style={{ opacity: buryOpacity }}
-        className="pointer-events-none absolute inset-0 rounded-[20px] border-2 border-[color:var(--line-strong)] bg-[color:var(--paper)]/70 flex items-center justify-center"
+        className="pointer-events-none absolute inset-0 rounded-[6px] border-2 border-[color:var(--line-strong)] bg-[color:var(--paper)]/70 flex items-center justify-center"
       >
         <span className="inline-flex items-center gap-2 font-display text-lg font-semibold text-[color:var(--ink-soft)]">
           <Layers className="w-5 h-5" /> Bury it

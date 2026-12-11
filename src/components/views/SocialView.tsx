@@ -117,15 +117,15 @@ export function SocialView() {
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-lg sm:text-xl font-bold tracking-tight leading-tight">Feed</h1>
-          <p className="text-[11px] text-zinc-500 truncate">
+          <h1 className="page-title">Feed</h1>
+          <p className="page-lede mt-1 truncate">
             Verified reading from readers you tether
           </p>
         </div>
         <button
           type="button"
           onClick={refresh}
-          className="p-2 rounded-xl border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-900 transition shrink-0"
+          className="p-2 rounded-[4px] border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-900 transition shrink-0"
           aria-label="Refresh feed"
         >
           <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
@@ -207,7 +207,7 @@ export function SocialView() {
 
           {/* Matching, not just a directory: why these people, in their own words. */}
           {matches.length > 0 && (
-            <section className="rounded-2xl card-paper p-3.5 space-y-2.5">
+            <section className="rounded-[6px] card-paper p-3.5 space-y-2.5">
               <div className="flex items-baseline justify-between gap-2">
                 <h2 className="font-display text-[13px] font-semibold tracking-tight">
                   Readers like you
@@ -221,7 +221,7 @@ export function SocialView() {
                 {matches.map((reader) => (
                   <article
                     key={reader.userId}
-                    className="snap-start shrink-0 w-[214px] rounded-xl border border-[color:var(--line)] bg-[color:var(--paper)]/60 p-3 space-y-2"
+                    className="snap-start shrink-0 w-[214px] rounded-[4px] border border-[color:var(--line)] bg-[color:var(--paper)]/60 p-3 space-y-2"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
@@ -270,15 +270,15 @@ export function SocialView() {
 
           {/* Feed */}
           {activityFeed.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 p-8 text-center space-y-3">
-              <p className="text-xs text-zinc-500">
+            <div className="rounded-[6px] border border-dashed border-zinc-200 dark:border-zinc-800 p-8 text-center space-y-3">
+              <p className="page-lede mt-1">
                 Verified sessions, challenge launches and duel results land here the moment they
                 happen.
               </p>
               <button
                 type="button"
                 onClick={() => openSessionFlow()}
-                className="btn-ink px-3.5 py-2 rounded-xl bg-emerald-600 text-xs font-semibold"
+                className="btn-ink px-3.5 py-2 rounded-[4px] bg-emerald-600 text-xs font-semibold"
               >
                 Start a verified session
               </button>
@@ -290,7 +290,7 @@ export function SocialView() {
                 return (
                   <article
                     key={ev.id}
-                    className="rounded-2xl card-paper p-3.5 min-w-0"
+                    className="rounded-[6px] card-paper p-3.5 min-w-0"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <button
@@ -386,13 +386,13 @@ export function SocialView() {
           </div>
 
           {suggested.length > 0 && !readerSearch.trim() && (
-            <div className="rounded-2xl card-paper p-3 space-y-2">
+            <div className="rounded-[6px] card-paper p-3 space-y-2">
               <p className="text-[11px] font-semibold text-zinc-500">Suggested to tether</p>
               <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
                 {suggested.map((r) => (
                   <div
                     key={`sug-${r.userId}`}
-                    className="shrink-0 w-[132px] rounded-xl border border-zinc-200 dark:border-zinc-800 p-2.5 text-center space-y-1.5"
+                    className="shrink-0 w-[132px] rounded-[4px] border border-zinc-200 dark:border-zinc-800 p-2.5 text-center space-y-1.5"
                   >
                     <button
                       type="button"
@@ -417,7 +417,7 @@ export function SocialView() {
           )}
 
           {readers.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 p-8 text-center text-xs text-zinc-500">
+            <div className="rounded-[6px] border border-dashed border-zinc-200 dark:border-zinc-800 p-8 text-center text-xs text-zinc-500">
               {readerSearch.trim()
                 ? `No reader matches “${readerSearch.trim()}”. Try fewer letters.`
                 : 'No public readers yet — invite a friend and tether them here.'}
@@ -427,7 +427,7 @@ export function SocialView() {
               {readers.map((r) => (
                 <div
                   key={r.userId}
-                  className="rounded-2xl card-paper p-3 flex items-center gap-2.5 min-w-0"
+                  className="rounded-[6px] card-paper p-3 flex items-center gap-2.5 min-w-0"
                 >
                   <button
                     type="button"
@@ -456,7 +456,7 @@ export function SocialView() {
                   <button
                     type="button"
                     onClick={() => tether(r)}
-                    className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 ${
+                    className={`px-2.5 py-1.5 rounded-[4px] text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 ${
                       r.isFollowing
                         ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
                         : 'bg-emerald-600 text-white'
@@ -482,7 +482,7 @@ export function SocialView() {
           <button
             type="button"
             onClick={() => setActiveView('live_watch')}
-            className="w-full text-left rounded-2xl card-paper p-4 flex items-center gap-3"
+            className="w-full text-left rounded-[6px] card-paper p-4 flex items-center gap-3"
           >
             <div className="w-9 h-9 rounded-full bg-emerald-600/10 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
               <Radio className="w-4 h-4" />

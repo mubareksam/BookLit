@@ -128,10 +128,10 @@ export function ChallengesView() {
       {/* Header + My Profile Shortcut */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+          <h1 className="page-title">
             Competitive Arena
           </h1>
-          <p className="text-xs text-zinc-500">
+          <p className="page-lede mt-1">
             Live camera scans & voice seals required—zero image uploads.
           </p>
         </div>
@@ -140,7 +140,7 @@ export function ChallengesView() {
           <button
             type="button"
             onClick={() => setSelectedReaderUsername(user.username)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl card-paper text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[4px] card-paper text-xs font-semibold"
           >
             <Award className="w-3.5 h-3.5 text-emerald-600" />
             <span>
@@ -153,7 +153,7 @@ export function ChallengesView() {
             <button
               type="button"
               onClick={() => setCreateDuelOpen(true)}
-              className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
+              className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[4px] bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
             >
               <Swords className="w-3.5 h-3.5" />
               New 1v1 Duel
@@ -162,7 +162,7 @@ export function ChallengesView() {
             <button
               type="button"
               onClick={() => setCreateChallengeOpen(true)}
-              className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
+              className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[4px] bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
             >
               <Plus className="w-4 h-4" />
               New Challenge
@@ -173,7 +173,7 @@ export function ChallengesView() {
 
       {/* Sub-Navigation Pills */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-xl bg-zinc-200/70 dark:bg-zinc-900 p-1 gap-1 border border-zinc-200/80 dark:border-zinc-800">
+        <div className="inline-flex rounded-[4px] bg-zinc-200/70 dark:bg-zinc-900 p-1 gap-1 border border-zinc-200/80 dark:border-zinc-800">
           <button
             type="button"
             onClick={() => setSubTab('leaderboards')}
@@ -226,7 +226,7 @@ export function ChallengesView() {
       {incomingDuelInvites.map((inv) => (
         <div
           key={inv.id}
-          className="rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-4 flex flex-wrap items-center justify-between gap-3"
+          className="rounded-[6px] border border-emerald-500/35 bg-emerald-500/10 p-4 flex flex-wrap items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <Swords className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -246,14 +246,14 @@ export function ChallengesView() {
             <button
               type="button"
               onClick={() => declineDuel(inv.id)}
-              className="px-3 py-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-medium"
+              className="px-3 py-1.5 rounded-[4px] border border-zinc-300 dark:border-zinc-700 text-xs font-medium"
             >
               Decline
             </button>
             <button
               type="button"
               onClick={() => acceptDuel({ duelId: inv.id })}
-              className="btn-ink px-3.5 py-1.5 rounded-xl bg-emerald-600 text-xs font-semibold"
+              className="btn-ink px-3.5 py-1.5 rounded-[4px] bg-emerald-600 text-xs font-semibold"
             >
               Accept 1v1
             </button>
@@ -262,7 +262,7 @@ export function ChallengesView() {
       ))}
 
       {statusMsg && (
-        <div className="rounded-xl bg-rose-500/10 border border-rose-500/25 px-3.5 py-2.5 text-xs text-rose-600 dark:text-rose-400">
+        <div className="rounded-[4px] bg-rose-500/10 border border-rose-500/25 px-3.5 py-2.5 text-xs text-rose-600 dark:text-rose-400">
           {statusMsg}
         </div>
       )}
@@ -279,7 +279,7 @@ export function ChallengesView() {
               if (res.ok) setInviteInput('');
               else setStatusMsg(res.error || 'Invite code not found');
             }}
-            className="max-w-md rounded-2xl card-paper px-3.5 py-2 flex items-center gap-2"
+            className="max-w-md rounded-[6px] card-paper px-3.5 py-2 flex items-center gap-2"
           >
             <KeyRound className="w-4 h-4 text-zinc-400 shrink-0" />
             <input
@@ -298,7 +298,7 @@ export function ChallengesView() {
           </form>
 
           {challenges.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-zinc-200 dark:border-zinc-800 p-10 text-center space-y-3">
+            <div className="rounded-[8px] border border-dashed border-zinc-200 dark:border-zinc-800 p-10 text-center space-y-3">
               <Trophy className="w-7 h-7 text-emerald-600 mx-auto" />
               <div className="space-y-1">
                 <h3 className="text-sm font-semibold">No active challenges yet</h3>
@@ -309,7 +309,7 @@ export function ChallengesView() {
               <button
                 type="button"
                 onClick={() => setCreateChallengeOpen(true)}
-                className="btn-ink inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-xs font-semibold"
+                className="btn-ink inline-flex items-center gap-1.5 px-4 py-2 rounded-[4px] bg-emerald-600 text-xs font-semibold"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Create Challenge
@@ -322,7 +322,7 @@ export function ChallengesView() {
                 return (
                   <div
                     key={ch.id}
-                    className="rounded-2xl card-paper p-5 space-y-4 min-w-0"
+                    className="rounded-[6px] card-paper p-5 space-y-4 min-w-0"
                   >
                     <div className="flex items-start justify-between gap-2 min-w-0">
                       <div className="min-w-0">
@@ -401,7 +401,7 @@ export function ChallengesView() {
                         <button
                           type="button"
                           onClick={() => openSessionFlow(undefined, null, ch.id, null)}
-                          className="btn-ink w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
+                          className="btn-ink w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-[4px] bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
                         >
                           <Camera className="w-3.5 h-3.5" />
                           Scan & Compete
@@ -410,7 +410,7 @@ export function ChallengesView() {
                         <button
                           type="button"
                           onClick={() => joinChallenge({ challengeId: ch.id })}
-                          className="w-full sm:w-auto px-4 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold"
+                          className="w-full sm:w-auto px-4 py-2 rounded-[4px] bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold"
                         >
                           Join Challenge
                         </button>
@@ -436,7 +436,7 @@ export function ChallengesView() {
               if (res.ok) setDuelCodeInput('');
               else setStatusMsg(res.error || 'Duel code not found');
             }}
-            className="max-w-md rounded-2xl card-paper px-3.5 py-2 flex items-center gap-2"
+            className="max-w-md rounded-[6px] card-paper px-3.5 py-2 flex items-center gap-2"
           >
             <KeyRound className="w-4 h-4 text-zinc-400 shrink-0" />
             <input
@@ -455,7 +455,7 @@ export function ChallengesView() {
           </form>
 
           {duels.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-zinc-200 dark:border-zinc-800 p-10 text-center space-y-3">
+            <div className="rounded-[8px] border border-dashed border-zinc-200 dark:border-zinc-800 p-10 text-center space-y-3">
               <Swords className="w-7 h-7 text-emerald-600 mx-auto" />
               <div className="space-y-1">
                 <h3 className="text-sm font-semibold">No 1v1 Duels active</h3>
@@ -467,7 +467,7 @@ export function ChallengesView() {
               <button
                 type="button"
                 onClick={() => setCreateDuelOpen(true)}
-                className="btn-ink inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-xs font-semibold"
+                className="btn-ink inline-flex items-center gap-1.5 px-4 py-2 rounded-[4px] bg-emerald-600 text-xs font-semibold"
               >
                 <Swords className="w-3.5 h-3.5" />
                 Create 1v1 Duel
@@ -494,7 +494,7 @@ export function ChallengesView() {
                 return (
                   <div
                     key={d.id}
-                    className="rounded-2xl card-paper p-5 space-y-4 min-w-0"
+                    className="rounded-[6px] card-paper p-5 space-y-4 min-w-0"
                   >
                     <div className="flex items-start justify-between gap-2 min-w-0">
                       <div className="min-w-0">
@@ -603,7 +603,7 @@ export function ChallengesView() {
                         <button
                           type="button"
                           onClick={() => openSessionFlow(undefined, null, null, d.id)}
-                          className="btn-ink w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
+                          className="btn-ink w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-[4px] bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
                         >
                           <Camera className="w-3.5 h-3.5" />
                           Scan & Duel
@@ -613,7 +613,7 @@ export function ChallengesView() {
                         <button
                           type="button"
                           onClick={() => acceptDuel({ duelId: d.id })}
-                          className="w-full sm:w-auto px-4 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold"
+                          className="w-full sm:w-auto px-4 py-2 rounded-[4px] bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold"
                         >
                           Accept 1v1 Duel
                         </button>
@@ -632,7 +632,7 @@ export function ChallengesView() {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateChallenge}
-            className="w-full max-w-md rounded-3xl card-paper p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-md rounded-[8px] card-paper p-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">Create Verified Challenge</h2>
@@ -653,7 +653,7 @@ export function ChallengesView() {
                 value={chTitle}
                 onChange={(e) => setChTitle(e.target.value)}
                 placeholder="e.g. 7-Day Deep Reading Sprint"
-                className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs"
+                className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs"
               />
             </div>
 
@@ -666,7 +666,7 @@ export function ChallengesView() {
                 value={chDesc}
                 onChange={(e) => setChDesc(e.target.value)}
                 placeholder="e.g. Minimum 25 verified minutes daily"
-                className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs"
+                className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs"
               />
             </div>
 
@@ -680,7 +680,7 @@ export function ChallengesView() {
                     setChMetric(m);
                     setChTarget(m === 'verified_pages' ? 150 : 180);
                   }}
-                  className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs"
+                  className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs"
                 >
                   <option value="verified_minutes">Verified Minutes</option>
                   <option value="verified_pages">Verified Pages</option>
@@ -694,7 +694,7 @@ export function ChallengesView() {
                   max={10000}
                   value={chTarget}
                   onChange={(e) => setChTarget(Number(e.target.value) || 100)}
-                  className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 font-mono text-xs"
+                  className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 font-mono text-xs"
                 />
               </div>
             </div>
@@ -705,7 +705,7 @@ export function ChallengesView() {
                 <select
                   value={chDays}
                   onChange={(e) => setChDays(Number(e.target.value))}
-                  className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs"
+                  className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs"
                 >
                   <option value={3}>3 Days</option>
                   <option value={7}>7 Days</option>
@@ -718,7 +718,7 @@ export function ChallengesView() {
                 <select
                   value={chVisibility}
                   onChange={(e) => setChVisibility(e.target.value as 'public' | 'private')}
-                  className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs"
+                  className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs"
                 >
                   <option value="public">Public Board</option>
                   <option value="private">Invite Code Only</option>
@@ -728,7 +728,7 @@ export function ChallengesView() {
 
             <button
               type="submit"
-              className="btn-ink w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
+              className="btn-ink w-full py-3 rounded-[4px] bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
             >
               Launch Challenge
             </button>
@@ -741,7 +741,7 @@ export function ChallengesView() {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateDuel}
-            className="w-full max-w-md rounded-3xl card-paper p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-md rounded-[8px] card-paper p-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold flex items-center gap-1.5">
@@ -766,7 +766,7 @@ export function ChallengesView() {
                 value={duelInvitedUsername}
                 onChange={(e) => setDuelInvitedUsername(e.target.value)}
                 placeholder="e.g. @sami_reads"
-                className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 font-mono text-xs"
+                className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 font-mono text-xs"
               />
             </div>
 
@@ -779,7 +779,7 @@ export function ChallengesView() {
                 value={duelTitle}
                 onChange={(e) => setDuelTitle(e.target.value)}
                 placeholder="e.g. Weekend 90-Minute Showdown"
-                className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs"
+                className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs"
               />
             </div>
 
@@ -793,7 +793,7 @@ export function ChallengesView() {
                     setDuelMetric(m);
                     setDuelTarget(m === 'verified_pages' ? 80 : 90);
                   }}
-                  className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-2.5 py-2 text-xs"
+                  className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-2.5 py-2 text-xs"
                 >
                   <option value="verified_minutes">Minutes</option>
                   <option value="verified_pages">Pages</option>
@@ -807,7 +807,7 @@ export function ChallengesView() {
                   max={5000}
                   value={duelTarget}
                   onChange={(e) => setDuelTarget(Number(e.target.value) || 60)}
-                  className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-2.5 py-2 font-mono text-xs"
+                  className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-2.5 py-2 font-mono text-xs"
                 />
               </div>
               <div>
@@ -815,7 +815,7 @@ export function ChallengesView() {
                 <select
                   value={duelHours}
                   onChange={(e) => setDuelHours(Number(e.target.value))}
-                  className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-2.5 py-2 text-xs"
+                  className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-2.5 py-2 text-xs"
                 >
                   <option value={24}>24 Hours</option>
                   <option value={72}>3 Days</option>
@@ -826,7 +826,7 @@ export function ChallengesView() {
 
             <button
               type="submit"
-              className="btn-ink w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
+              className="btn-ink w-full py-3 rounded-[4px] bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
             >
               Send 1v1 Duel
             </button>

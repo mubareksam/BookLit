@@ -60,7 +60,7 @@ export function RecoveryCodeSheet({
       aria-modal="true"
       aria-labelledby="recovery-code-title"
     >
-      <div className="w-full max-w-md rounded-t-3xl sm:rounded-3xl card-paper-lift p-5 space-y-4 max-h-[90vh] overflow-y-auto pb-[calc(env(safe-area-inset-bottom)+1.25rem)]">
+      <div className="w-full max-w-md rounded-t-[8px] sm:rounded-[8px] card-paper-lift p-5 space-y-4 max-h-[90vh] overflow-y-auto pb-[calc(env(safe-area-inset-bottom)+1.25rem)]">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="w-9 h-9 rounded-full bg-emerald-600/12 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
@@ -90,7 +90,7 @@ export function RecoveryCodeSheet({
           no email delivery needed. Write it on paper, not only in a screenshot.
         </p>
 
-        <div className="rounded-2xl border border-dashed border-emerald-600/40 bg-emerald-600/[0.06] px-4 py-3.5 text-center">
+        <div className="rounded-[6px] border border-dashed border-emerald-600/40 bg-emerald-600/[0.06] px-4 py-3.5 text-center">
           <div className="text-[10px] uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-400 font-semibold">
             Recovery code
           </div>
@@ -110,7 +110,7 @@ export function RecoveryCodeSheet({
           </button>
         </div>
 
-        <label className="flex items-start gap-2.5 rounded-xl bg-zinc-100/70 dark:bg-zinc-800/60 px-3 py-2.5 cursor-pointer">
+        <label className="flex items-start gap-2.5 rounded-[4px] bg-zinc-100/70 dark:bg-zinc-800/60 px-3 py-2.5 cursor-pointer">
           <input
             type="checkbox"
             checked={confirmed}

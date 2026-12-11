@@ -28,7 +28,7 @@ export function ToastHost() {
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className={`pointer-events-auto w-full max-w-sm rounded-2xl border px-3.5 py-2.5 shadow-lg backdrop-blur-md flex items-start gap-2.5 animate-[toast-in_180ms_ease-out] ${
+          className={`pointer-events-auto w-full max-w-sm rounded-[6px] border px-3.5 py-2.5 shadow-lg backdrop-blur-md flex items-start gap-2.5 animate-[toast-in_180ms_ease-out] ${
             TONE_STYLES[toast.tone ?? 'info'] ?? TONE_STYLES.info
           }`}
         >

@@ -30,14 +30,14 @@ export function SessionsAndVerificationView() {
     <div className="space-y-5 pb-20 min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Sessions & Trust</h1>
-          <p className="text-xs text-zinc-500">Live page scans, pace matching, and voice seals.</p>
+          <h1 className="page-title">Sessions & Trust</h1>
+          <p className="page-lede mt-1">Live page scans, pace matching, and voice seals.</p>
         </div>
 
         <button
           type="button"
           onClick={() => openSessionFlow()}
-          className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-xs font-semibold shrink-0"
+          className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[4px] bg-emerald-600 text-xs font-semibold shrink-0"
         >
           <Play className="w-3.5 h-3.5 fill-current" />
           New Session
@@ -45,20 +45,20 @@ export function SessionsAndVerificationView() {
       </div>
 
       <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-2xl card-paper p-4">
+        <div className="rounded-[6px] card-paper p-4">
           <div className="text-[11px] text-zinc-500">Honest Rate</div>
           <div className="font-mono text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
             {avgTrust}
             <span className="text-[10px] font-normal text-zinc-400">/1000</span>
           </div>
         </div>
-        <div className="rounded-2xl card-paper p-4">
+        <div className="rounded-[6px] card-paper p-4">
           <div className="text-[11px] text-zinc-500">Verified</div>
           <div className="font-mono text-xl font-bold mt-0.5">
             {verifiedCount}/{sessions.length}
           </div>
         </div>
-        <div className="rounded-2xl card-paper p-4">
+        <div className="rounded-[6px] card-paper p-4">
           <div className="text-[11px] text-zinc-500">Open Strikes</div>
           <div className="font-mono text-xl font-bold mt-0.5">{activeStrikes.length}</div>
         </div>
@@ -70,7 +70,7 @@ export function SessionsAndVerificationView() {
         return (
           <div
             key={st.id}
-            className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 flex flex-wrap items-center justify-between gap-3"
+            className="rounded-[6px] border border-amber-500/30 bg-amber-500/10 p-4 flex flex-wrap items-center justify-between gap-3"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
@@ -87,7 +87,7 @@ export function SessionsAndVerificationView() {
             <button
               type="button"
               onClick={() => openSessionFlow(st.book_id, st.id)}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-semibold shrink-0"
+              className="px-3.5 py-1.5 rounded-[4px] bg-amber-600 text-white text-xs font-semibold shrink-0"
             >
               Cure Now
             </button>
@@ -96,9 +96,9 @@ export function SessionsAndVerificationView() {
       })}
 
       {sessions.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-zinc-200 dark:border-zinc-800 p-10 text-center space-y-2">
+        <div className="rounded-[8px] border border-dashed border-zinc-200 dark:border-zinc-800 p-10 text-center space-y-2">
           <ShieldCheck className="w-7 h-7 text-zinc-400 mx-auto" />
-          <p className="text-xs text-zinc-500">
+          <p className="page-lede mt-1">
             Completed sessions appear here with pace telemetry and verification badges.
           </p>
         </div>
@@ -110,7 +110,7 @@ export function SessionsAndVerificationView() {
             return (
               <div
                 key={s.id}
-                className="rounded-2xl card-paper p-4 space-y-2 min-w-0"
+                className="rounded-[6px] card-paper p-4 space-y-2 min-w-0"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                   <div className="min-w-0">

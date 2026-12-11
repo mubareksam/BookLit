@@ -66,7 +66,7 @@ export function InstallAppButton({
           title="Install Booklit app"
           className={
             className ||
-            'p-2 rounded-xl border border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition'
+            'p-2 rounded-[4px] border border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition'
           }
         >
           <Download className="w-4 h-4" />
@@ -79,7 +79,7 @@ export function InstallAppButton({
           onClick={startInstall}
           className={
             className ||
-            'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition'
+            'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition'
           }
         >
           <Download className="w-3.5 h-3.5" />
@@ -93,7 +93,7 @@ export function InstallAppButton({
           onClick={startInstall}
           className={
             className ||
-            'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-left'
+            'w-full flex items-center gap-3 px-3 py-2.5 rounded-[4px] text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-left'
           }
         >
           <Download className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -117,10 +117,10 @@ export function InstallAppButton({
           aria-modal="true"
           aria-label="Install Booklit"
         >
-          <div className="w-full max-w-md rounded-t-3xl sm:rounded-3xl card-paper shadow-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto">
+          <div className="w-full max-w-md rounded-t-[8px] sm:rounded-[8px] card-paper shadow-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
+                <span className="p-2 rounded-[4px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
                   <Smartphone className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
@@ -147,7 +147,7 @@ export function InstallAppButton({
                   const outcome = await promptPwaInstall();
                   if (outcome === 'accepted' || outcome === 'installed') setSheetOpen(false);
                 }}
-                className="btn-ink w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold inline-flex items-center justify-center gap-2"
+                className="btn-ink w-full py-2.5 rounded-[4px] bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold inline-flex items-center justify-center gap-2"
               >
                 <Download className="w-4 h-4" />
                 Install now
@@ -169,7 +169,7 @@ export function InstallAppButton({
             </ol>
 
             {state.platform === 'ios' && (
-              <div className="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2.5 flex items-start gap-2 text-[11px] text-zinc-600 dark:text-zinc-300">
+              <div className="rounded-[4px] bg-zinc-50 dark:bg-zinc-800/60 px-3 py-2.5 flex items-start gap-2 text-[11px] text-zinc-600 dark:text-zinc-300">
                 <Share className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
                 <span>
                   iOS only allows installing from Safari. If you’re in another browser, open this page
@@ -181,7 +181,7 @@ export function InstallAppButton({
             <button
               type="button"
               onClick={() => setSheetOpen(false)}
-              className="w-full py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-medium"
+              className="w-full py-2.5 rounded-[4px] border border-zinc-200 dark:border-zinc-700 text-xs font-medium"
             >
               Got it
             </button>

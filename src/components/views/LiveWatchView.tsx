@@ -77,8 +77,8 @@ export function LiveWatchView() {
     <div className="space-y-5 pb-20 min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Live Rooms</h1>
-          <p className="text-xs text-zinc-500">
+          <h1 className="page-title">Live Rooms</h1>
+          <p className="page-lede mt-1">
             Silent co-reading rooms—presence only, no camera or mic broadcast.
           </p>
         </div>
@@ -86,7 +86,7 @@ export function LiveWatchView() {
         <button
           type="button"
           onClick={() => setCreateOpen(true)}
-          className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-xs font-semibold shrink-0"
+          className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[4px] bg-emerald-600 text-xs font-semibold shrink-0"
         >
           <Plus className="w-4 h-4" />
           Host Room
@@ -99,7 +99,7 @@ export function LiveWatchView() {
           e.preventDefault();
           joinRoomByCode(joinCode);
         }}
-        className="rounded-2xl card-paper px-3.5 py-2.5 flex items-center gap-2 max-w-md"
+        className="rounded-[6px] card-paper px-3.5 py-2.5 flex items-center gap-2 max-w-md"
       >
         <KeyRound className="w-4 h-4 text-zinc-400 shrink-0" />
         <input
@@ -121,7 +121,7 @@ export function LiveWatchView() {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <form
             onSubmit={createRoom}
-            className="w-full max-w-sm rounded-3xl card-paper p-5 space-y-3.5 shadow-2xl"
+            className="w-full max-w-sm rounded-[8px] card-paper p-5 space-y-3.5 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">Host Silent Reading Room</h2>
@@ -141,7 +141,7 @@ export function LiveWatchView() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Evening 30-Min Sprint"
-                className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs"
+                className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs"
               />
             </div>
 
@@ -155,13 +155,13 @@ export function LiveWatchView() {
                 max={180}
                 value={targetMinutes}
                 onChange={(e) => setTargetMinutes(Number(e.target.value) || 30)}
-                className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 font-mono text-xs"
+                className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 font-mono text-xs"
               />
             </div>
 
             <button
               type="submit"
-              className="btn-ink w-full py-2.5 rounded-xl bg-emerald-600 text-xs font-semibold"
+              className="btn-ink w-full py-2.5 rounded-[4px] bg-emerald-600 text-xs font-semibold"
             >
               Start Room
             </button>
@@ -170,7 +170,7 @@ export function LiveWatchView() {
       )}
 
       {rooms.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-zinc-200 dark:border-zinc-800 p-10 text-center space-y-3">
+        <div className="rounded-[8px] border border-dashed border-zinc-200 dark:border-zinc-800 p-10 text-center space-y-3">
           <Radio className="w-7 h-7 text-zinc-400 mx-auto" />
           <div className="space-y-1">
             <h3 className="text-sm font-semibold">No live rooms right now</h3>
@@ -187,7 +187,7 @@ export function LiveWatchView() {
             return (
               <div
                 key={rm.id}
-                className="rounded-2xl card-paper p-5 space-y-3.5 min-w-0"
+                className="rounded-[6px] card-paper p-5 space-y-3.5 min-w-0"
               >
                 <div className="flex items-start justify-between gap-2 min-w-0">
                   <div className="min-w-0">
@@ -222,7 +222,7 @@ export function LiveWatchView() {
                   {rm.participants.map((p) => (
                     <div
                       key={p.userId}
-                      className="flex items-center justify-between text-xs bg-zinc-50 dark:bg-zinc-800/70 rounded-xl px-3 py-2 min-w-0"
+                      className="flex items-center justify-between text-xs bg-zinc-50 dark:bg-zinc-800/70 rounded-[4px] px-3 py-2 min-w-0"
                     >
                       <span className="font-medium truncate">
                         {p.displayName}{' '}
@@ -241,7 +241,7 @@ export function LiveWatchView() {
                       <button
                         type="button"
                         onClick={() => openSessionFlow()}
-                        className="btn-ink flex-1 py-2 rounded-xl bg-emerald-600 text-xs font-semibold"
+                        className="btn-ink flex-1 py-2 rounded-[4px] bg-emerald-600 text-xs font-semibold"
                       >
                         Start Session
                       </button>
@@ -249,7 +249,7 @@ export function LiveWatchView() {
                         <button
                           type="button"
                           onClick={() => completeRoom(rm.room_code)}
-                          className="px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs"
+                          className="px-3 py-2 rounded-[4px] border border-zinc-200 dark:border-zinc-700 text-xs"
                         >
                           End Room
                         </button>
@@ -259,7 +259,7 @@ export function LiveWatchView() {
                     <button
                       type="button"
                       onClick={() => joinRoomByCode(rm.room_code)}
-                      className="w-full py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold"
+                      className="w-full py-2 rounded-[4px] bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold"
                     >
                       Join Room
                     </button>

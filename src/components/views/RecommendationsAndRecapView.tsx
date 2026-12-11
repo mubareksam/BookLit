@@ -60,10 +60,10 @@ export function RecommendationsAndRecapView() {
   return (
     <div className="space-y-6 pb-20 min-w-0">
       <div>
-        <h1 className="font-display text-2xl sm:text-[28px] font-semibold tracking-tight leading-tight">
+        <h1 className="page-title">
           Discover
         </h1>
-        <p className="text-xs text-[color:var(--ink-soft)]">
+        <p className="page-lede mt-1">
           Shareable recap cards, and books matched to how you actually read.
         </p>
       </div>
@@ -75,7 +75,7 @@ export function RecommendationsAndRecapView() {
           return (
             <div
               key={rc.id}
-              className="rounded-2xl bg-[color:var(--accent-deep)] text-[color:var(--paper)] p-5 space-y-3"
+              className="rounded-[6px] bg-[color:var(--accent-deep)] text-[color:var(--paper)] p-5 space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">
@@ -96,15 +96,15 @@ export function RecommendationsAndRecapView() {
               </div>
 
               <div className="grid grid-cols-3 gap-2 pt-1 text-center">
-                <div className="rounded-xl bg-white/5 p-2.5">
+                <div className="rounded-[4px] bg-white/5 p-2.5">
                   <div className="font-mono text-sm font-bold">{rc.mins}m</div>
                   <div className="text-[10px] text-zinc-400">Minutes</div>
                 </div>
-                <div className="rounded-xl bg-white/5 p-2.5">
+                <div className="rounded-[4px] bg-white/5 p-2.5">
                   <div className="font-mono text-sm font-bold">{rc.pages}</div>
                   <div className="text-[10px] text-zinc-400">Pages</div>
                 </div>
-                <div className="rounded-xl bg-white/5 p-2.5">
+                <div className="rounded-[4px] bg-white/5 p-2.5">
                   <div className="font-mono text-sm font-bold text-emerald-400">{rc.ratio}%</div>
                   <div className="text-[10px] text-zinc-400">Verified</div>
                 </div>
@@ -125,11 +125,11 @@ export function RecommendationsAndRecapView() {
           {recs.slice(0, 6).map((rec) => (
             <div
               key={rec.seed.catalogId}
-              className="rounded-2xl card-paper p-4 flex flex-col justify-between gap-3 min-w-0"
+              className="rounded-[6px] card-paper p-4 flex flex-col justify-between gap-3 min-w-0"
             >
               <div className="flex gap-3 min-w-0">
                 <div
-                  className="w-11 h-14 rounded-xl shrink-0"
+                  className="w-11 h-14 rounded-[4px] shrink-0"
                   style={{ backgroundColor: rec.seed.cover_color || '#065f46' }}
                 />
                 <div className="min-w-0">
@@ -172,7 +172,7 @@ export function RecommendationsAndRecapView() {
                     });
                     await addTbrItem({ bookId: created.id });
                   }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[4px] bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add to TBR
@@ -200,7 +200,7 @@ export function RecommendationsAndRecapView() {
             {shelfPicks.map((pick) => (
               <article
                 key={pick.seed.catalogId}
-                className="rounded-2xl card-paper p-4 flex flex-col justify-between gap-3 min-w-0 transition hover:-translate-y-0.5"
+                className="rounded-[6px] card-paper p-4 flex flex-col justify-between gap-3 min-w-0 transition hover:-translate-y-0.5"
               >
                 <div className="flex gap-3 min-w-0">
                   <div
