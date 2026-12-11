@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export async function POST(req: NextRequest) {
   try {
+    // This fallback carries page geometry, not an image: a body over this size
+    // is not a request this endpoint can answer.
+    if (Number(req.headers.get('content-length') ?? 0) > 64 * 1024) {
+      return NextResponse.json({ error: 'Payload too large for page fallback.' }, { status: 413 });
+    }
     const body = (await req.json()) as {
       estimatedOpticalWords?: number;
       lightingQuality?: 'good' | 'dim' | 'angled_or_glare';

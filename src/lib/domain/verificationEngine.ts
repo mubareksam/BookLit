@@ -577,3 +577,63 @@ export function findCurableStrikeSession(
 
   return activeStruck[0] ?? null;
 }
+
+/**
+ * Evidence policy for a voice check.
+ *
+ * The passage score itself is only as good as the transcript it reads. Two
+ * things can go wrong at the endpoint:
+ *   · a client can post a transcript with no audio at all — the score then
+ *     measures the text it just sent, not a reader speaking;
+ *   · a client transcript can be edited before it is posted.
+ *
+ * So the server keeps the score but labels where the words came from and caps
+ * what an unverifiable source may claim. `trustworthy` is the field a caller
+ * uses to decide whether a pass can lift a session's tier.
+ */
+export type VoiceEvidenceSource = 'server_transcription' | 'client_transcript' | 'none';
+
+export interface VoiceEvidenceVerdict {
+  result: VerificationResult;
+  confidence: number;
+  explanation: string;
+  evidence: VoiceEvidenceSource;
+  trustworthy: boolean;
+}
+
+export function applyVoiceEvidencePolicy(input: {
+  evaluation: SpeechVerificationEvaluation;
+  hasAudio: boolean;
+  transcriptSource: VoiceEvidenceSource;
+}): VoiceEvidenceVerdict {
+  const { evaluation, hasAudio, transcriptSource } = input;
+
+  if (!hasAudio) {
+    return {
+      result: 'inconclusive',
+      confidence: Math.min(0.3, evaluation.confidence),
+      explanation:
+        'No audio reached the server, so this check could not be verified. Record the passage again with the microphone on.',
+      evidence: 'none',
+      trustworthy: false,
+    };
+  }
+
+  if (transcriptSource === 'client_transcript') {
+    return {
+      result: evaluation.result,
+      confidence: Math.min(0.7, evaluation.confidence),
+      explanation: `${evaluation.explanation} (Scored from the device transcript; a server transcription key makes this check tamper-resistant.)`,
+      evidence: 'client_transcript',
+      trustworthy: false,
+    };
+  }
+
+  return {
+    result: evaluation.result,
+    confidence: evaluation.confidence,
+    explanation: evaluation.explanation,
+    evidence: 'server_transcription',
+    trustworthy: true,
+  };
+}
