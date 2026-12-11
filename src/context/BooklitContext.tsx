@@ -11,6 +11,7 @@ import React, {
 } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { GUEST_FLAG_KEY, GUEST_USER_ID, createGuestUser, isGuestUserId } from '@/lib/guest';
+import { parseEntryIntent } from '@/lib/entryIntent';
 import { format, subDays } from 'date-fns';
 import {
   ActivityFeedEvent,
@@ -313,6 +314,9 @@ interface BooklitContextValue {
   promptForAccount: (reason?: string) => void;
   accountPromptReason: string | null;
   dismissAccountPrompt: () => void;
+  /** `?signup=1` asked for the create-account form while a guest shelf exists. */
+  signupRequested: boolean;
+  dismissSignupRequest: () => void;
 }
 
 const BooklitContext = createContext<BooklitContextValue | null>(null);
@@ -333,6 +337,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
 
   const [toasts, setToasts] = useState<BooklitToast[]>([]);
   const [accountPromptReason, setAccountPromptReason] = useState<string | null>(null);
+  const [signupRequested, setSignupRequested] = useState(false);
   const [recoveryCodeNotice, setRecoveryCodeNotice] = useState<{
     code: string;
     username: string;
@@ -410,6 +415,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const dismissAccountPrompt = useCallback(() => setAccountPromptReason(null), []);
+  const dismissSignupRequest = useCallback(() => setSignupRequested(false), []);
 
   const [challenges, setChallenges] = useState<ReadingChallenge[]>([]);
   const [duels, setDuels] = useState<ReadingDuel[]>([]);
@@ -432,6 +438,10 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
   // Check active session cookie on load (or offline cached profile if offline)
   useEffect(() => {
     let mounted = true;
+
+    const entryIntent = parseEntryIntent(
+      typeof window !== 'undefined' ? window.location.search : ''
+    );
 
     async function bootstrapAuth() {
       try {
@@ -463,6 +473,12 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
                 }
                 return;
               }
+            }
+            // A server-rendered "look around first" link: open the local shelf
+            // straight away instead of asking the visitor to find the button.
+            if (entryIntent.guest) {
+              await enterGuestMode();
+              return;
             }
             if (mounted) {
               setIsGuest(false);
@@ -521,9 +537,10 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
       standaloneMq.addEventListener('change', updateEnv);
       window.addEventListener('resize', updateEnv);
 
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('action') === 'start-session') setSessionModalOpen(true);
-      else if (params.get('view') === 'tbr') setActiveView('tbr');
+      const intent = parseEntryIntent(window.location.search);
+      if (intent.startSession) setSessionModalOpen(true);
+      else if (intent.openTbr) setActiveView('tbr');
+      if (intent.signup) setSignupRequested(true);
 
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -2145,6 +2162,8 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
     promptForAccount,
     accountPromptReason,
     dismissAccountPrompt,
+    signupRequested,
+    dismissSignupRequest,
   };
 
   return <BooklitContext.Provider value={value}>{children}</BooklitContext.Provider>;

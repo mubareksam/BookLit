@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from 'next/link';
 
 /**
  * The landing copy, in the server-rendered HTML.
@@ -34,15 +35,16 @@ export function ServerHero() {
         alongside people who actually finish books.
       </p>
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <a href="/?signup=1" className="btn-primary">
+        <Link href="/?signup=1" prefetch={false} className="btn-primary">
           Start your honest shelf
-        </a>
-        <a
+        </Link>
+        <Link
           href="/?guest=1"
+          prefetch={false}
           className="btn-ghost border border-[color:var(--line)] !text-[13px]"
         >
           Look around first — no account
-        </a>
+        </Link>
       </div>
       <ul className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3 text-[11px] text-[color:var(--ink-mute)]">
         <li className="card-paper p-3">

@@ -5,6 +5,7 @@ import { subDays } from 'date-fns';
 import { Check, Copy, Layers, Plus, Sparkles } from 'lucide-react';
 import { useBooklit } from '@/context/BooklitContext';
 import { generateBookRecommendations } from '@/lib/domain/recommendationEngine';
+import { isGuestUserId } from '@/lib/guest';
 import { DiscoveredBook, fetchDiscovery } from '@/lib/discoveryClient';
 
 export function RecommendationsAndRecapView() {
@@ -16,6 +17,9 @@ export function RecommendationsAndRecapView() {
   // The server ranks the whole catalogue against this reader's taste vector;
   // the local engine above only knows what is already on the shelf.
   useEffect(() => {
+    // The matcher ranks against a signed-in shelf; a guest has no account to
+    // match with, and asking would only log a 400 on a screen that looks fine.
+    if (!user || isGuestUserId(user.id)) return;
     let alive = true;
     fetchDiscovery(6).then((result) => {
       if (alive && result) setShelfPicks(result.books);
@@ -23,7 +27,7 @@ export function RecommendationsAndRecapView() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [user]);
 
   const recs = useMemo(() => {
     if (!user) return [];

@@ -194,6 +194,8 @@ export function BooklitShell() {
     promptForAccount,
     accountPromptReason,
     dismissAccountPrompt,
+    signupRequested,
+    dismissSignupRequest,
   } = useBooklit();
 
   const [moreOpen, setMoreOpen] = useState(false);
@@ -235,8 +237,15 @@ export function BooklitShell() {
     return <AuthLandingScreen />;
   }
 
-  if (isGuest && accountPromptReason) {
-    return <AuthLandingScreen onDismiss={dismissAccountPrompt} />;
+  if (isGuest && (accountPromptReason || signupRequested)) {
+    return (
+      <AuthLandingScreen
+        onDismiss={() => {
+          dismissAccountPrompt();
+          dismissSignupRequest();
+        }}
+      />
+    );
   }
 
   const GUEST_LOCKED: ActiveNavView[] = ['social', 'challenges', 'live_watch'];
