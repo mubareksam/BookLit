@@ -97,18 +97,32 @@ async function runAuditTests() {
   // A second process (fresh temp dir) must not share the key with this one.
   assert.ok(getAuthSecret(), 'key remains available');
 
+  // ---- theme class names ---------------------------------------------------
+  // Tailwind ships a `.sepia` filter utility; using the same class for the
+  // Eye-Care palette applied sepia() twice and turned the theme bright yellow.
+  const { THEME_BOOTSTRAP_SCRIPT } = await import('../src/lib/theme');
+  assert.ok(
+    !THEME_BOOTSTRAP_SCRIPT.includes("classList.add('sepia')"),
+    'the Eye-Care theme must not reuse Tailwind\'s .sepia utility class'
+  );
+  assert.ok(
+    THEME_BOOTSTRAP_SCRIPT.includes("classList.add('eye-care')"),
+    'the Eye-Care theme applies its own class before hydration'
+  );
+
   // ---- security headers ----------------------------------------------------
   const { default: nextConfig } = await import('../next.config.mjs');
-  const headerSets = await nextConfig.headers();
-  const globalHeaders = headerSets.find((entry: { source: string }) => entry.source === '/:path*');
+  const headerSets = (await nextConfig.headers()) as Array<{
+    source: string;
+    headers: Array<{ key: string; value: string }>;
+  }>;
+  const globalHeaders = headerSets.find((entry) => entry.source === '/:path*');
   assert.ok(globalHeaders, 'global header rule exists');
-  const names = globalHeaders.headers.map((h: { key: string }) => h.key);
+  const names = globalHeaders.headers.map((h) => h.key);
   for (const required of ['Content-Security-Policy', 'X-Frame-Options', 'X-Content-Type-Options']) {
     assert.ok(names.includes(required), `${required} is set on every response`);
   }
-  const csp = globalHeaders.headers.find(
-    (h: { key: string }) => h.key === 'Content-Security-Policy'
-  ).value;
+  const csp = globalHeaders.headers.find((h) => h.key === 'Content-Security-Policy')?.value ?? '';
   assert.match(csp, /frame-ancestors 'none'/, 'the app cannot be framed');
 
   console.log('✓ Audit invariants verified (entry links, voice evidence, session key, headers).');
