@@ -842,6 +842,229 @@
     animation: skeleton-sweep 1.4s ease-in-out infinite;
   }
 
+  /* ---- Ink, thread, stamp, leaf ----------------------------------------
+     The motion language of the ledger. Each motif is one idea from
+     bookbinding: a rule fills with ink, a streak is stitched, verification
+     is stamped, a page turns. */
+  .ink-nib {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    width: 2px;
+    border-radius: 1px;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--paper) 60%, transparent);
+  }
+
+  @keyframes thread-draw {
+    from {
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dasharray: 1;
+      stroke-dashoffset: 0;
+    }
+  }
+
+  .thread-draw {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: thread-draw 1.5s cubic-bezier(0.16, 0.84, 0.3, 1) 120ms forwards;
+  }
+
+  @keyframes knot-in {
+    0% {
+      opacity: 0;
+      transform: scale(0.4);
+    }
+    70% {
+      opacity: 1;
+      transform: scale(1.12);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  .knot-in {
+    opacity: 0;
+    transform-origin: center;
+    transform-box: fill-box;
+    animation: knot-in 380ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+  }
+
+  @keyframes page-number {
+    0% {
+      opacity: 0.2;
+      transform: translateY(-0.45em) rotateX(60deg);
+      filter: blur(1px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0) rotateX(0);
+      filter: blur(0);
+    }
+  }
+
+  .page-number {
+    display: inline-block;
+    transform-origin: 50% 100%;
+    animation: page-number 420ms cubic-bezier(0.16, 0.84, 0.3, 1) both;
+  }
+
+  @keyframes seal-bloom {
+    0% {
+      opacity: 0.35;
+      transform: scale(0.9);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.5);
+    }
+  }
+
+  .seal-bloom {
+    position: absolute;
+    inset: -2px;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    animation: seal-bloom 1100ms ease-out 120ms both;
+    pointer-events: none;
+  }
+
+  /* A page turning in: the new spread comes from the fore-edge with a shadow
+     along the binding, rather than sliding up like a dialog. */
+  @keyframes leaf-in {
+    from {
+      opacity: 0;
+      transform: perspective(1400px) rotateY(-1.6deg) translateX(10px);
+    }
+    to {
+      opacity: 1;
+      transform: perspective(1400px) rotateY(0) translateX(0);
+    }
+  }
+
+  .leaf-in {
+    transform-origin: left center;
+    animation: leaf-in 320ms cubic-bezier(0.16, 0.84, 0.3, 1) both;
+  }
+
+  .leaf-in::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 18px;
+    background: linear-gradient(
+      to right,
+      color-mix(in srgb, var(--ink) 10%, transparent),
+      transparent
+    );
+    opacity: 0;
+    animation: leaf-shade 520ms ease-out both;
+    pointer-events: none;
+  }
+
+  @keyframes leaf-shade {
+    0% {
+      opacity: 0.7;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes bookmark-drop {
+    0% {
+      transform: translateY(-120%);
+      opacity: 0;
+    }
+    60% {
+      transform: translateY(6%);
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  }
+
+  .bookmark-ribbon {
+    animation: bookmark-drop 620ms cubic-bezier(0.16, 0.84, 0.3, 1) 260ms both;
+    transform-origin: top center;
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.18);
+  }
+
+  @keyframes ink-in {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  .ink-in {
+    animation: ink-in 300ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  }
+
+  /* A row's fore-edge darkens under the pointer, like a page about to be
+     lifted. Two pixels only; it is not a hover card. */
+  .row-peel {
+    position: relative;
+  }
+
+  .row-peel::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--accent);
+    transform: scaleY(0);
+    transform-origin: center;
+    transition: transform 160ms ease;
+  }
+
+  .row-peel:hover::before,
+  .row-peel:focus-within::before {
+    transform: scaleY(1);
+  }
+
+  @keyframes ink-under {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  .ink-under {
+    transform-origin: left center;
+    animation: ink-under 320ms cubic-bezier(0.16, 0.84, 0.3, 1) both;
+  }
+
+  @keyframes page-turn-open {
+    from {
+      opacity: 0;
+      transform: perspective(1800px) rotateY(-7deg) translateX(-14px);
+    }
+    to {
+      opacity: 1;
+      transform: perspective(1800px) rotateY(0) translateX(0);
+    }
+  }
+
+  .page-turn-open {
+    transform-origin: left center;
+    animation: page-turn-open 380ms cubic-bezier(0.16, 0.84, 0.3, 1) both;
+  }
+
   /* ---- Motion ---------------------------------------------------------- */
   @keyframes skeleton-sweep {
     from {
