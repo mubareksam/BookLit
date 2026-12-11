@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start --hostname 0.0.0.0",
     "lint": "eslint src scripts --ext .ts,.tsx",
-    "test": "npx tsx scripts/verify-domain.ts && npx tsx scripts/verify-storage.ts && npx tsx scripts/verify-db.ts && npx tsx scripts/verify-auth.ts && npx tsx scripts/verify-native-apps.ts",
+    "test": "npx tsx scripts/verify-domain.ts && npx tsx scripts/verify-storage.ts && npx tsx scripts/verify-db.ts && npx tsx scripts/verify-auth.ts && npx tsx scripts/verify-native-apps.ts && npx tsx scripts/verify-audit.ts",
     "test:ui": "tsx --tsconfig tsconfig.scripts.json scripts/verify-ui.tsx",
     "db:report": "tsx scripts/db-report.ts",
     "db:check": "tsx scripts/db-check.ts"
