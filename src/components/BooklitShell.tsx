@@ -1,14 +1,16 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
+  ArrowUpRight,
   BarChart3,
   BookOpen,
   ChevronRight,
   Compass,
+  Grid2x2,
   Home,
-  Layers,
+  LayoutGrid,
   ListTodo,
   NotebookPen,
   Play,
@@ -38,6 +40,7 @@ import { BookDetailDrawer } from '@/components/BookDetailDrawer';
 import { ReaderProfileDrawer } from '@/components/ReaderProfileDrawer';
 import { InstallPwaAndNotificationBanners } from '@/components/InstallPwaBanner';
 import { WakingDesk } from '@/components/WakingDesk';
+import { useDialog } from '@/lib/useDialog';
 
 interface NavItem {
   id: ActiveNavView;
@@ -47,12 +50,8 @@ interface NavItem {
   hint: string;
 }
 
-/**
- * The index of the ledger. Order is intentional: what you are reading today,
- * then the shelf, then the rooms with other people, then the record.
- */
 const NAV_ITEMS: NavItem[] = [
-  { id: 'dashboard', label: 'Today', shortLabel: 'Today', icon: Home, hint: 'The current page' },
+  { id: 'dashboard', label: 'Today', shortLabel: 'Today', icon: Home, hint: 'The page you are on' },
   {
     id: 'library',
     label: 'Library',
@@ -60,36 +59,36 @@ const NAV_ITEMS: NavItem[] = [
     icon: BookOpen,
     hint: 'Every book on the shelf',
   },
-  { id: 'tbr', label: 'TBR Queue', shortLabel: 'TBR', icon: ListTodo, hint: 'Up next' },
-  { id: 'notes', label: 'Notes', shortLabel: 'Notes', icon: NotebookPen, hint: 'Stickies & margins' },
+  { id: 'tbr', label: 'TBR Queue', shortLabel: 'TBR', icon: ListTodo, hint: 'What comes next' },
+  { id: 'notes', label: 'Notes', shortLabel: 'Notes', icon: NotebookPen, hint: 'Margins & stickies' },
   {
     id: 'social',
     label: 'Feed & Readers',
     shortLabel: 'Feed',
     icon: Users,
-    hint: 'Tethers & verified activity',
+    hint: 'Readers you tether',
   },
   {
     id: 'challenges',
     label: 'Arena',
     shortLabel: 'Arena',
     icon: Trophy,
-    hint: 'Challenges, duels, sparks',
+    hint: 'Challenges and duels',
   },
   {
     id: 'sessions',
     label: 'Sessions & Honesty',
-    shortLabel: 'Verify',
+    shortLabel: 'Sessions',
     icon: ShieldCheck,
     hint: 'The verified record',
   },
-  { id: 'stats', label: 'Analytics', shortLabel: 'Stats', icon: BarChart3, hint: 'Trends & pace' },
+  { id: 'stats', label: 'Analytics', shortLabel: 'Analytics', icon: BarChart3, hint: 'Volume and pace' },
   {
     id: 'recommendations',
     label: 'Discover & Recaps',
     shortLabel: 'Discover',
     icon: Compass,
-    hint: 'Next reads, recaps',
+    hint: 'Next reads and recaps',
   },
   {
     id: 'live_watch',
@@ -101,19 +100,30 @@ const NAV_ITEMS: NavItem[] = [
   {
     id: 'settings',
     label: 'Profile & Settings',
-    shortLabel: 'Profile',
+    shortLabel: 'You',
     icon: Settings,
-    hint: 'Bio, theme, privacy',
+    hint: 'Account, look, privacy',
   },
 ];
 
-const NAV_NUMBER = new Map(NAV_ITEMS.map((item, index) => [item.id, String(index + 1).padStart(2, '0')]));
+const NUMBER = new Map(NAV_ITEMS.map((item, index) => [item.id, String(index + 1).padStart(2, '0')]));
+
+/** The four rooms the bar always offers; everything else lives in Contents. */
+const PRIMARY: ActiveNavView[] = ['dashboard', 'library', 'social', 'challenges', 'stats'];
+
+const CONTENT_GROUPS: Array<{ title: string; ids: ActiveNavView[] }> = [
+  { title: 'Read', ids: ['dashboard', 'library', 'tbr', 'notes'] },
+  { title: 'Readers', ids: ['social'] },
+  { title: 'Compete', ids: ['challenges', 'sessions'] },
+  { title: 'Insights', ids: ['stats', 'recommendations', 'live_watch'] },
+  { title: 'You', ids: ['settings'] },
+];
 
 const ViewFallback = () => (
   <div className="space-y-3 pt-2" aria-busy="true" aria-label="Loading view">
-    <div className="skeleton h-6 w-36" />
-    <div className="skeleton h-36 w-full" />
-    <div className="skeleton h-24 w-full" />
+    <div className="skeleton h-7 w-44" />
+    <div className="skeleton h-40 w-full" />
+    <div className="skeleton h-28 w-full" />
   </div>
 );
 
@@ -156,30 +166,14 @@ const SettingsAndPrivacyView = dynamic(
   { ssr: false, loading: ViewFallback }
 );
 
-/** Bottom navigation: four thumb-reachable tabs, the rest behind More. */
-const BOTTOM_TABS: Array<{ id: ActiveNavView | 'more'; label: string; icon: NavItem['icon'] }> = [
+const BOTTOM_TABS: Array<{ id: ActiveNavView | 'contents'; label: string; icon: NavItem['icon'] }> = [
   { id: 'dashboard', label: 'Today', icon: Home },
-  { id: 'library', label: 'Library', icon: BookOpen },
-  { id: 'social', label: 'Feed', icon: Users },
-  { id: 'more', label: 'More', icon: Layers },
+  { id: 'library', label: 'Shelf', icon: BookOpen },
+  { id: 'social', label: 'Readers', icon: Users },
+  { id: 'contents', label: 'Contents', icon: LayoutGrid },
 ];
 
-const SIDEBAR_GROUPS: Array<{ title: string; ids: ActiveNavView[] }> = [
-  { title: 'Read', ids: ['dashboard', 'library', 'tbr', 'notes'] },
-  { title: 'Readers', ids: ['social'] },
-  { title: 'Compete', ids: ['challenges', 'sessions'] },
-  { title: 'Insights', ids: ['stats', 'recommendations', 'live_watch'] },
-  { title: 'Account', ids: ['settings'] },
-];
-
-const MORE_GROUPS: Array<{ title: string; ids: ActiveNavView[] }> = [
-  { title: 'Read', ids: ['tbr', 'notes'] },
-  { title: 'Compete', ids: ['challenges', 'sessions'] },
-  { title: 'Insights', ids: ['stats', 'recommendations', 'live_watch'] },
-  { title: 'Account', ids: ['settings'] },
-];
-
-function navMeta(id: ActiveNavView): NavItem {
+function metaFor(id: ActiveNavView): NavItem {
   return NAV_ITEMS.find((item) => item.id === id) ?? NAV_ITEMS[0];
 }
 
@@ -205,67 +199,25 @@ export function BooklitShell() {
     dismissSignupRequest,
   } = useBooklit();
 
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [contentsOpen, setContentsOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const sheetRef = useRef<HTMLDivElement | null>(null);
-  const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const contentsRef = useDialog(contentsOpen, () => setContentsOpen(false));
 
-  // The server-rendered hero exists for the first byte (and for crawlers). Once
-  // the app knows who is looking, it steps aside so nobody reads two landings.
+  // The server-rendered hero exists for the first byte (and crawlers).
   useEffect(() => {
     document.getElementById('booklit-ssr-hero')?.remove();
   }, []);
 
   const isPwa = interactionProfile === 'pwa';
-  const activeMeta = useMemo(() => navMeta(activeView), [activeView]);
+  const activeMeta = useMemo(() => metaFor(activeView), [activeView]);
 
-  const closeMore = useCallback(() => {
-    setMoreOpen(false);
-    moreTriggerRef.current?.focus();
-  }, []);
-
-  // A sheet over the page is a dialog: Escape closes it, Tab stays inside it,
-  // and the page behind does not scroll under the finger.
-  useEffect(() => {
-    if (!moreOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    const focusables = () =>
-      Array.from(
-        sheetRef.current?.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])'
-        ) ?? []
-      ).filter((el) => el.offsetParent !== null);
-
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        closeMore();
-        return;
-      }
-      if (event.key !== 'Tab') return;
-      const items = focusables();
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    window.addEventListener('keydown', onKey);
-    const raf = window.requestAnimationFrame(() => focusables()[0]?.focus());
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      window.cancelAnimationFrame(raf);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [moreOpen, closeMore]);
+  const go = useCallback(
+    (view: ActiveNavView) => {
+      setActiveView(view);
+      setContentsOpen(false);
+    },
+    [setActiveView]
+  );
 
   if (!ready) {
     return <WakingDesk onRetry={() => window.location.reload()} />;
@@ -289,153 +241,51 @@ export function BooklitShell() {
   const GUEST_LOCKED: ActiveNavView[] = ['social', 'challenges', 'live_watch'];
   const guestLocked = isGuestUserId(user.id) && GUEST_LOCKED.includes(activeView);
 
-  const go = (view: ActiveNavView) => {
-    setActiveView(view);
-    setMoreOpen(false);
-  };
-
-  const bottomTabsActive = (id: ActiveNavView | 'more') =>
-    id === 'more'
-      ? !['dashboard', 'library', 'social'].includes(activeView)
-      : activeView === id;
+  const contentsActive = !PRIMARY.includes(activeView) || contentsOpen;
 
   return (
-    <div className="min-h-[100dvh] w-full max-w-full overflow-x-clip flex flex-col lg:flex-row bg-[color:var(--paper)] text-[color:var(--ink)]">
-      {/* THE SPINE: index tabs down the left on desktop */}
-      {!isPwa && (
-        <aside aria-label="Sections" className="hidden lg:flex lg:w-[236px] xl:w-[252px] shrink-0 flex-col border-r border-[color:var(--rule)] bg-[color:var(--paper)] px-3 pt-5 pb-4 sticky top-0 h-[100dvh] overflow-y-auto">
-          <div className="px-2 mb-5">
+    <div className="min-h-[100dvh] w-full max-w-full overflow-x-clip flex flex-col bg-[color:var(--paper)] text-[color:var(--ink)]">
+      {/* THE BAR: one line across the top, like the head of a ledger page */}
+      <header className="sticky top-0 z-40 bg-[color:var(--paper)] border-b border-[color:var(--rule)]">
+        <div className="max-w-[1440px] mx-auto w-full px-4 sm:px-6 lg:px-10">
+          <div className="h-[58px] lg:h-[66px] flex items-center gap-4">
             <button
               type="button"
               onClick={() => go('dashboard')}
-              className="flex items-center gap-2.5 text-left min-w-0 group"
               aria-label="Booklit reading ledger, home"
+              className="flex items-center gap-2.5 shrink-0"
             >
               <BooklitLogo size="sm" showWordmark={false} />
-              <span className="min-w-0">
-                <span className="block font-display font-semibold text-[19px] leading-none tracking-[-0.02em]">
-                  Booklit{' '}
-                </span>
-                <span className="block mt-1 font-mono text-[9.5px] uppercase tracking-[0.18em] text-[color:var(--ink-mute)] truncate">
-                  Reading ledger
-                </span>
-              </span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => openSessionFlow()}
-            className="btn-ink w-full !py-2.5 !text-[12px] mb-5"
-          >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            {activeDraft ? 'Resume the timer' : 'Start a session'}
-          </button>
-
-          <nav className="flex-1" aria-label="Main">
-            {SIDEBAR_GROUPS.map((group) => (
-              <div key={group.title} className="mb-4 last:mb-0">
-                <div className="flex items-center gap-2 px-2 pb-1.5">
-                  <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.2em] text-[color:var(--ink-mute)]">
-                    {group.title}
-                  </span>
-                  <span className="h-px flex-1 bg-[color:var(--rule)]" aria-hidden="true" />
-                </div>
-                <ul>
-                  {group.ids.map((id) => {
-                    const item = navMeta(id);
-                    const Icon = item.icon;
-                    const active = activeView === id;
-                    return (
-                      <li key={id}>
-                        <button
-                          type="button"
-                          onClick={() => go(id)}
-                          aria-current={active ? 'page' : undefined}
-                          data-active={active}
-                          className="index-tab"
-                        >
-                          <span className="index-num" aria-hidden="true">
-                            {NAV_NUMBER.get(id)}
-                          </span>
-                          <Icon className="w-[15px] h-[15px] shrink-0" aria-hidden="true" />
-                          <span className="truncate">{item.label}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            ))}
-          </nav>
-
-          <div className="pt-3 mt-3 border-t border-[color:var(--rule)]">
-            <div className="flex items-center gap-1 px-1">
-              <ThemeToggle compact />
-              <InstallAppButton variant="icon" />
-              <span
-                className={`ml-auto font-mono text-[9px] uppercase tracking-[0.12em] ${
-                  isOnline ? 'text-[color:var(--accent)]' : 'text-signal-warn'
-                }`}
-              >
-                {isOnline ? 'Online' : 'Offline'}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => go('settings')}
-              className="mt-2 w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-[3px] hover:bg-[color:var(--sheet)] text-left min-w-0"
-            >
-              <span className="min-w-0">
-                <span className="block text-[12px] font-semibold truncate">
-                  {user.display_name}
-                </span>
-                <span className="block font-mono text-[10px] text-[color:var(--ink-mute)] truncate">
-                  @{user.username}
-                </span>
-              </span>
-              <span
-                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                  isOnline ? 'bg-[color:var(--accent)]' : 'bg-signal-warn'
-                }`}
-              />
-            </button>
-          </div>
-        </aside>
-      )}
-
-      {/* THE PAGE */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 bg-[color:var(--paper)] border-b border-[color:var(--rule)] px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2">
-          <div className="max-w-[1180px] mx-auto flex items-center justify-between gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => go('dashboard')}
-              className={`flex items-center gap-2 min-w-0 ${!isPwa ? 'lg:hidden' : ''}`}
-              aria-label="Booklit reading ledger, home"
-            >
-              <BooklitLogo size="sm" showWordmark={false} />
-              <span className="font-display font-semibold text-[16px] tracking-[-0.02em]">
+              <span className="font-display font-semibold text-[18px] tracking-[-0.02em] leading-none">
                 Booklit
               </span>
             </button>
 
-            {!isPwa && (
-              <div className="hidden lg:flex items-baseline gap-2.5 min-w-0">
-                <span className="font-mono text-[9.5px] uppercase tracking-[0.18em] text-[color:var(--ink-mute)]">
-                  {NAV_NUMBER.get(activeView) ?? '00'}
-                </span>
-                <span className="w-px h-3 bg-[color:var(--rule-strong)]" aria-hidden="true" />
-                <span className="font-display text-[15px] font-semibold tracking-[-0.01em] truncate">
-                  {activeMeta.label}
-                </span>
-                <span className="text-[11px] text-[color:var(--ink-mute)] truncate hidden xl:inline">
-                  {activeMeta.hint}
-                </span>
-              </div>
-            )}
+            <span className="hidden lg:block h-6 w-px bg-[color:var(--rule-strong)]" aria-hidden="true" />
 
-            <div className="flex items-center gap-1.5 ml-auto shrink-0">
+            <nav className="hidden lg:flex items-stretch h-[66px]" aria-label="Sections">
+              {PRIMARY.map((id) => {
+                const item = metaFor(id);
+                const active = activeView === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => go(id)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`relative px-3.5 text-[12px] transition-colors border-b-2 -mb-px ${
+                      active
+                        ? 'border-[color:var(--accent)] text-[color:var(--ink)] font-semibold'
+                        : 'border-transparent text-[color:var(--ink-soft)] hover:text-[color:var(--ink)]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="ml-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
               {!isOnline && (
                 <span className="chip !border-signal-warn/40 !text-signal-warn">
                   <WifiOff className="w-3 h-3" aria-hidden="true" />
@@ -443,7 +293,6 @@ export function BooklitShell() {
                   <span>({pendingSyncCount})</span>
                 </span>
               )}
-
               {isOnline && pendingSyncCount > 0 && (
                 <button
                   type="button"
@@ -453,7 +302,7 @@ export function BooklitShell() {
                       await triggerManualSync();
                       notify('Everything is synced', 'success');
                     } catch {
-                      notify('Sync failed — your changes are still saved on this device.', 'error');
+                      notify('Sync failed — your changes are still saved on the device.', 'error');
                     } finally {
                       setSyncing(false);
                     }
@@ -465,71 +314,214 @@ export function BooklitShell() {
                 </button>
               )}
 
-              {isGuest && (
-                <button
-                  type="button"
-                  onClick={() => promptForAccount('Save this shelf to an account so it follows you.')}
-                  className="chip !cursor-pointer !bg-[color:var(--accent-soft)] !text-[color:var(--accent-deep)] !border-[color:var(--accent)]/25"
-                  title="This shelf is on this device only"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--accent)]" aria-hidden="true" />
-                  <span className="hidden sm:inline">Local shelf</span>
-                  <span className="sm:hidden">Local</span>
-                </button>
-              )}
-
-              <ThemeToggle compact />
-              <InstallAppButton variant="icon" />
+              <button
+                type="button"
+                onClick={() => setContentsOpen(true)}
+                aria-expanded={contentsOpen}
+                data-active={contentsActive}
+                className={`btn-ghost !py-2 !px-2.5${
+                  contentsActive ? ' !border-[color:var(--accent)] !text-[color:var(--accent)]' : ''
+                }`}
+              >
+                <Grid2x2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden xl:inline">Contents</span>
+                <span className="sr-only xl:hidden">Contents</span>
+              </button>
 
               <button
                 type="button"
-                onClick={() => setAddBookModalOpen(true)}
-                aria-label="Add book"
-                className="btn-ghost !py-2"
+                onClick={() => openSessionFlow()}
+                className="btn-ink !py-2 !px-3 sm:!px-4 !text-[11.5px]"
               >
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Add book</span>
+                <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                <span className="hidden sm:inline">{activeDraft ? 'Resume' : 'Start session'}</span>
+                <span className="sm:hidden">{activeDraft ? 'Resume' : 'Read'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => go('settings')}
+                className="hidden sm:grid place-items-center w-9 h-9 ml-1 rounded-[4px] border border-[color:var(--rule-strong)] bg-[color:var(--sheet)] hover:bg-[color:var(--sheet-2)] font-mono text-[11px] font-semibold text-[color:var(--accent)]"
+              >
+                {user.display_name.slice(0, 1).toUpperCase()}
+                {user.display_name.split(' ')[1]?.slice(0, 1).toUpperCase() ?? ''}
+                <span className="sr-only">{user.display_name} — profile and settings</span>
               </button>
             </div>
           </div>
-        </header>
+        </div>
+      </header>
 
-        <main className="flex-1 w-full max-w-[1180px] mx-auto px-3.5 sm:px-6 py-5 pb-28 lg:pb-12 min-w-0 overflow-x-hidden">
-          <InstallPwaAndNotificationBanners />
-          <div key={activeView} className="view-enter">
-            {activeView === 'dashboard' && <DashboardView />}
-            {activeView === 'social' && (guestLocked ? <GuestGate scope="social" /> : <SocialView />)}
-            {activeView === 'challenges' &&
-              (guestLocked ? <GuestGate scope="challenges" /> : <ChallengesView />)}
-            {activeView === 'library' && <LibraryView />}
-            {activeView === 'tbr' && <TbrView />}
-            {activeView === 'notes' && <NotesView />}
-            {(activeView === 'sessions' || activeView === 'verification') && (
-              <SessionsAndVerificationView />
-            )}
-            {activeView === 'stats' && <StatsView />}
-            {activeView === 'recommendations' && <RecommendationsAndRecapView />}
-            {activeView === 'live_watch' &&
-              (guestLocked ? <GuestGate scope="live_watch" /> : <LiveWatchView />)}
-            {activeView === 'settings' && <SettingsAndPrivacyView />}
+      {/* THE PAGE */}
+      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-6 lg:pt-9 pb-28 lg:pb-14 min-w-0">
+        <InstallPwaAndNotificationBanners />
+
+        {isGuest && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border border-[color:var(--accent)]/30 bg-[color:var(--accent-soft)]/50 px-4 py-2.5 rounded-[4px]">
+            <p className="text-[11.5px] text-[color:var(--ink-soft)] min-w-0">
+              <span className="font-semibold text-[color:var(--ink)]">This shelf is local.</span>{' '}
+              Make an account and every book, note and session moves with it.
+            </p>
+            <button
+              type="button"
+              onClick={() => promptForAccount('Give your shelf a home.')}
+              className="btn-ghost !py-1.5 !px-2.5 !text-[11px] shrink-0"
+            >
+              Save my shelf
+              <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+            </button>
           </div>
-        </main>
-      </div>
+        )}
 
-      {/* Floating session action (touch layouts) */}
-      {isPwa && (
-        <button
-          type="button"
-          onClick={() => openSessionFlow()}
-          aria-label={activeDraft ? 'Resume reading session' : 'Start reading session'}
-          className="btn-ink fixed bottom-24 right-4 z-30 !h-11 !px-4 !rounded-full !text-[12px] active:scale-95"
+        <div key={activeView} className="view-enter">
+          {activeView === 'dashboard' && <DashboardView />}
+          {activeView === 'social' && (guestLocked ? <GuestGate scope="social" /> : <SocialView />)}
+          {activeView === 'challenges' &&
+            (guestLocked ? <GuestGate scope="challenges" /> : <ChallengesView />)}
+          {activeView === 'library' && <LibraryView />}
+          {activeView === 'tbr' && <TbrView />}
+          {activeView === 'notes' && <NotesView />}
+          {(activeView === 'sessions' || activeView === 'verification') && (
+            <SessionsAndVerificationView />
+          )}
+          {activeView === 'stats' && <StatsView />}
+          {activeView === 'recommendations' && <RecommendationsAndRecapView />}
+          {activeView === 'live_watch' &&
+            (guestLocked ? <GuestGate scope="live_watch" /> : <LiveWatchView />)}
+          {activeView === 'settings' && <SettingsAndPrivacyView />}
+        </div>
+
+        <footer className="mt-12 pt-4 border-t border-[color:var(--rule)] flex flex-wrap items-center justify-between gap-2 font-mono text-[9px] uppercase tracking-[0.14em] text-[color:var(--ink-mute)]">
+          <span>Booklit · a ledger of honest reading</span>
+          <span className="flex items-center gap-3">
+            <span className="flex items-center gap-1.5">
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  isOnline ? 'bg-[color:var(--accent)]' : 'bg-signal-warn'
+                }`}
+                aria-hidden="true"
+              />
+              {isOnline ? 'Online' : 'Offline'}
+            </span>
+            <span className="tabular-nums">{NUMBER.get(activeView)}</span>
+          </span>
+        </footer>
+      </main>
+
+      {/* CONTENTS: the book's table of contents, opened over the page */}
+      {contentsOpen && (
+        <div
+          className="fixed inset-0 z-50 dialog-backdrop flex items-stretch lg:items-center justify-center lg:p-8"
+          onClick={() => setContentsOpen(false)}
         >
-          <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-          {activeDraft ? 'Resume' : 'Read'}
-        </button>
+          <div
+            ref={contentsRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="contents-title"
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-4xl bg-[color:var(--paper)] lg:rounded-[8px] border-0 lg:border border-[color:var(--rule-strong)] shadow-paper-lift max-h-[100dvh] lg:max-h-[86dvh] overflow-y-auto anim-rise"
+          >
+            <div className="sticky top-0 z-10 bg-[color:var(--paper)] border-b border-[color:var(--rule-strong)] px-5 lg:px-8 py-4 flex items-center justify-between gap-4">
+              <div>
+                <div className="font-mono text-[9px] uppercase tracking-[0.2em] text-[color:var(--ink-mute)]">
+                  Booklit / index
+                </div>
+                <h2
+                  id="contents-title"
+                  className="font-display text-[24px] font-semibold tracking-[-0.02em] leading-none mt-1"
+                >
+                  Contents
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setContentsOpen(false)}
+                aria-label="Close contents"
+                className="btn-quiet !p-2"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="px-5 lg:px-8 py-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-6">
+              {CONTENT_GROUPS.map((group) => (
+                <div key={group.title} className="min-w-0">
+                  <div className="ledger-head !mb-2">
+                    <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-[color:var(--ink-mute)]">
+                      {group.title}
+                    </span>
+                  </div>
+                  <ul>
+                    {group.ids.map((id) => {
+                      const item = metaFor(id);
+                      const Icon = item.icon;
+                      const active = activeView === id;
+                      return (
+                        <li key={id}>
+                          <button
+                            type="button"
+                            onClick={() => go(id)}
+                            className="group w-full flex items-start gap-2.5 py-2 border-b border-dotted border-[color:var(--rule)] text-left"
+                          >
+                            <span
+                              className={`font-mono text-[9.5px] mt-[3px] shrink-0 ${
+                                active ? 'text-[color:var(--accent)]' : 'text-[color:var(--ink-mute)]'
+                              }`}
+                            >
+                              {NUMBER.get(id)}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span
+                                className={`flex items-center gap-1.5 text-[13px] ${
+                                  active ? 'font-semibold text-[color:var(--accent)]' : ''
+                                }`}
+                              >
+                                <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                {item.label}
+                              </span>
+                              <span className="block text-[10.5px] text-[color:var(--ink-mute)] truncate">
+                                {item.hint}
+                              </span>
+                            </span>
+                            <ChevronRight
+                              className="w-3.5 h-3.5 mt-1 text-[color:var(--rule-strong)] group-hover:text-[color:var(--ink-soft)] shrink-0"
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </div>
+
+            <div className="px-5 lg:px-8 py-4 border-t border-[color:var(--rule-strong)] flex flex-wrap items-center gap-x-5 gap-y-3">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-[color:var(--ink-mute)]">
+                  Look
+                </span>
+                <ThemeToggle />
+              </div>
+              <InstallAppButton variant="row" />
+              <button
+                type="button"
+                onClick={() => {
+                  setContentsOpen(false);
+                  setAddBookModalOpen(true);
+                }}
+                className="btn-quiet !text-[11px] ml-auto"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                Add a book
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
-      {/* Bottom navigation: installed PWA always, web on small screens */}
+      {/* Bottom bar: four doors, everything else behind Contents */}
       <nav
         aria-label="Sections"
         className={`${
@@ -539,18 +531,17 @@ export function BooklitShell() {
         <div className="max-w-md mx-auto grid grid-cols-4">
           {BOTTOM_TABS.map((tab) => {
             const Icon = tab.icon;
-            const active = bottomTabsActive(tab.id);
+            const active =
+              tab.id === 'contents' ? contentsOpen : activeView === tab.id;
             return (
               <button
                 key={tab.id}
-                ref={tab.id === 'more' ? moreTriggerRef : undefined}
                 type="button"
                 onClick={() => {
-                  if (tab.id === 'more') setMoreOpen((prev) => !prev);
+                  if (tab.id === 'contents') setContentsOpen(true);
                   else go(tab.id);
                 }}
                 aria-current={active ? 'page' : undefined}
-                aria-expanded={tab.id === 'more' ? moreOpen : undefined}
                 data-active={active}
                 className={`tab-index flex flex-col items-center gap-0.5 py-2 text-[10px] ${
                   active ? 'text-[color:var(--accent)] font-semibold' : 'text-[color:var(--ink-mute)]'
@@ -563,116 +554,6 @@ export function BooklitShell() {
           })}
         </div>
       </nav>
-
-      {/* More sheet */}
-      {moreOpen && (
-        <div
-          className="fixed inset-0 z-50 dialog-backdrop flex items-end justify-center"
-          onClick={closeMore}
-        >
-          <div
-            ref={sheetRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="More pages"
-            className="w-full max-w-md card-paper-lift !rounded-b-none flex flex-col max-h-[86dvh] anim-rise"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="shrink-0 px-4 py-3 border-b border-[color:var(--rule)] flex items-center justify-between">
-              <span className="kicker">Index</span>
-              <button
-                type="button"
-                onClick={closeMore}
-                aria-label="Close menu"
-                className="btn-quiet !p-1.5"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 space-y-3 pb-[calc(env(safe-area-inset-bottom)+0.9rem)]">
-              <button
-                type="button"
-                onClick={() => {
-                  setMoreOpen(false);
-                  openSessionFlow();
-                }}
-                className="btn-ink w-full !text-[12px]"
-              >
-                <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                {activeDraft ? 'Resume reading timer' : 'Start reading session'}
-              </button>
-
-              {MORE_GROUPS.map((group) => (
-                <div key={group.title}>
-                  <div className="px-1 pb-1 font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-[color:var(--ink-mute)]">
-                    {group.title}
-                  </div>
-                  <div className="rounded-[4px] border border-[color:var(--rule)] overflow-hidden divide-y divide-[color:var(--rule)]">
-                    {group.ids.map((id) => {
-                      const item = navMeta(id);
-                      const Icon = item.icon;
-                      const active = activeView === id;
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          onClick={() => go(id)}
-                          aria-current={active ? 'page' : undefined}
-                          className={`w-full flex items-center gap-3 px-3 py-2.5 text-left text-xs ${
-                            active
-                              ? 'bg-[color:var(--sheet-2)] font-semibold'
-                              : 'hover:bg-[color:var(--sheet-2)]/60'
-                          }`}
-                        >
-                          <span className="index-num" aria-hidden="true">
-                            {NAV_NUMBER.get(id)}
-                          </span>
-                          <Icon className="w-4 h-4 text-[color:var(--accent)] shrink-0" aria-hidden="true" />
-                          <span className="min-w-0 flex-1 truncate">
-                            {item.label}
-                            <span className="block text-[10px] font-normal text-[color:var(--ink-mute)] truncate">
-                              {item.hint}
-                            </span>
-                          </span>
-                          <ChevronRight
-                            className="w-3.5 h-3.5 text-[color:var(--ink-mute)] shrink-0"
-                            aria-hidden="true"
-                          />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-
-              <div>
-                <div className="px-1 pb-1 font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-[color:var(--ink-mute)]">
-                  App
-                </div>
-                <div className="rounded-[4px] border border-[color:var(--rule)] overflow-hidden divide-y divide-[color:var(--rule)]">
-                  <InstallAppButton variant="row" />
-                  <div className="flex items-center justify-between px-3 py-2.5">
-                    <span className="text-xs font-medium">Appearance</span>
-                    <ThemeToggle />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMoreOpen(false);
-                      setAddBookModalOpen(true);
-                    }}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 text-left text-xs font-medium hover:bg-[color:var(--sheet-2)]/60"
-                  >
-                    <Plus className="w-4 h-4 text-[color:var(--accent)] shrink-0" aria-hidden="true" />
-                    Add a book
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       <SessionRunnerModal />
       <AddBookModal />

@@ -37,12 +37,18 @@ was previously 4.3:1 at 10px, which failed WCAG AA wherever it was used.
 - 1px rules do the work that shadows used to. A panel is `.card-paper`: flat
   sheet, one rule, a 2–3px hard offset shadow.
 - Corners are 3–6px. Nothing is pill-shaped except status dots and avatars.
-- The spine numbers every destination (`01`–`11`); the active tab is a piece of
-  the sheet pulled forward with the accent inked down its edge.
+- Navigation is a single folio bar: the five rooms you use daily sit in the bar,
+  and **Contents** opens the full index as a book's table of contents — every
+  destination numbered `01`–`11`, grouped, with one line on what it is for.
+- Pages begin with a folio line and a title, not a toolbar; the number follows
+  the reader through the bar, the index and the footer.
 - A `.ledger-head` is a small-caps label followed by a rule — it opens a panel
   without adding a second heading level.
 - `.ledger-row` uses a dotted leader between label and value, like a table of
   contents.
+- Lists that compare numbers are registers: a ruled table header, one row per
+  item, columns for shelf, progress, pages and action — not a grid of cards.
+  The library, sessions and reader directory all use this form.
 - `.stamp` is a rubber stamp: double rule, letterspaced caps, −1.4° rotation.
   It appears only where something is verified or at risk.
 
