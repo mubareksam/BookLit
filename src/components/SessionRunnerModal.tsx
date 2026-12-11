@@ -30,6 +30,7 @@ import {
 } from '@/lib/domain/speedModel';
 import { computeRandomVoiceCheckProbability } from '@/lib/domain/verificationEngine';
 import { normalizeTrustScore } from '@/lib/domain/trust';
+import { useDialog } from '@/lib/useDialog';
 
 type FlowStep =
   | 'setup'
@@ -327,14 +328,16 @@ export function SessionRunnerModal() {
     });
   }, [currentBook, wpmBand, endPage, startPage, startScanResult, endScanResult]);
 
+  const dialogRef = useDialog(sessionModalOpen, closeSessionFlow);
+
   if (!sessionModalOpen) return null;
 
   // Empty library guard: prompt user to add their real book first
   if (!currentBook) {
     return (
       <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-        <div className="w-full max-w-sm rounded-3xl card-paper p-6 text-center space-y-4 shadow-2xl">
-          <div className="w-11 h-11 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
+        <div className="w-full max-w-sm rounded-[8px] card-paper p-6 text-center space-y-4 shadow-2xl">
+          <div className="w-11 h-11 rounded-[6px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
             <BookOpen className="w-5 h-5" />
           </div>
           <div className="space-y-1">
@@ -349,7 +352,7 @@ export function SessionRunnerModal() {
             <button
               type="button"
               onClick={closeSessionFlow}
-              className="flex-1 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-medium"
+              className="flex-1 py-2.5 rounded-[4px] border border-zinc-200 dark:border-zinc-700 text-xs font-medium"
             >
               Close
             </button>
@@ -359,7 +362,7 @@ export function SessionRunnerModal() {
                 closeSessionFlow();
                 setAddBookModalOpen(true);
               }}
-              className="btn-ink flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
+              className="btn-ink flex-1 py-2.5 rounded-[4px] bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
             >
               Add Book
             </button>
@@ -852,20 +855,28 @@ export function SessionRunnerModal() {
   const isPwaProfile = interactionProfile === 'pwa';
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div
+      className="fixed inset-0 z-50 dialog-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
+      onClick={closeSessionFlow}
+    >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="session-dialog-title"
+        onClick={(event) => event.stopPropagation()}
         className={`w-full ${
-          isPwaProfile ? 'max-w-lg rounded-t-3xl sm:rounded-3xl' : 'max-w-xl rounded-2xl'
-        } card-paper shadow-2xl max-h-[92vh] flex flex-col overflow-hidden`}
+          isPwaProfile ? 'max-w-lg rounded-t-[8px] sm:rounded-[6px]' : 'max-w-xl rounded-[6px]'
+        } card-paper max-h-[92vh] flex flex-col overflow-hidden anim-rise`}
       >
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 min-w-0">
+        <div className="px-5 py-3.5 border-b border-[color:var(--rule)] flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
+            <span className="p-2 rounded-[4px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
               <BookOpen className="w-4 h-4" />
             </span>
             <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+              <h2 id="session-dialog-title" className="font-display text-[16px] font-semibold tracking-[-0.01em] truncate">
                 {sessionModalCureTargetId
                   ? 'Strike Cure Session (≥10m)'
                   : step === 'live_reading'
@@ -890,11 +901,12 @@ export function SessionRunnerModal() {
             </div>
           </div>
           <button
+            type="button"
             onClick={closeSessionFlow}
             aria-label="Close"
-            className="p-2 rounded-xl text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 shrink-0"
+            className="btn-quiet !p-1.5 shrink-0"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -916,7 +928,7 @@ export function SessionRunnerModal() {
                         setEndPage(Math.min(b.page_count, b.current_page + 10));
                       }
                     }}
-                    className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs font-medium truncate"
+                    className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs font-medium truncate"
                   >
                     {books.map((b) => (
                       <option key={b.id} value={b.id}>
@@ -928,7 +940,7 @@ export function SessionRunnerModal() {
 
                 <div>
                   <label className="block text-xs font-medium text-zinc-500 mb-1">Medium</label>
-                  <div className="grid grid-cols-3 gap-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 p-1">
+                  <div className="grid grid-cols-3 gap-1 rounded-[4px] bg-zinc-100 dark:bg-zinc-800 p-1">
                     {(['physical', 'ebook', 'audio'] as ReadingMedium[]).map((m) => (
                       <button
                         key={m}
@@ -948,7 +960,7 @@ export function SessionRunnerModal() {
               </div>
 
               {wpmBand && (
-                <div className="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/70 dark:border-zinc-800 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                <div className="rounded-[4px] bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/70 dark:border-zinc-800 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
                   <span className="text-zinc-500 truncate">
                     {GENRE_META[currentBook.genre[0]]?.label} pace
                   </span>
@@ -960,7 +972,7 @@ export function SessionRunnerModal() {
 
               {/* E-Reader Checkpoint Box (e-ink pages cannot be page-scanned) */}
               {isEreader && (
-                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
+                <div className="rounded-[6px] border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
@@ -988,7 +1000,7 @@ export function SessionRunnerModal() {
                             Math.max(0, Math.min(currentBook.page_count, Number(e.target.value) || 0))
                           )
                         }
-                        className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 font-mono text-xs"
+                        className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 font-mono text-xs"
                       />
                     </div>
                     <div>
@@ -1001,7 +1013,7 @@ export function SessionRunnerModal() {
                         onChange={(e) =>
                           setEreaderStartPercent(Math.max(0, Math.min(100, Number(e.target.value) || 0)))
                         }
-                        className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 font-mono text-xs"
+                        className="w-full rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 font-mono text-xs"
                       />
                     </div>
                   </div>
@@ -1015,7 +1027,7 @@ export function SessionRunnerModal() {
 
               {/* Live Camera Scan Box (NO image upload!) — physical books only */}
               {!isEreader && (
-              <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 space-y-3">
+              <div className="rounded-[6px] border border-zinc-200 dark:border-zinc-800 p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
@@ -1046,15 +1058,15 @@ export function SessionRunnerModal() {
                   <button
                     type="button"
                     onClick={() => requestCameraWithExplainer('start')}
-                    className="w-full py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center justify-center gap-2 hover:opacity-90 transition"
+                    className="btn-ghost w-full !py-2.5"
                   >
-                    <Camera className="w-4 h-4" />
+                    <Camera className="w-4 h-4" aria-hidden="true" />
                     {startScanResult ? 'Rescan Start Page' : 'Open Live Camera Scanner'}
                   </button>
                 )}
 
                 {cameraActive && scanTarget === 'start' && (
-                  <div className="rounded-2xl overflow-hidden border border-zinc-300 dark:border-zinc-700 bg-black relative">
+                  <div className="rounded-[6px] overflow-hidden border border-zinc-300 dark:border-zinc-700 bg-black relative">
                     <video
                       ref={videoRef}
                       autoPlay
@@ -1062,7 +1074,7 @@ export function SessionRunnerModal() {
                       muted
                       className="w-full h-56 object-cover"
                     />
-                    <div className="absolute inset-4 border border-emerald-400/60 rounded-xl pointer-events-none" />
+                    <div className="absolute inset-4 border border-emerald-400/60 rounded-[4px] pointer-events-none" />
                     <div className="p-3 bg-black/85 flex items-center justify-between gap-2">
                       <span className="text-[11px] text-zinc-300 truncate">
                         Frame page text & page number
@@ -1095,13 +1107,13 @@ export function SessionRunnerModal() {
                 )}
 
                 {scanError && (
-                  <div className="rounded-xl bg-rose-500/10 border border-rose-500/25 px-3 py-2 text-xs text-rose-600 dark:text-rose-400">
+                  <div className="rounded-[4px] bg-rose-500/10 border border-rose-500/25 px-3 py-2 text-xs text-rose-600 dark:text-rose-400">
                     {scanError}
                   </div>
                 )}
 
                 {startScanResult?.livenessValid && !scanning && (
-                  <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2.5 text-xs flex items-center justify-between gap-2">
+                  <div className="rounded-[4px] bg-emerald-500/10 border border-emerald-500/25 px-3 py-2.5 text-xs flex items-center justify-between gap-2">
                     <span className="text-emerald-800 dark:text-emerald-300 font-medium truncate">
                       Live Scan Verified · {Math.round(startScanResult.confidence * 100)}% OCR (~
                       {startScanResult.estimatedWordsOnPage} words)
@@ -1115,7 +1127,7 @@ export function SessionRunnerModal() {
               <button
                 type="button"
                 onClick={handleBeginReading}
-                className="btn-ink w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 font-semibold text-sm flex items-center justify-center gap-2 transition"
+                className="btn-ink w-full py-3.5 rounded-[6px] bg-emerald-600 hover:bg-emerald-700 font-semibold text-sm flex items-center justify-center gap-2 transition"
               >
                 <Clock className="w-4 h-4" />
                 Start Reading (p. {startPage})
@@ -1125,7 +1137,7 @@ export function SessionRunnerModal() {
 
           {step === 'camera_explainer' && (
             <div className="py-4 space-y-4 text-center max-w-sm mx-auto">
-              <div className="w-11 h-11 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto">
+              <div className="w-11 h-11 rounded-[6px] bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto">
                 <Camera className="w-5 h-5" />
               </div>
               <h3 className="text-sm font-semibold">Live Page Boundary Check</h3>
@@ -1138,7 +1150,7 @@ export function SessionRunnerModal() {
                   <button
                     type="button"
                     onClick={() => setStep(scanTarget === 'start' ? 'setup' : 'end_boundary')}
-                    className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-medium"
+                    className="px-4 py-2 rounded-[4px] border border-zinc-200 dark:border-zinc-700 text-xs font-medium"
                   >
                     Not now
                   </button>
@@ -1146,7 +1158,7 @@ export function SessionRunnerModal() {
                 <button
                   type="button"
                   onClick={() => openLiveWebcam()}
-                  className="btn-ink px-5 py-2 rounded-xl bg-emerald-600 text-xs font-semibold"
+                  className="btn-ink px-5 py-2 rounded-[4px] bg-emerald-600 text-xs font-semibold"
                 >
                   Open Camera
                 </button>
@@ -1156,7 +1168,7 @@ export function SessionRunnerModal() {
 
           {step === 'live_reading' && activeDraft && (
             <div className="space-y-4">
-              <div className="rounded-3xl bg-zinc-950 text-white p-7 text-center space-y-3 border border-zinc-800">
+              <div className="rounded-[8px] bg-zinc-950 text-white p-7 text-center space-y-3 border border-zinc-800">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 text-xs font-medium">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   Reading from p. {activeDraft.start_page}
@@ -1175,7 +1187,7 @@ export function SessionRunnerModal() {
                   <button
                     type="button"
                     onClick={() => setPresence((prev) => ({ ...prev, passes: prev.passes + 1, pending: null }))}
-                    className="w-full py-2.5 rounded-xl bg-amber-400 text-amber-950 text-xs font-bold animate-pulse"
+                    className="w-full py-2.5 rounded-[4px] bg-amber-400 text-amber-950 text-xs font-bold animate-pulse"
                   >
                     Still reading? Tap to confirm
                   </button>
@@ -1196,7 +1208,7 @@ export function SessionRunnerModal() {
                     await discardSessionDraft(activeDraft.id);
                     closeSessionFlow();
                   }}
-                  className="px-3.5 py-2.5 rounded-xl text-xs font-medium text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  className="px-3.5 py-2.5 rounded-[4px] text-xs font-medium text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
                   Cancel
                 </button>
@@ -1207,7 +1219,7 @@ export function SessionRunnerModal() {
                     setScanError(null);
                     setStep('end_boundary');
                   }}
-                  className="btn-ink px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
+                  className="btn-ink px-5 py-2.5 rounded-[4px] bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
                 >
                   {isEreader ? 'Finish & Log End Position →' : 'Finish & Scan End Page →'}
                 </button>
@@ -1217,7 +1229,7 @@ export function SessionRunnerModal() {
 
           {step === 'end_boundary' && activeDraft && (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 space-y-3">
+              <div className="rounded-[6px] border border-zinc-200 dark:border-zinc-800 p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h3 className="text-xs font-semibold">
@@ -1248,7 +1260,7 @@ export function SessionRunnerModal() {
                 </div>
 
                 {spanForecast && endPage > activeDraft.start_page && (
-                  <div className="rounded-xl bg-zinc-50 dark:bg-zinc-800/70 px-3 py-2 text-xs flex items-center justify-between gap-2">
+                  <div className="rounded-[4px] bg-zinc-50 dark:bg-zinc-800/70 px-3 py-2 text-xs flex items-center justify-between gap-2">
                     <span>{endPage - activeDraft.start_page} pages</span>
                     <span className="font-mono text-emerald-600 dark:text-emerald-400">
                       Expected: {spanForecast.toleranceLowMinutes.toFixed(1)}–
@@ -1258,7 +1270,7 @@ export function SessionRunnerModal() {
                 )}
 
                 {isEreader && (
-                  <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2.5 space-y-2">
+                  <div className="rounded-[4px] bg-emerald-500/10 border border-emerald-500/25 px-3 py-2.5 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <label className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
                         Book % read now
@@ -1285,15 +1297,15 @@ export function SessionRunnerModal() {
                   <button
                     type="button"
                     onClick={() => requestCameraWithExplainer('end')}
-                    className="w-full py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center justify-center gap-2"
+                    className="btn-ghost w-full !py-2.5"
                   >
-                    <Camera className="w-4 h-4" />
+                    <Camera className="w-4 h-4" aria-hidden="true" />
                     {endScanResult ? 'Rescan End Page' : 'Scan End Page with Camera'}
                   </button>
                 )}
 
                 {!isEreader && cameraActive && scanTarget === 'end' && (
-                  <div className="rounded-2xl overflow-hidden border border-zinc-300 dark:border-zinc-700 bg-black relative">
+                  <div className="rounded-[6px] overflow-hidden border border-zinc-300 dark:border-zinc-700 bg-black relative">
                     <video
                       ref={videoRef}
                       autoPlay
@@ -1301,7 +1313,7 @@ export function SessionRunnerModal() {
                       muted
                       className="w-full h-56 object-cover"
                     />
-                    <div className="absolute inset-4 border border-emerald-400/60 rounded-xl pointer-events-none" />
+                    <div className="absolute inset-4 border border-emerald-400/60 rounded-[4px] pointer-events-none" />
                     <div className="p-3 bg-black/85 flex items-center justify-between gap-2">
                       <span className="text-[11px] text-zinc-300 truncate">
                         Frame ending page clearly
@@ -1334,13 +1346,13 @@ export function SessionRunnerModal() {
                 )}
 
                 {scanError && (
-                  <div className="rounded-xl bg-rose-500/10 border border-rose-500/25 px-3 py-2 text-xs text-rose-600 dark:text-rose-400">
+                  <div className="rounded-[4px] bg-rose-500/10 border border-rose-500/25 px-3 py-2 text-xs text-rose-600 dark:text-rose-400">
                     {scanError}
                   </div>
                 )}
 
                 {endScanResult?.livenessValid && !scanning && (
-                  <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2.5 text-xs flex items-center justify-between">
+                  <div className="rounded-[4px] bg-emerald-500/10 border border-emerald-500/25 px-3 py-2.5 text-xs flex items-center justify-between">
                     <span className="text-emerald-800 dark:text-emerald-300 font-medium">
                       End Scan Verified · {Math.round(endScanResult.confidence * 100)}% OCR
                     </span>
@@ -1353,14 +1365,14 @@ export function SessionRunnerModal() {
                 <button
                   type="button"
                   onClick={() => setStep('live_reading')}
-                  className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-medium"
+                  className="px-4 py-2 rounded-[4px] border border-zinc-200 dark:border-zinc-700 text-xs font-medium"
                 >
                   ← Timer
                 </button>
                 <button
                   type="button"
                   onClick={handleProceedAfterEndBoundary}
-                  className="btn-ink px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
+                  className="btn-ink px-5 py-2.5 rounded-[4px] bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
                 >
                   Verify & Complete
                 </button>
@@ -1370,7 +1382,7 @@ export function SessionRunnerModal() {
 
           {step === 'mic_explainer' && (
             <div className="py-4 space-y-4 text-center max-w-sm mx-auto">
-              <div className="w-11 h-11 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto">
+              <div className="w-11 h-11 rounded-[6px] bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto">
                 <Mic className="w-5 h-5" />
               </div>
               <h3 className="text-sm font-semibold">6-Second Live Voice Check</h3>
@@ -1383,7 +1395,7 @@ export function SessionRunnerModal() {
                   <button
                     type="button"
                     onClick={() => finalizeSessionNow()}
-                    className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-medium"
+                    className="px-4 py-2 rounded-[4px] border border-zinc-200 dark:border-zinc-700 text-xs font-medium"
                   >
                     Skip
                   </button>
@@ -1394,7 +1406,7 @@ export function SessionRunnerModal() {
                     await updateProfile({ settingsPatch: { micExplainerSeen: true } });
                     setStep('voice_check');
                   }}
-                  className="btn-ink px-5 py-2 rounded-xl bg-emerald-600 text-xs font-semibold"
+                  className="btn-ink px-5 py-2 rounded-[4px] bg-emerald-600 text-xs font-semibold"
                 >
                   Continue
                 </button>
@@ -1422,7 +1434,7 @@ export function SessionRunnerModal() {
                 </button>
               </div>
 
-              <div className="rounded-2xl bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 p-4 space-y-1.5">
+              <div className="rounded-[6px] bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 p-4 space-y-1.5">
                 <div className="text-[11px] text-zinc-500">
                   {referenceExcerpt
                     ? 'Read this passage aloud (5–10s):'
@@ -1441,7 +1453,7 @@ export function SessionRunnerModal() {
                     type="button"
                     disabled={voiceBusy}
                     onClick={startRealMicRecording}
-                    className="btn-ink px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold inline-flex items-center gap-2 shadow disabled:opacity-50"
+                    className="btn-ink px-6 py-3 rounded-[6px] bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold inline-flex items-center gap-2 shadow disabled:opacity-50"
                   >
                     <Mic className="w-4 h-4" />
                     {voiceBusy ? 'Verifying speech…' : 'Record Live Voice (6–10s)'}
@@ -1451,7 +1463,7 @@ export function SessionRunnerModal() {
                     <button
                       type="button"
                       onClick={stopRealMicRecording}
-                      className="px-6 py-3 rounded-2xl bg-rose-600 text-white text-xs font-semibold inline-flex items-center gap-2 animate-pulse"
+                      className="px-6 py-3 rounded-[6px] bg-rose-600 text-white text-xs font-semibold inline-flex items-center gap-2 animate-pulse"
                     >
                       Stop & Verify ({recordingSeconds.toFixed(1)}s / 10.0s)
                     </button>
@@ -1479,7 +1491,7 @@ export function SessionRunnerModal() {
 
               {activeDraft.voice_check_result && (
                 <div
-                  className={`rounded-xl p-3 border text-xs ${
+                  className={`rounded-[4px] p-3 border text-xs ${
                     activeDraft.voice_check_result.result === 'pass'
                       ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
                       : 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200'
@@ -1497,7 +1509,7 @@ export function SessionRunnerModal() {
                 <button
                   type="button"
                   onClick={() => setStep('end_boundary')}
-                  className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs"
+                  className="px-4 py-2 rounded-[4px] border border-zinc-200 dark:border-zinc-700 text-xs"
                 >
                   ← Back
                 </button>
@@ -1515,7 +1527,7 @@ export function SessionRunnerModal() {
                       await finalizeSessionNow();
                     }
                   }}
-                  className="btn-ink px-5 py-2 rounded-xl bg-emerald-600 text-xs font-semibold disabled:opacity-40"
+                  className="btn-ink px-5 py-2 rounded-[4px] bg-emerald-600 text-xs font-semibold disabled:opacity-40"
                 >
                   Continue →
                 </button>
@@ -1551,7 +1563,7 @@ export function SessionRunnerModal() {
                     key={idx}
                     type="button"
                     onClick={() => setSelectedAnswerIdx(idx)}
-                    className={`w-full text-left p-3 rounded-xl border text-xs transition ${
+                    className={`w-full text-left p-3 rounded-[4px] border text-xs transition ${
                       selectedAnswerIdx === idx
                         ? 'border-emerald-600 bg-emerald-600/10 font-semibold'
                         : 'border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800'
@@ -1566,7 +1578,7 @@ export function SessionRunnerModal() {
                 type="button"
                 disabled={selectedAnswerIdx === null}
                 onClick={handleComprehensionSubmit}
-                className="btn-ink w-full py-2.5 rounded-xl bg-emerald-600 text-xs font-semibold disabled:opacity-40"
+                className="btn-ink w-full py-2.5 rounded-[4px] bg-emerald-600 text-xs font-semibold disabled:opacity-40"
               >
                 Submit & Finish
               </button>
@@ -1576,7 +1588,7 @@ export function SessionRunnerModal() {
           {step === 'result' && completedResult && (
             <div className="space-y-4">
               <div
-                className={`rounded-2xl p-4 border ${
+                className={`rounded-[6px] p-4 border ${
                   completedResult.strike_issued
                     ? 'border-rose-500/30 bg-rose-500/10'
                     : completedResult.verified
@@ -1615,19 +1627,19 @@ export function SessionRunnerModal() {
               </div>
 
               <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl bg-zinc-50 dark:bg-zinc-800 p-2.5">
+                <div className="rounded-[4px] bg-zinc-50 dark:bg-zinc-800 p-2.5">
                   <div className="text-[10px] text-zinc-500">Actual</div>
                   <div className="font-mono text-sm font-semibold mt-0.5">
                     {formatMinutesHuman(completedResult.actual_minutes)}
                   </div>
                 </div>
-                <div className="rounded-xl bg-zinc-50 dark:bg-zinc-800 p-2.5">
+                <div className="rounded-[4px] bg-zinc-50 dark:bg-zinc-800 p-2.5">
                   <div className="text-[10px] text-zinc-500">Predicted</div>
                   <div className="font-mono text-sm font-semibold mt-0.5">
                     {formatMinutesHuman(completedResult.predicted_minutes)}
                   </div>
                 </div>
-                <div className="rounded-xl bg-zinc-50 dark:bg-zinc-800 p-2.5">
+                <div className="rounded-[4px] bg-zinc-50 dark:bg-zinc-800 p-2.5">
                   <div className="text-[10px] text-zinc-500">Pace</div>
                   <div className="font-mono text-sm font-semibold mt-0.5">
                     {completedResult.wpm_observed} wpm
@@ -1640,7 +1652,7 @@ export function SessionRunnerModal() {
                   {completedResult.flags_json.map((flag, i) => (
                     <div
                       key={i}
-                      className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-3 text-xs space-y-0.5"
+                      className="rounded-[4px] border border-zinc-200 dark:border-zinc-800 p-3 text-xs space-y-0.5"
                     >
                       <div className="font-semibold">{flag.label}</div>
                       <p className="text-zinc-500">{flag.explanation}</p>
@@ -1655,7 +1667,7 @@ export function SessionRunnerModal() {
               <button
                 type="button"
                 onClick={closeSessionFlow}
-                className="w-full py-3 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold"
+                className="btn-ink w-full !py-3"
               >
                 Done
               </button>
