@@ -6,16 +6,14 @@ import { ArrowDown, ArrowUp, BookPlus, Clock3, Layers, Play, Trash2 } from 'luci
 import { useBooklit } from '@/context/BooklitContext';
 import { GENRE_META } from '@/lib/types';
 import { predictBookFinish } from '@/lib/domain/speedModel';
+import { Empty, PageHeader, Panel, StatStrip } from '@/components/ui/Spread';
 
 /**
- * The pile.
+ * The pile — a queue you can read, with one book pulled out in front.
  *
- * A to-do list asks you to work through it top to bottom. A pile of books asks
- * you to pick one up. So the queue is drawn as a physical stack: one card in
- * front, two shoulders peeking behind it, and the rest of the shelf underneath
- * as spines. The front card can be dragged — right to open it, left to put it
- * back in the pile — which is faster than hunting for a small button and, more
- * importantly, feels like choosing a book.
+ * Up next is a physical card you can drag (right opens it, left buries it), and
+ * the rest of the pile is the queue itself: numbered, ordered, with the time
+ * each book will take at your measured pace. Nothing is hidden behind a deck.
  */
 export function TbrView() {
   const {
@@ -101,204 +99,185 @@ export function TbrView() {
   };
 
   const top = activeTbr[0];
-  const shoulders = activeTbr.slice(1, 3);
-  const rest = activeTbr.slice(3);
 
   return (
-    <div className="space-y-6 pb-20 min-w-0">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--ink-mute)]">
-            <Layers className="w-3 h-3" /> The pile
-          </div>
-          <h1 className="page-title">
-            {activeTbr.length === 0
-              ? 'Nothing waiting'
-              : `${activeTbr.length} ${activeTbr.length === 1 ? 'book' : 'books'} waiting`}
-          </h1>
-          <p className="page-lede mt-1">
-            {activeTbr.length > 0 && (
-              <>
-                about {Math.max(1, Math.round(totalMinutes / 60))}h of reading
-                {weeksAhead > 0.4 && (
-                  <>
-                    {' '}
-                    · roughly {weeksAhead < 1.5 ? 'a week' : `${Math.round(weeksAhead)} weeks`} at
-                    your pace
-                  </>
-                )}
-              </>
-            )}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setAddBookModalOpen(true)}
-          className="btn-ink shrink-0"
-        >
-          <BookPlus className="w-4 h-4" />
-          Add to the pile
-        </button>
-      </header>
+    <div className="space-y-6 min-w-0">
+      <PageHeader
+        folio="03"
+        kicker="The pile"
+        title={activeTbr.length === 0 ? 'Nothing waiting' : 'What comes next'}
+        lede={
+          activeTbr.length === 0
+            ? undefined
+            : `${activeTbr.length} book${activeTbr.length === 1 ? '' : 's'} — about ${Math.max(
+                1,
+                Math.round(totalMinutes / 60)
+              )}h at your measured pace.`
+        }
+        actions={
+          <button type="button" onClick={() => setAddBookModalOpen(true)} className="btn-ink">
+            <BookPlus className="w-4 h-4" aria-hidden="true" />
+            Add to the pile
+          </button>
+        }
+      />
 
       {activeTbr.length === 0 ? (
-        <div className="empty-sheet max-w-xl mx-auto px-6 py-10 text-center">
-          <div className="mx-auto w-14 h-14 rounded-[6px] border border-[color:var(--line)] bg-[color:var(--surface)] grid place-items-center rotate-[-3deg]">
-            <Layers className="w-6 h-6 text-[color:var(--ink-mute)]" strokeWidth={1.5} />
-          </div>
-          <p className="font-display text-lg font-semibold mt-4">The pile is clear</p>
-          <p className="hand text-lg text-[color:var(--ink-soft)] mt-1">
-            a reader always has a next book
-          </p>
-          <p className="text-xs text-[color:var(--ink-mute)] mt-2 max-w-sm mx-auto leading-relaxed">
-            Add what you want to read next. Each book shows how long it will take at your own
-            measured pace, so the pile stays honest.
-          </p>
-        </div>
+        <Empty
+          icon={<Layers className="w-6 h-6" aria-hidden="true" />}
+          title="The pile is clear"
+          note="a reader always has a next book"
+          action={
+            <button type="button" onClick={() => setAddBookModalOpen(true)} className="btn-ghost">
+              <BookPlus className="w-3.5 h-3.5" aria-hidden="true" /> Add the next one
+            </button>
+          }
+        />
       ) : (
         <>
-          {/* The deck */}
-          <section className="relative select-none" aria-label="Next book to read">
-            <div className="relative mx-auto max-w-xl h-[268px] sm:h-[252px]">
-              {shoulders
-                .slice()
-                .reverse()
-                .map((item, i) => {
-                  const depth = i + 1; // 2 then 1
-                  const book = item.book_id ? booksById.get(item.book_id) : null;
-                  return (
-                    <div
-                      key={item.id}
-                      aria-hidden="true"
-                      className="absolute inset-x-3 sm:inset-x-6 top-0 h-[236px] sm:h-[220px] rounded-[6px] card-paper"
-                      style={{
-                        transform: `translateY(${depth * -13}px) scale(${1 - depth * 0.035}) rotate(${depth === 1 ? 1.6 : -2.2}deg)`,
-                        opacity: depth === 2 ? 0.55 : 0.8,
-                        zIndex: 10 - depth,
-                      }}
-                    >
-                      <div className="p-4 opacity-0">
-                        <div className="text-sm font-semibold">{book?.title ?? item.free_text_title}</div>
-                      </div>
-                    </div>
-                  );
-                })}
+          <StatStrip
+            items={[
+              { label: 'Waiting', value: activeTbr.length },
+              { label: 'Reading time', value: `${Math.max(1, Math.round(totalMinutes / 60))}h` },
+              {
+                label: 'At your pace',
+                value:
+                  weeksAhead > 0 ? (weeksAhead < 1.5 ? '~1 wk' : `${Math.round(weeksAhead)} wks`) : '—',
+                hint: 'if you read as you have',
+              },
+              { label: 'Top of pile', value: activeTbr[0] ? '01' : '—', accent: true },
+            ]}
+          />
 
-              <AnimatePresence mode="popLayout">
-                {top && (
-                  <PileCard
-                    key={top.id}
-                    item={top}
-                    book={top.book_id ? booksById.get(top.book_id) ?? null : null}
-                    estimate={estimate(top)}
-                    leaving={leaving === top.id}
-                    onOpen={() => start(top)}
-                    onSetAside={() => setAside(top)}
-                    onRemove={() => deleteTbrItem(top.id)}
-                    onDetail={() => {
-                      const book = top.book_id ? booksById.get(top.book_id) : null;
-                      if (book) setSelectedBookId(book.id);
-                    }}
-                  />
-                )}
-              </AnimatePresence>
-            </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 min-w-0">
+              <Panel title="The queue" bodyClassName="py-1">
+                <ul className="divide-y divide-[color:var(--rule)]">
+                  {activeTbr.map((item, idx) => {
+                    const book = item.book_id ? booksById.get(item.book_id) : null;
+                    const pred = estimate(item);
+                    const title = book?.title ?? item.free_text_title ?? 'Untitled book';
+                    const author = book?.author ?? item.free_text_author ?? 'Unknown author';
+                    const genreKey = book?.genre[0] ?? item.free_text_genre ?? 'general_nonfiction';
+                    return (
+                      <li
+                        key={item.id}
+                        className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-3 px-3 sm:px-4 py-2.5 hover:bg-[color:var(--sheet-2)]/40 transition-colors"
+                      >
+                        <span
+                          className={`font-mono text-[11px] tnum text-center py-0.5 border ${
+                            idx === 0
+                              ? 'border-[color:var(--accent)] text-[color:var(--accent)]'
+                              : 'border-transparent text-[color:var(--ink-mute)]'
+                          }`}
+                        >
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
 
-            <p className="mt-3 text-center text-[11px] text-[color:var(--ink-mute)]">
-              Drag the card right to open it, left to bury it — or use the buttons.
-            </p>
-            <AnimatePresence>
-              {hint && (
-                <motion.p
-                  initial={{ opacity: 0, y: -4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  className="mt-1 text-center text-[11px] text-[color:var(--accent)] font-medium"
-                >
-                  {hint}
-                </motion.p>
-              )}
-            </AnimatePresence>
-          </section>
-
-          {/* The stack behind it */}
-          {rest.length > 0 && (
-            <section className="space-y-2">
-              <div className="flex items-baseline justify-between">
-                <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ink-mute)]">
-                  Further down
-                </h2>
-                <span className="text-[11px] text-[color:var(--ink-mute)]">
-                  {rest.length} more
-                </span>
-              </div>
-
-              <ul className="space-y-1.5">
-                {rest.map((item, idx) => {
-                  const book = item.book_id ? booksById.get(item.book_id) : null;
-                  const pred = estimate(item);
-                  const title = book?.title ?? item.free_text_title ?? 'Untitled book';
-                  const author = book?.author ?? item.free_text_author ?? 'Unknown author';
-                  const genreKey = book?.genre[0] ?? item.free_text_genre ?? 'general_nonfiction';
-                  const spine = GENRE_META[genreKey]?.badgeColor ?? '#8A7F6E';
-                  return (
-                    <li
-                      key={item.id}
-                      className="group flex items-stretch gap-0 rounded-[4px] border border-[color:var(--line)] bg-[color:var(--surface)]/70 overflow-hidden transition hover:border-[color:var(--line-strong)]"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="w-[5px] shrink-0"
-                        style={{ background: spine }}
-                      />
-                      <div className="flex items-center gap-2 px-2.5 py-2 min-w-0 flex-1">
-                        <div className="min-w-0 flex-1">
-                          <div className="text-[13px] font-semibold truncate">{title}</div>
-                          <div className="text-[11px] text-[color:var(--ink-mute)] truncate">
-                            {author} · {GENRE_META[genreKey]?.label}
-                          </div>
-                        </div>
-                        {pred && (
-                          <span className="hidden sm:inline font-mono text-[11px] text-[color:var(--ink-soft)] shrink-0">
-                            ~{pred.formattedExpected}
+                        <button
+                          type="button"
+                          onClick={() => book && setSelectedBookId(book.id)}
+                          className="min-w-0 text-left group"
+                        >
+                          <span className="block truncate text-[13px] font-medium group-hover:text-[color:var(--accent)]">
+                            {title}
                           </span>
-                        )}
+                          <span className="block truncate text-[10.5px] text-[color:var(--ink-mute)]">
+                            {author}
+                            <span className="mx-1">·</span>
+                            {GENRE_META[genreKey]?.label}
+                            {pred && (
+                              <>
+                                <span className="mx-1">·</span>
+                                <span className="font-mono">~{pred.formattedExpected}</span>
+                              </>
+                            )}
+                          </span>
+                        </button>
+
                         <div className="flex items-center gap-0.5 shrink-0">
                           <button
                             type="button"
                             aria-label="Move up the pile"
                             disabled={idx === 0}
                             onClick={() => bump(item.id, -1)}
-                            className="p-1.5 rounded-md text-[color:var(--ink-mute)] hover:bg-[color:var(--paper)] disabled:opacity-25"
+                            className="btn-quiet !p-1.5 disabled:opacity-25"
                           >
-                            <ArrowUp className="w-3.5 h-3.5" />
+                            <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
                           <button
                             type="button"
                             aria-label="Move down the pile"
-                            disabled={idx === rest.length - 1}
+                            disabled={idx === activeTbr.length - 1}
                             onClick={() => bump(item.id, 1)}
-                            className="p-1.5 rounded-md text-[color:var(--ink-mute)] hover:bg-[color:var(--paper)] disabled:opacity-25"
+                            className="btn-quiet !p-1.5 disabled:opacity-25"
                           >
-                            <ArrowDown className="w-3.5 h-3.5" />
+                            <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
                           <button
                             type="button"
                             aria-label="Remove from the pile"
                             onClick={() => deleteTbrItem(item.id)}
-                            className="p-1.5 rounded-md text-[color:var(--ink-mute)] hover:text-signal-danger hover:bg-[color:var(--paper)]"
+                            className="btn-quiet !p-1.5 hover:!text-signal-danger"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => start(item)}
+                            className="btn-ghost !py-1.5 !px-2.5 !text-[11px] ml-1"
+                          >
+                            <Play className="w-3 h-3 fill-current" aria-hidden="true" />
+                            Open
                           </button>
                         </div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Panel>
+            </div>
+
+            <aside className="lg:col-span-5 order-first lg:order-none min-w-0">
+              <div className="lg:sticky lg:top-[86px]">
+                <div className="relative select-none h-[268px] sm:h-[252px]">
+                  <AnimatePresence mode="popLayout">
+                    {top && (
+                      <PileCard
+                        key={top.id}
+                        item={top}
+                        book={top.book_id ? booksById.get(top.book_id) ?? null : null}
+                        estimate={estimate(top)}
+                        leaving={leaving === top.id}
+                        onOpen={() => start(top)}
+                        onSetAside={() => setAside(top)}
+                        onRemove={() => deleteTbrItem(top.id)}
+                        onDetail={() => {
+                          const book = top.book_id ? booksById.get(top.book_id) : null;
+                          if (book) setSelectedBookId(book.id);
+                        }}
+                      />
+                    )}
+                  </AnimatePresence>
+                </div>
+                <p className="mt-3 text-center text-[11px] text-[color:var(--ink-mute)]">
+                  Drag the card right to open it, left to bury it — or use the queue.
+                </p>
+                <AnimatePresence>
+                  {hint && (
+                    <motion.p
+                      initial={{ opacity: 0, y: -4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0 }}
+                      className="mt-1 text-center text-[11px] text-[color:var(--accent)] font-medium"
+                    >
+                      {hint}
+                    </motion.p>
+                  )}
+                </AnimatePresence>
+              </div>
+            </aside>
+          </div>
         </>
       )}
     </div>
