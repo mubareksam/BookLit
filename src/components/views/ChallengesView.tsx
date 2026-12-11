@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useBooklit } from '@/context/BooklitContext';
+import { Empty, PageHeader } from '@/components/ui/Spread';
 
 type ArenaSubTab = 'leaderboards' | 'duels';
 
@@ -125,83 +126,82 @@ export function ChallengesView() {
 
   return (
     <div className="space-y-5 pb-20 min-w-0">
-      {/* Header + My Profile Shortcut */}
+      <PageHeader
+        folio="06"
+        kicker="Compete"
+        title="Arena"
+        lede="Live-scanned challenges and 1v1 duels — every minute proven, no screenshots."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setSelectedReaderUsername(user.username)}
+              className="btn-ghost"
+            >
+              <Award className="w-3.5 h-3.5 text-[color:var(--accent)]" aria-hidden="true" />
+              {mySocialProfile?.rankTitle ?? 'Profile'} · @{user.username}
+            </button>
+            {subTab === 'duels' ? (
+              <button type="button" onClick={() => setCreateDuelOpen(true)} className="btn-ink">
+                <Swords className="w-3.5 h-3.5" aria-hidden="true" />
+                New duel
+              </button>
+            ) : (
+              <button type="button" onClick={() => setCreateChallengeOpen(true)} className="btn-ink">
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                New challenge
+              </button>
+            )}
+          </>
+        }
+      />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="page-title">
-            Competitive Arena
-          </h1>
-          <p className="page-lede mt-1">
-            Live camera scans & voice seals required—zero image uploads.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex items-center gap-5 border-b border-[color:var(--rule)]" role="tablist" aria-label="Arena view">
           <button
             type="button"
-            onClick={() => setSelectedReaderUsername(user.username)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[4px] card-paper text-xs font-semibold"
-          >
-            <Award className="w-3.5 h-3.5 text-emerald-600" />
-            <span>
-              {mySocialProfile?.rankTitle ?? 'Profile'} · @
-              {user.username}
-            </span>
-          </button>
-
-          {subTab === 'duels' ? (
-            <button
-              type="button"
-              onClick={() => setCreateDuelOpen(true)}
-              className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[4px] bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
-            >
-              <Swords className="w-3.5 h-3.5" />
-              New 1v1 Duel
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setCreateChallengeOpen(true)}
-              className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[4px] bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold"
-            >
-              <Plus className="w-4 h-4" />
-              New Challenge
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Sub-Navigation Pills */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-[4px] bg-zinc-200/70 dark:bg-zinc-900 p-1 gap-1 border border-zinc-200/80 dark:border-zinc-800">
-          <button
-            type="button"
+            role="tab"
+            aria-selected={subTab === 'leaderboards'}
             onClick={() => setSubTab('leaderboards')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition ${
+            className={`relative flex items-center gap-1.5 pb-2 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors ${
               subTab === 'leaderboards'
-                ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
-                : 'text-zinc-500'
+                ? 'text-[color:var(--ink)] font-semibold'
+                : 'text-[color:var(--ink-mute)] hover:text-[color:var(--ink-soft)]'
             }`}
           >
-            <Trophy className="w-3.5 h-3.5" />
-            Challenges ({challenges.length})
+            <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
+            Challenges
+            <span className="text-[9px] tabular-nums text-[color:var(--ink-mute)]">
+              {challenges.length}
+            </span>
+            {subTab === 'leaderboards' && (
+              <span className="absolute -bottom-px inset-x-0 h-[2px] bg-[color:var(--accent)]" aria-hidden="true" />
+            )}
           </button>
 
           <button
             type="button"
+            role="tab"
+            aria-selected={subTab === 'duels'}
             onClick={() => setSubTab('duels')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition ${
+            className={`relative flex items-center gap-1.5 pb-2 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors ${
               subTab === 'duels'
-                ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
-                : 'text-zinc-500'
+                ? 'text-[color:var(--ink)] font-semibold'
+                : 'text-[color:var(--ink-mute)] hover:text-[color:var(--ink-soft)]'
             }`}
           >
-            <Swords className="w-3.5 h-3.5" />
-            1v1 Duels ({duels.length})
+            <Swords className="w-3.5 h-3.5" aria-hidden="true" />
+            1v1 duels
+            <span className="text-[9px] tabular-nums text-[color:var(--ink-mute)]">
+              {duels.length}
+            </span>
             {incomingDuelInvites.length > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px]">
+              <span className="ml-0.5 px-1.5 py-0.5 bg-[color:var(--danger)] text-[color:var(--paper)] text-[9px] leading-none">
                 {incomingDuelInvites.length}
               </span>
+            )}
+            {subTab === 'duels' && (
+              <span className="absolute -bottom-px inset-x-0 h-[2px] bg-[color:var(--accent)]" aria-hidden="true" />
             )}
           </button>
         </div>
@@ -210,15 +210,15 @@ export function ChallengesView() {
           <button
             type="button"
             onClick={() => setActiveView('social')}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline shrink-0"
+            className="inline-flex items-center gap-1 font-mono text-[9.5px] uppercase tracking-[0.1em] text-[color:var(--accent)] hover:underline shrink-0"
           >
-            Feed & readers
-            <ChevronRight className="w-3 h-3" />
+            The room
+            <ChevronRight className="w-3 h-3" aria-hidden="true" />
           </button>
-          <div className="inline-flex items-center gap-1.5 text-[11px] text-zinc-500 font-medium min-w-0">
-            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+          <span className="inline-flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-[color:var(--ink-mute)] min-w-0">
+            <ShieldCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
             <span className="truncate">Live-camera anti-cheat</span>
-          </div>
+          </span>
         </div>
       </div>
 
@@ -279,42 +279,46 @@ export function ChallengesView() {
               if (res.ok) setInviteInput('');
               else setStatusMsg(res.error || 'Invite code not found');
             }}
-            className="max-w-md rounded-[6px] card-paper px-3.5 py-2 flex items-center gap-2"
+            className="max-w-lg flex items-center gap-2"
           >
-            <KeyRound className="w-4 h-4 text-zinc-400 shrink-0" />
-            <input
-              type="text"
-              value={inviteInput}
-              onChange={(e) => setInviteInput(e.target.value.toUpperCase())}
-              placeholder="Challenge code (e.g. A7K92B)"
-              className="flex-1 min-w-0 bg-transparent text-xs font-mono uppercase focus:outline-none"
-            />
-            <button
-              type="submit"
-              className="px-3 py-1.5 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold shrink-0"
-            >
+            <label htmlFor="challenge-code" className="sr-only">
+              Challenge invite code
+            </label>
+            <div className="relative flex-1 min-w-0">
+              <KeyRound
+                className="w-3.5 h-3.5 text-[color:var(--ink-mute)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                id="challenge-code"
+                type="text"
+                value={inviteInput}
+                onChange={(e) => setInviteInput(e.target.value.toUpperCase())}
+                placeholder="Join with a challenge code"
+                className="field !pl-8 !py-2 font-mono uppercase !text-[12px]"
+              />
+            </div>
+            <button type="submit" className="btn-ghost shrink-0">
               Join
             </button>
           </form>
 
           {challenges.length === 0 ? (
-            <div className="rounded-[8px] border border-dashed border-zinc-200 dark:border-zinc-800 p-10 text-center space-y-3">
-              <Trophy className="w-7 h-7 text-emerald-600 mx-auto" />
-              <div className="space-y-1">
-                <h3 className="text-sm font-semibold">No active challenges yet</h3>
-                <p className="text-xs text-zinc-500 max-w-xs mx-auto">
-                  Create a group challenge and share the invite code with friends or book clubs.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCreateChallengeOpen(true)}
-                className="btn-ink inline-flex items-center gap-1.5 px-4 py-2 rounded-[4px] bg-emerald-600 text-xs font-semibold"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Create Challenge
-              </button>
-            </div>
+            <Empty
+              icon={<Trophy className="w-6 h-6" aria-hidden="true" />}
+              title="No active challenges"
+              note="start one and share the code with your book club."
+              action={
+                <button
+                  type="button"
+                  onClick={() => setCreateChallengeOpen(true)}
+                  className="btn-ink"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  Create a challenge
+                </button>
+              }
+            />
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {challenges.map((ch) => {
