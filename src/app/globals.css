@@ -2,136 +2,263 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ---------------------------------------------------------------------------
-   Booklit — "Paper & Ink"
-   Three colours only: paper, ink, spruce. Texture does the emotional work that
-   extra colours usually do: a sheet of paper, a pencil rule, an ink stamp.
---------------------------------------------------------------------------- */
+/* ===========================================================================
+   BOOKLIT — "THE READING LEDGER"
+   ---------------------------------------------------------------------------
+   The product is a desk for verified reading, so the interface is a ledger:
+   a sheet of paper, a ruled margin, index tabs down the spine, stamped marks
+   for what has been proven, and figures set in tabular numerals.
+
+   Rules this file keeps:
+     · three materials only — paper, ink, spruce — plus two signal inks;
+     · hierarchy from rules, space and type, not from blurry shadows;
+     · every colour is a variable, so light / dark / sepia / e-ink are the same
+       design in four temperatures, not four half-finished skins;
+     · text colours are chosen for measured contrast, never for looks alone.
+   =========================================================================== */
 
 @layer base {
   :root {
     color-scheme: light;
-    --paper: #fbf7ef;
-    --surface: #fffdf8;
-    --surface-2: #f5efe3;
-    --line: #e7dece;
-    --line-strong: #d6cab6;
-    --ink: #1b1712;
-    --ink-soft: #5b5347;
-    --ink-mute: #8a7f6e;
-    --accent: #2f6b57;
-    --accent-deep: #204738;
-    --accent-hover: #204738;
-    --on-accent: #fbf7ef;
-    --accent-soft: #d7e8e0;
-    --press: rgba(27, 23, 18, 0.16);
-    --danger: #a33a2a;
-    --warn: #b4761f;
-    --grain: 0.5;
+
+    /* Materials */
+    --paper: #f4efe2;
+    --sheet: #fdfaf3;
+    --sheet-2: #f0e9d8;
+    --rule: #e0d5bf;
+    --rule-strong: #c9bca2;
+
+    --ink: #191510;
+    --ink-soft: #554c3d;
+    --ink-mute: #6b6151;
+
+    --accent: #17503f;
+    --accent-deep: #0f3629;
+    --accent-hover: #0f3629;
+    --on-accent: #fdfaf3;
+    --accent-soft: #dce9e2;
+
+    --danger: #9b3b2a;
+    --warn: #8a5a12;
+
+    /* Hard offset shadow: a sheet lifted off the desk, not a cloud under it. */
+    --lift: 2px 2px 0 rgba(25, 21, 16, 0.07);
+    --lift-strong: 3px 3px 0 rgba(25, 21, 16, 0.1);
+    --grain: 0.32;
+
+    /* Legacy ramps, re-pointed per theme so old `zinc` / `emerald` utilities
+       (used across the views) follow the same palette as the new tokens. */
+    --z-50: #fdfaf3;
+    --z-100: #f3eddf;
+    --z-200: #e6ddca;
+    --z-300: #d3c6ad;
+    --z-400: #a89a81;
+    --z-500: #6b6151;
+    --z-600: #554c3d;
+    --z-700: #3f382c;
+    --z-800: #2a251d;
+    --z-900: #191510;
+    --z-950: #0f0c08;
+
+    --e-50: #eef5f1;
+    --e-100: #dce9e2;
+    --e-200: #bdd8cb;
+    --e-300: #93bda9;
+    --e-400: #689f88;
+    --e-500: #477f69;
+    --e-600: #17503f;
+    --e-700: #124131;
+    --e-800: #0f3629;
+    --e-900: #0b2b20;
+    --e-950: #061a13;
   }
 
   .dark {
     color-scheme: dark;
-    --paper: #12100c;
-    --surface: #1a1611;
-    --surface-2: #221d16;
-    --line: #2e2820;
-    --line-strong: #3d352a;
-    --ink: #f3ede3;
-    --ink-soft: #c6bba9;
-    --ink-mute: #9c9080;
-    --accent: #6fb79c;
-    --accent-deep: #47876f;
-    --accent-hover: #83c9ad;
-    /* Ink-on-spruce, not paper-on-spruce: the dark-mode accent is a light tint. */
-    --on-accent: #12100c;
-    --accent-soft: #1f3a30;
-    --press: rgba(0, 0, 0, 0.5);
-    --danger: #e48d7b;
-    --warn: #e0a860;
-    --grain: 0.16;
+    --paper: #12100b;
+    --sheet: #1a1611;
+    --sheet-2: #221d16;
+    --rule: #322b21;
+    --rule-strong: #453c2e;
+
+    --ink: #f4eddf;
+    --ink-soft: #c9beaa;
+    --ink-mute: #a2967f;
+
+    --accent: #7dbfa3;
+    --accent-deep: #4d8b71;
+    --accent-hover: #95cfb6;
+    --on-accent: #12100b;
+    --accent-soft: #1e332a;
+
+    --danger: #e59a88;
+    --warn: #dca867;
+
+    --lift: 2px 2px 0 rgba(0, 0, 0, 0.45);
+    --lift-strong: 3px 3px 0 rgba(0, 0, 0, 0.55);
+    --grain: 0.14;
+
+    --z-50: #1a1611;
+    --z-100: #221d16;
+    --z-200: #2c261d;
+    --z-300: #3a3226;
+    --z-400: #6c6252;
+    --z-500: #a2967f;
+    --z-600: #bdb29d;
+    --z-700: #cec4b1;
+    --z-800: #ddd3c1;
+    --z-900: #f4eddf;
+    --z-950: #fbf6ec;
+
+    --e-50: #14231d;
+    --e-100: #1e332a;
+    --e-200: #26453a;
+    --e-300: #33604e;
+    --e-400: #4d8b71;
+    --e-500: #66a88c;
+    --e-600: #7dbfa3;
+    --e-700: #9bcfb8;
+    --e-800: #b6ddca;
+    --e-900: #d2ebdf;
+    --e-950: #eaf6f0;
   }
 
-  /* Eye-Care: the same paper, aged. Lower contrast on purpose — long sessions
-     should not feel like staring at a lit screen. */
-  .sepia {
+  /* Eye-Care: the same ledger, read by lamplight. Lower luminance, same
+     contrast floor — long sessions should not feel like a lit screen.
+     The class is `eye-care`, not `sepia`: Tailwind ships a `.sepia` filter
+     utility, and the name collision applied a second sepia() to the whole
+     page — the theme was never the colour it was designed to be. */
+  .eye-care {
     color-scheme: light;
-    --paper: #f2e4cb;
-    --surface: #f7ecd8;
-    --surface-2: #ebdcc0;
-    --line: #ddcaa8;
-    --line-strong: #c9b28c;
-    --ink: #3b2e1f;
-    --ink-soft: #6b5943;
-    --ink-mute: #8d7a61;
-    --accent: #7a5a2a;
-    --accent-deep: #5c421c;
-    --accent-hover: #5c421c;
-    --on-accent: #f7ecd8;
+    --paper: #ede0c4;
+    --sheet: #f8eed8;
+    --sheet-2: #e5d6b5;
+    --rule: #d6c4a0;
+    --rule-strong: #bda781;
+
+    --ink: #33271a;
+    --ink-soft: #5b4a34;
+    --ink-mute: #6d5a3f;
+
+    --accent: #6d4a1f;
+    --accent-deep: #4e3414;
+    --accent-hover: #4e3414;
+    --on-accent: #f8eed8;
     --accent-soft: #e6d3ad;
-    --press: rgba(59, 46, 31, 0.16);
-    --danger: #8c3a2a;
-    --warn: #8a5f1c;
-    --grain: 0.42;
+
+    --danger: #8a3524;
+    --warn: #7d5311;
+
+    --grain: 0.3;
+
+    --z-50: #f8eed8;
+    --z-100: #f0e2c6;
+    --z-200: #e3d2b0;
+    --z-300: #d0bb95;
+    --z-400: #a58f6d;
+    --z-500: #6d5a3f;
+    --z-600: #5b4a34;
+    --z-700: #443726;
+    --z-800: #33271a;
+    --z-900: #241b12;
+    --z-950: #170f09;
+
+    --e-50: #f3ead4;
+    --e-100: #e6d3ad;
+    --e-200: #d6bd8c;
+    --e-300: #bf9f66;
+    --e-400: #a5813f;
+    --e-500: #8a672c;
+    --e-600: #6d4a1f;
+    --e-700: #583a17;
+    --e-800: #4e3414;
+    --e-900: #3d280f;
+    --e-950: #291a09;
   }
 
-  /* Paper / E-Ink: no shadows, no gradients, no texture. Hierarchy comes from
-     space and type weight; every surface is separated by a single 1px rule. */
+  /* Paper / E-Ink: no shadows, no texture, no colour. Hierarchy comes from
+     rules, space and weight; the accent is simply black. */
   .eink {
     color-scheme: light;
-    --paper: #f4f4f1;
-    --surface: #fafaf8;
-    --surface-2: #eeeeea;
-    --line: #c9c9c2;
-    --line-strong: #9a9a92;
+    --paper: #f4f4f0;
+    --sheet: #fbfbf8;
+    --sheet-2: #ecece6;
+    --rule: #c9c9c1;
+    --rule-strong: #9d9d94;
+
     --ink: #14140f;
-    --ink-soft: #43433c;
-    --ink-mute: #6a6a61;
+    --ink-soft: #3d3d35;
+    --ink-mute: #5a5a51;
+
     --accent: #14140f;
     --accent-deep: #000000;
-    --accent-hover: #2a2a24;
-    --on-accent: #fafaf8;
-    --accent-soft: #e6e6e1;
-    --press: rgba(20, 20, 15, 0.2);
+    --accent-hover: #2b2b24;
+    --on-accent: #fbfbf8;
+    --accent-soft: #e6e6df;
+
     --danger: #14140f;
-    --warn: #43433c;
+    --warn: #4a4a41;
+
+    --lift: none;
+    --lift-strong: none;
     --grain: 0;
+
+    --z-50: #fbfbf8;
+    --z-100: #efefe9;
+    --z-200: #e2e2db;
+    --z-300: #cfcfc6;
+    --z-400: #a3a399;
+    --z-500: #5a5a51;
+    --z-600: #46463d;
+    --z-700: #333329;
+    --z-800: #23231c;
+    --z-900: #14140f;
+    --z-950: #080805;
+
+    --e-50: #f2f2ed;
+    --e-100: #e6e6df;
+    --e-200: #d4d4cb;
+    --e-300: #b4b4aa;
+    --e-400: #8d8d83;
+    --e-500: #6a6a60;
+    --e-600: #14140f;
+    --e-700: #14140f;
+    --e-800: #14140f;
+    --e-900: #14140f;
+    --e-950: #14140f;
   }
 
-  .eink body,
+  .eink body::before,
+  .eink body::after {
+    display: none;
+  }
   .eink .card-paper,
-  .eink .card-paper-lift {
-    background-image: none !important;
-    box-shadow: none !important;
-    border: 1px solid var(--line-strong) !important;
-  }
-  .eink .marker,
-  .eink .paper-ruled {
-    background-image: none !important;
-    background-color: transparent !important;
-    border-bottom: 2px solid var(--ink);
-  }
-  .eink * {
-    transition-duration: 0ms !important;
-    animation-duration: 0ms !important;
-    text-shadow: none !important;
-    filter: none !important;
-  }
+  .eink .card-paper-lift,
+  .eink .btn-ink,
   .eink .btn-primary,
-  .eink .btn-tear {
+  .eink .btn-ghost {
     box-shadow: none !important;
-    border-radius: 0.35rem;
   }
   .eink .btn-tear {
     clip-path: none;
+    border: 1px solid var(--ink);
   }
-  .sepia .card-paper-lift,
-  .eink .card-paper-lift {
-    box-shadow: none;
+  .eink * {
+    text-shadow: none !important;
+    filter: none !important;
+  }
+  .eink .marker {
+    background-image: none !important;
+    border-bottom: 2px solid var(--ink);
+    padding: 0;
+  }
+  .eink .stamp {
+    transform: none;
   }
 
-  /* `clip` rather than `hidden`: hidden turns the viewport into a scroll
-     container, which is what made a few pages stop scrolling on desktop. */
+  /* -------------------------------------------------------------------------
+     Base
+     ------------------------------------------------------------------------- */
   html,
   body {
     max-width: 100%;
@@ -150,51 +277,30 @@
     color: var(--ink);
     font-family: 'Instrument Sans Variable', 'Instrument Sans', ui-sans-serif, -apple-system,
       'Segoe UI', Roboto, sans-serif;
-    font-feature-settings: 'ss01' 1;
+    font-feature-settings: 'ss01' 1, 'cv05' 1;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     overscroll-behavior-y: none;
-    @apply antialiased;
   }
 
-  /* Paper grain. A tiled PNG built by scripts/build-textures.py, not an SVG
-     turbulence filter: fractal noise at pixel frequency reads as television
-     static, while blurred value noise reads as tooth. The alpha is baked in, so
-     one blend mode does the whole job. */
+  /* A single pass of paper tooth. The old build laid grain AND fibre on the
+     body, which read as a stained wall behind the type; one low-alpha layer
+     keeps the material without the noise. */
   body::before {
     content: '';
     position: fixed;
     inset: 0;
     z-index: 0;
     pointer-events: none;
+    opacity: var(--grain);
     mix-blend-mode: multiply;
     background-image: url('/textures/paper_grain.png');
-    background-size: 192px 192px;
+    background-size: 220px 220px;
     background-repeat: repeat;
   }
 
   .dark body::before {
     mix-blend-mode: screen;
-    opacity: 0.55;
-  }
-
-  /* Fibre: long strands, laid the way real stock is. It sits under the grain so
-     the two together read as material rather than as a colour. */
-  body::after {
-    content: '';
-    position: fixed;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    opacity: 0.5;
-    mix-blend-mode: multiply;
-    background-image: url('/textures/paper_fibre.png');
-    background-size: 256px 256px;
-  }
-
-  .dark body::after {
-    mix-blend-mode: screen;
-    opacity: 0.3;
   }
 
   ::selection {
@@ -204,34 +310,25 @@
 
   h1,
   h2,
-  h3 {
+  h3,
+  h4 {
     font-family: 'Fraunces Variable', Fraunces, Charter, Georgia, serif;
     font-optical-sizing: auto;
-    letter-spacing: -0.014em;
-    /* The display optical size is what makes the headline feel printed rather
-       than merely serif; WONK turns on Fraunces' deliberate asymmetries. */
-    font-variation-settings: 'opsz' 96, 'SOFT' 0, 'WONK' 1;
+    letter-spacing: -0.018em;
+    font-variation-settings: 'opsz' 64, 'SOFT' 0, 'WONK' 1;
+    color: var(--ink);
   }
 
-  h4,
-  h5,
-  h6,
-  p,
-  .prose {
-    font-variation-settings: 'opsz' 14;
-  }
-
-  button,
-  a,
-  [role='button'],
-  input[type='submit'] {
-    touch-action: manipulation;
+  /* Tabular figures wherever a number is meant to be compared. */
+  .tnum,
+  .font-mono {
+    font-variant-numeric: tabular-nums lining-nums;
   }
 
   :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
-    border-radius: 0.5rem;
+    border-radius: 4px;
   }
 
   input,
@@ -240,10 +337,6 @@
     font-family: inherit;
   }
 
-  /* ---- iOS / Safari hardening -------------------------------------------
-     iOS gives us three specific problems: 100vh taller than the screen, zooming
-     the page when focusing a field smaller than 16px, and a double-tap delay on
-     tappable rows. Each is handled here rather than in twenty components. */
   html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
@@ -258,226 +351,267 @@
     }
   }
 
-  @supports (-webkit-touch-callout: none) {
-    /* Nothing on a paper page should open a "look up / copy" sheet by accident. */
-    body {
-      -webkit-touch-callout: none;
-    }
-  }
-
-  /* Installed on a home screen: the page owns the whole screen, no browser UI. */
   @media (display-mode: standalone), (display-mode: fullscreen) {
     body {
       overscroll-behavior: none;
     }
   }
 
-  /* Native scrollbar: thin and inked, not a grey slab. */
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--line-strong) transparent;
+    scrollbar-color: var(--rule-strong) transparent;
   }
 }
 
 @layer components {
-  /* A sheet of paper resting on the desk. */
+  /* ---- The sheet -------------------------------------------------------
+     A panel of paper: flat surface, one rule around it, a hard offset shadow
+     instead of a soft cloud. Corners are deliberate — a ledger has corners. */
   .card-paper {
-    background-color: var(--surface);
-    background-image: url('/textures/paper_grain.png');
-    background-size: 192px 192px;
-    background-repeat: repeat;
-    background-blend-mode: multiply;
-    border: 1px solid var(--line);
-    border-radius: 1rem;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.6),
-      0 1px 0 rgba(27, 23, 18, 0.035),
-      0 14px 30px -24px rgba(27, 23, 18, 0.5);
+    position: relative;
+    background-color: var(--sheet);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    box-shadow: var(--lift);
     transition:
-      transform 220ms cubic-bezier(0.2, 0.7, 0.3, 1),
-      box-shadow 220ms cubic-bezier(0.2, 0.7, 0.3, 1);
-  }
-
-  .dark .card-paper {
-    background-blend-mode: screen;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.04),
-      0 16px 34px -26px rgba(0, 0, 0, 0.9);
-  }
-
-  /* Movement: the sheet settles onto the desk when it appears, and lifts a
-     hairline under the pointer. Both are cancelled for reduced motion below. */
-  @media (prefers-reduced-motion: no-preference) {
-    .card-paper {
-      animation: sheet-in 280ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
-    }
-    .card-paper:hover {
-      transform: translateY(-1px);
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.6),
-        0 1px 0 rgba(27, 23, 18, 0.04),
-        0 22px 40px -28px rgba(27, 23, 18, 0.55);
-    }
-  }
-
-  @keyframes sheet-in {
-    from {
-      opacity: 0;
-      transform: translateY(6px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  /* A page turn, not a page load: views settle in from a hair below. */
-  @keyframes view-enter {
-    from {
-      opacity: 0;
-      transform: translateY(8px) scale(0.997);
-      filter: blur(1.5px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-      filter: blur(0);
-    }
-  }
-
-  .view-enter {
-    animation: view-enter 320ms cubic-bezier(0.16, 0.84, 0.3, 1) both;
-  }
-
-  /* The rail marker slides between destinations instead of blinking. */
-  @keyframes marker-slide {
-    from {
-      transform: scaleY(0.2);
-      opacity: 0;
-    }
-    to {
-      transform: scaleY(1);
-      opacity: 1;
-    }
-  }
-
-  .marker-slide {
-    animation: marker-slide 220ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
-  }
-
-  /* A sheet laid on the desk: used for dialogs and the note composer. */
-  .anim-rise {
-    animation: sheet-in 220ms cubic-bezier(0.16, 0.84, 0.3, 1) both;
+      border-color 140ms ease,
+      box-shadow 140ms ease,
+      transform 140ms ease;
   }
 
   .card-paper-lift {
-    @apply card-paper;
-    box-shadow:
-      0 1px 0 rgba(27, 23, 18, 0.04),
-      0 18px 40px -26px rgba(27, 23, 18, 0.55);
+    border-radius: 6px;
+    box-shadow: var(--lift-strong);
   }
 
-  /* Faint ruled lines — used on editorial surfaces, never behind dense UI. */
+  @media (hover: hover) and (pointer: fine) {
+    .card-paper.interactive:hover {
+      border-color: var(--rule-strong);
+      box-shadow: var(--lift-strong);
+      transform: translate(-1px, -1px);
+    }
+  }
+
+  /* The main content sheet: ruled margin down the left, like a page in a
+     notebook. Used once per view, never nested. */
+  .sheet {
+    position: relative;
+    background: var(--sheet);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    box-shadow: var(--lift);
+    padding-left: 2.75rem;
+  }
+
+  .sheet::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 1.75rem;
+    width: 1px;
+    background: color-mix(in srgb, var(--danger) 26%, transparent);
+  }
+
+  @media (max-width: 640px) {
+    .sheet {
+      padding-left: 1.25rem;
+    }
+    .sheet::before {
+      left: 0.7rem;
+    }
+  }
+
+  /* ---- Type ------------------------------------------------------------ */
+  .kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--ink-mute);
+  }
+
+  .page-title {
+    font-family: 'Fraunces Variable', Fraunces, Charter, Georgia, serif;
+    font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.15rem);
+    font-weight: 600;
+    line-height: 1.08;
+    letter-spacing: -0.026em;
+    font-variation-settings: 'opsz' 96, 'SOFT' 0, 'WONK' 1;
+    color: var(--ink);
+  }
+
+  .page-lede {
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--ink-soft);
+  }
+
+  /* A ruled head: small caps label, a line, then content. */
+  .ledger-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.9rem;
+  }
+  .ledger-head::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--rule);
+  }
+
+  .ledger-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px dotted var(--rule);
+  }
+  .ledger-row:last-child {
+    border-bottom: none;
+  }
+  .ledger-row .leader {
+    flex: 1;
+    height: 1px;
+    border-bottom: 1px dotted var(--rule-strong);
+    transform: translateY(-0.2em);
+  }
+
+  /* Marginalia: the one handwritten note per screen. Never body copy. */
+  .hand {
+    font-family: 'Caveat Variable', Caveat, 'Segoe Print', cursive;
+    font-size: 1.2em;
+    line-height: 1.25;
+    letter-spacing: 0.005em;
+    color: var(--ink-soft);
+  }
+
+  .marker {
+    background-image: linear-gradient(
+      transparent 62%,
+      color-mix(in srgb, var(--accent) 20%, transparent) 62%
+    );
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+    padding: 0 0.08em;
+  }
+
   .paper-ruled {
     background-image: repeating-linear-gradient(
       to bottom,
       transparent 0 27px,
-      rgba(27, 23, 18, 0.055) 27px 28px
+      color-mix(in srgb, var(--ink) 7%, transparent) 27px 28px
     );
   }
 
-  .dark .paper-ruled {
-    background-image: repeating-linear-gradient(
-      to bottom,
-      transparent 0 27px,
-      rgba(243, 237, 227, 0.05) 27px 28px
-    );
-  }
-
-  /* Letterpress button: a solid ink block with a 2px "press" edge. */
-  .btn-ink {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold;
-    background-color: var(--accent);
-    color: var(--on-accent);
-    box-shadow: 0 2px 0 var(--accent-deep);
-    transition:
-      transform 120ms cubic-bezier(0.2, 0.7, 0.3, 1),
-      box-shadow 120ms cubic-bezier(0.2, 0.7, 0.3, 1),
-      background-color 160ms ease;
-    will-change: transform;
-  }
-
-  .btn-ink:active {
-    transform: translateY(2px);
-    box-shadow: 0 0 0 var(--accent-deep);
-  }
-
-  .btn-ink:hover {
-    background-color: var(--accent-hover);
-    color: var(--on-accent);
-  }
-
-  .btn-ink:disabled {
-    opacity: 0.5;
-    transform: none;
-    box-shadow: none;
-  }
-
-  /* The one solid action on a page: spruce ink on paper, never a glassy gradient. */
+  /* ---- Buttons ---------------------------------------------------------
+     One solid action per screen. The primary is an inked block with a hard
+     two-pixel edge; pressing it sinks into the page. */
+  .btn-ink,
   .btn-primary {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    padding: 0.7rem 1.05rem;
-    border-radius: 0.85rem;
+    padding: 0.65rem 1rem;
+    border-radius: 4px;
+    border: 1px solid var(--accent-deep);
     background-color: var(--accent);
     color: var(--on-accent);
-    border: 1px solid var(--accent-deep);
-    font-size: 0.8125rem;
+    font-size: 0.78rem;
     font-weight: 650;
-    letter-spacing: 0.01em;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.16),
-      0 10px 22px -18px rgba(27, 23, 18, 0.85);
+    letter-spacing: 0.005em;
+    box-shadow: 0 2px 0 var(--accent-deep);
     transition:
-      background-color 160ms ease-out,
-      border-color 160ms ease-out,
-      box-shadow 160ms ease-out,
-      color 160ms ease-out;
-  }
-  .btn-primary:hover:not(:disabled) {
-    background-color: var(--accent-hover);
-    border-color: var(--accent-hover);
-  }
-  .btn-primary:active:not(:disabled) {
-    transform: none;
-    box-shadow: inset 0 2px 6px var(--press);
-  }
-  .btn-primary:disabled {
-    opacity: 0.42;
-    cursor: not-allowed;
-    box-shadow: none;
-  }
-  .btn-primary:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 3px;
+      transform 100ms ease,
+      box-shadow 100ms ease,
+      background-color 140ms ease;
   }
 
-  /* "Tear out the page": the destructive action, drawn as a torn sheet. */
+  .btn-ink:hover:not(:disabled),
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--accent-hover);
+  }
+
+  .btn-ink:active:not(:disabled),
+  .btn-primary:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow: 0 0 0 var(--accent-deep);
+  }
+
+  .btn-ink:disabled,
+  .btn-primary:disabled {
+    opacity: 0.45;
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+
+  .btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.55rem 0.8rem;
+    border-radius: 4px;
+    background: var(--sheet);
+    border: 1px solid var(--rule-strong);
+    color: var(--ink);
+    font-size: 0.75rem;
+    font-weight: 600;
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 8%, transparent);
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      transform 100ms ease;
+  }
+
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--sheet-2);
+    border-color: var(--ink-mute);
+  }
+
+  .btn-ghost:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: none;
+  }
+
+  .btn-quiet {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.5rem;
+    border-radius: 4px;
+    color: var(--ink-soft);
+    font-size: 0.75rem;
+    font-weight: 600;
+    transition:
+      color 140ms ease,
+      background-color 140ms ease;
+  }
+  .btn-quiet:hover {
+    color: var(--ink);
+    background: var(--sheet-2);
+  }
+
+  /* "Tear out the page": destructive, drawn as a torn sheet. */
   .btn-tear {
     position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    padding: 0.7rem 1.15rem 0.95rem;
-    border: 1px solid color-mix(in srgb, var(--danger, #a33a2a) 70%, transparent);
+    padding: 0.65rem 1.1rem 0.9rem;
+    border: 1px solid var(--danger);
     border-bottom: none;
-    border-radius: 0.7rem 0.7rem 0 0;
-    background-color: var(--danger, #a33a2a);
+    border-radius: 4px 4px 0 0;
+    background-color: var(--danger);
     color: #fdf7f5;
-    font-size: 0.8125rem;
+    font-size: 0.78rem;
     font-weight: 650;
     clip-path: polygon(
       0 0,
@@ -497,138 +631,287 @@
       4% 88%,
       0 96%
     );
-    transition: background-color 160ms ease-out, opacity 160ms ease-out;
   }
   .btn-tear:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--danger, #a33a2a) 88%, #000 12%);
+    background-color: color-mix(in srgb, var(--danger) 86%, #000 14%);
   }
   .btn-tear:disabled {
-    opacity: 0.4;
+    opacity: 0.45;
     cursor: not-allowed;
   }
-  .btn-tear:focus-visible {
-    outline: 2px solid var(--danger, #a33a2a);
-    outline-offset: 3px;
-  }
 
-  .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold;
-    transition:
-      transform 120ms cubic-bezier(0.2, 0.7, 0.3, 1),
-      background-color 160ms ease,
-      border-color 160ms ease;
-    background: var(--surface);
-    border: 1px solid var(--line-strong);
-    color: var(--ink);
-    box-shadow: 0 1px 0 rgba(27, 23, 18, 0.05);
-  }
-
-  .btn-ghost:hover {
-    background: var(--surface-2);
-  }
-
-  .btn-ghost:active {
-    transform: translateY(1px);
-    box-shadow: none;
-  }
-
-  /* Small pills: ranks, counts, states. */
+  /* ---- Chips & stamps -------------------------------------------------- */
   .chip {
-    @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold;
-    background: var(--surface-2);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    border-radius: 3px;
+    padding: 0.15rem 0.4rem;
+    font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    background: var(--sheet-2);
     color: var(--ink-soft);
-    border: 1px solid var(--line);
+    border: 1px solid var(--rule);
   }
 
   .chip-accent {
-    @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    border-radius: 3px;
+    padding: 0.15rem 0.4rem;
+    font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     background: var(--accent-soft);
     color: var(--accent-deep);
+    border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
   }
 
   .dark .chip-accent {
     color: var(--accent);
   }
 
-  /* Field: a ruled line rather than a heavy box. */
+  /* A rubber stamp: double rule, slight rotation, letterspaced caps. */
+  .stamp {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.45rem;
+    border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    outline: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+    outline-offset: 2px;
+    border-radius: 2px;
+    color: var(--accent);
+    font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    transform: rotate(-1.4deg);
+  }
+
+  .stamp-signal {
+    border-color: color-mix(in srgb, var(--danger) 50%, transparent);
+    outline-color: color-mix(in srgb, var(--danger) 22%, transparent);
+    color: var(--danger);
+  }
+
+  /* ---- Fields ----------------------------------------------------------
+     A ruled box, not a pill: 4px corners, a strong bottom rule, a clear ring. */
   .field {
-    @apply w-full rounded-xl px-3.5 py-2.5 text-sm transition;
-    background: var(--surface);
-    border: 1px solid var(--line-strong);
+    width: 100%;
+    border-radius: 4px;
+    padding: 0.6rem 0.7rem;
+    font-size: 0.8125rem;
+    background: var(--sheet);
+    border: 1px solid var(--rule-strong);
     color: var(--ink);
+    transition:
+      border-color 140ms ease,
+      box-shadow 140ms ease;
   }
 
   .field::placeholder {
     color: var(--ink-mute);
+    opacity: 1;
   }
 
   .field:focus {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
   }
 
-  /* iOS Safari zooms the whole page when a focused field is under 16px. This sits
-     after .field so it wins in the components layer, and nowhere else. */
   @supports (-webkit-touch-callout: none) {
     .field,
     .field input,
     .field select,
-    .field textarea,
-    input.field {
+    .field textarea {
       font-size: 16px;
     }
   }
 
   .label-ink {
-    @apply mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em];
+    display: block;
+    margin-bottom: 0.35rem;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+  }
+
+  /* ---- Navigation ------------------------------------------------------
+     Index tabs: a numbered spine. The active tab is a piece of the sheet
+     pulled forward, with the accent inked down its edge. */
+  .index-tab {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    padding: 0.45rem 0.6rem 0.45rem 0.65rem;
+    border-radius: 3px 0 0 3px;
+    font-size: 0.78rem;
+    color: var(--ink-soft);
+    border: 1px solid transparent;
+    border-right: 1px solid var(--rule);
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+  }
+
+  .index-tab:hover {
+    background: color-mix(in srgb, var(--sheet) 70%, transparent);
+    color: var(--ink);
+  }
+
+  .index-tab[data-active='true'] {
+    background: var(--sheet);
+    border-color: var(--rule);
+    border-right-color: transparent;
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: -2px 0 0 var(--accent);
+    margin-right: -1px;
+  }
+
+  .index-num {
+    font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 9.5px;
+    letter-spacing: 0.04em;
     color: var(--ink-mute);
+    width: 1.15rem;
+    flex: none;
   }
 
-  /* Handwriting: margin notes, encouragement, empty states. */
-  .hand {
-    font-family: 'Caveat Variable', Caveat, 'Segoe Print', cursive;
-    font-size: 1.15em;
-    letter-spacing: 0.01em;
-  }
-
-  /* Marker underline drawn under a heading — reads as a pencil stroke. */
-  .marker {
-    background-image: linear-gradient(transparent 62%, color-mix(in srgb, var(--accent) 22%, transparent) 62%);
-    background-repeat: no-repeat;
-    background-size: 100% 100%;
-    padding: 0 0.1em;
-  }
-
-  /* Ink stamp used for confirmations and the "verified" seal. */
-  .stamp {
-    @apply inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em];
-    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  .index-tab[data-active='true'] .index-num {
     color: var(--accent);
-    transform: rotate(-1.5deg);
+    font-weight: 700;
   }
 
-  /* Index-tab bottom navigation: the active tab is a physical card tab. */
+  /* Bottom tab bar: a rule, and an inked tab under the current section. */
   .tab-index {
     position: relative;
     transition: color 160ms ease;
   }
-
   .tab-index[data-active='true']::before {
     content: '';
     position: absolute;
-    inset: 2px 4px 6px;
-    border-radius: 12px 12px 6px 6px;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-bottom-color: transparent;
-    box-shadow: 0 -1px 0 rgba(27, 23, 18, 0.03);
-    z-index: -1;
+    left: 50%;
+    top: 0;
+    width: 26px;
+    height: 2px;
+    transform: translateX(-50%);
+    background: var(--accent);
   }
 
   .divider-ink {
     height: 1px;
-    background: linear-gradient(to right, transparent, var(--line-strong), transparent);
+    background: var(--rule);
+  }
+
+  /* ---- States ---------------------------------------------------------- */
+  .empty-sheet {
+    border: 1px dashed var(--rule-strong);
+    border-radius: 6px;
+    background:
+      repeating-linear-gradient(
+        -45deg,
+        transparent 0 9px,
+        color-mix(in srgb, var(--rule) 22%, transparent) 9px 10px
+      ),
+      var(--sheet);
+  }
+
+  .skeleton {
+    border-radius: 3px;
+    background: linear-gradient(
+      90deg,
+      var(--sheet-2) 0%,
+      color-mix(in srgb, var(--sheet-2) 55%, var(--sheet)) 50%,
+      var(--sheet-2) 100%
+    );
+    background-size: 220% 100%;
+    animation: skeleton-sweep 1.4s ease-in-out infinite;
+  }
+
+  /* ---- Motion ---------------------------------------------------------- */
+  @keyframes skeleton-sweep {
+    from {
+      background-position: 140% 0;
+    }
+    to {
+      background-position: -40% 0;
+    }
+  }
+
+  @keyframes view-enter {
+    from {
+      opacity: 0;
+      transform: translateY(7px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .view-enter {
+    animation: view-enter 260ms cubic-bezier(0.16, 0.84, 0.3, 1) both;
+  }
+
+  @keyframes sheet-in {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .anim-rise {
+    animation: sheet-in 200ms cubic-bezier(0.16, 0.84, 0.3, 1) both;
+  }
+
+  @keyframes stamp-press {
+    0% {
+      opacity: 0;
+      transform: rotate(-1.4deg) scale(1.18);
+    }
+    60% {
+      opacity: 1;
+      transform: rotate(-1.4deg) scale(1);
+    }
+    75% {
+      transform: rotate(-1.4deg) scale(0.98);
+    }
+    100% {
+      opacity: 1;
+      transform: rotate(-1.4deg) scale(1);
+    }
+  }
+
+  .stamp-press {
+    animation: stamp-press 420ms ease-out both;
+  }
+
+  .marker-slide {
+    animation: view-enter 200ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  }
+
+  /* Dialogs own the screen; the page behind must not scroll. */
+  .dialog-backdrop {
+    background: color-mix(in srgb, #14110b 62%, transparent);
+    backdrop-filter: blur(2px);
   }
 }
 
@@ -636,14 +919,15 @@
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
-
   .no-scrollbar {
     scrollbar-width: none;
     -ms-overflow-style: none;
   }
-
   .text-balance {
     text-wrap: balance;
+  }
+  .text-pretty {
+    text-wrap: pretty;
   }
 }
 

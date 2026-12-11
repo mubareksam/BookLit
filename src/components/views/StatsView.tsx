@@ -7,6 +7,9 @@ import { useBooklit } from '@/context/BooklitContext';
 import { BookGenre, GENRE_META } from '@/lib/types';
 import { estimateUserGenreSpeed } from '@/lib/domain/speedModel';
 
+const AXIS_TICK = { fontSize: 10, fill: 'var(--ink-mute)' } as const;
+
+/** Analytics: the ledger's running totals, plotted as bars, not gauges. */
 export function StatsView() {
   const { books, sessions } = useBooklit();
   const booksById = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
@@ -51,74 +54,125 @@ export function StatsView() {
     () => Math.round((sessions.reduce((acc, s) => acc + s.actual_minutes, 0) / 60) * 10) / 10,
     [sessions]
   );
-  const finishedBooks = useMemo(
-    () => books.filter((b) => b.status === 'finished').length,
-    [books]
-  );
+  const finishedBooks = useMemo(() => books.filter((b) => b.status === 'finished').length, [books]);
+
+  const stats = [
+    { label: 'Hours read', value: `${totalHours}h` },
+    { label: 'Pages read', value: totalPages.toLocaleString('en-US') },
+    { label: 'Books finished', value: finishedBooks },
+    { label: 'Verified sessions', value: verifiedSessions.length, accent: true },
+  ];
 
   return (
     <div className="space-y-5 pb-20 min-w-0">
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Analytics</h1>
-        <p className="text-xs text-zinc-500">Reading volume and genre-calibrated speed.</p>
-      </div>
+      <header className="pb-4 border-b border-[color:var(--rule-strong)]">
+        <div className="kicker">
+          <span>Running totals</span>
+        </div>
+        <h1 className="page-title mt-1.5">Analytics</h1>
+        <p className="page-lede mt-1">Reading volume and genre-calibrated pace.</p>
+      </header>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="rounded-2xl card-paper p-4">
-          <div className="text-[11px] text-zinc-500">Hours Read</div>
-          <div className="font-mono text-xl font-bold mt-0.5">{totalHours}h</div>
-        </div>
-        <div className="rounded-2xl card-paper p-4">
-          <div className="text-[11px] text-zinc-500">Pages Read</div>
-          <div className="font-mono text-xl font-bold mt-0.5">{totalPages}</div>
-        </div>
-        <div className="rounded-2xl card-paper p-4">
-          <div className="text-[11px] text-zinc-500">Finished</div>
-          <div className="font-mono text-xl font-bold mt-0.5">{finishedBooks}</div>
-        </div>
-        <div className="rounded-2xl card-paper p-4">
-          <div className="text-[11px] text-zinc-500">Verified</div>
-          <div className="font-mono text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-            {verifiedSessions.length}
+      <dl className="grid grid-cols-2 sm:grid-cols-4 border border-[color:var(--rule)] bg-[color:var(--sheet)] rounded-[6px] divide-x divide-[color:var(--rule)] shadow-paper">
+        {stats.map((stat) => (
+          <div key={stat.label} className="px-4 py-3.5 min-w-0">
+            <dt className="font-mono text-[9px] uppercase tracking-[0.14em] text-[color:var(--ink-mute)] truncate">
+              {stat.label}
+            </dt>
+            <dd
+              className={`mt-1 font-display text-[26px] font-semibold leading-none tnum ${
+                stat.accent ? 'text-[color:var(--accent)]' : ''
+              }`}
+            >
+              {stat.value}
+            </dd>
           </div>
-        </div>
-      </div>
+        ))}
+      </dl>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="rounded-2xl card-paper p-5 space-y-3 min-w-0">
-          <h3 className="text-xs font-semibold">Last 7 Days (Minutes)</h3>
+        <section className="card-paper p-5 min-w-0" aria-labelledby="last7-heading">
+          <div className="ledger-head">
+            <h2
+              id="last7-heading"
+              className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.18em] text-[color:var(--ink-mute)]"
+            >
+              Last 7 days · minutes
+            </h2>
+          </div>
           <div className="h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={last7Days}>
-                <XAxis dataKey="day" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} width={28} />
-                <Tooltip />
-                <Bar dataKey="minutes" fill="#059669" radius={[6, 6, 0, 0]} />
+              <BarChart data={last7Days} margin={{ top: 4, right: 4, bottom: 0, left: -12 }}>
+                <XAxis
+                  dataKey="day"
+                  tick={AXIS_TICK}
+                  axisLine={{ stroke: 'var(--rule-strong)' }}
+                  tickLine={false}
+                />
+                <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={34} />
+                <Tooltip
+                  cursor={{ fill: 'color-mix(in srgb, var(--accent) 8%, transparent)' }}
+                  contentStyle={{
+                    background: 'var(--sheet)',
+                    border: '1px solid var(--rule-strong)',
+                    borderRadius: 4,
+                    fontSize: 11,
+                    color: 'var(--ink)',
+                  }}
+                />
+                <Bar dataKey="minutes" fill="var(--accent)" radius={0} maxBarSize={26} />
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+          {sessions.length === 0 && (
+            <p className="hand text-[18px] text-center pt-1">nothing to plot yet.</p>
+          )}
+        </section>
 
-        <div className="rounded-2xl card-paper p-5 space-y-3 min-w-0">
-          <h3 className="text-xs font-semibold">Calibrated Speed by Genre (WPM)</h3>
+        <section className="card-paper p-5 min-w-0" aria-labelledby="speed-heading">
+          <div className="ledger-head">
+            <h2
+              id="speed-heading"
+              className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.18em] text-[color:var(--ink-mute)]"
+            >
+              Pace by genre · wpm
+            </h2>
+          </div>
           <div className="h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={genreSpeeds} layout="vertical">
-                <XAxis type="number" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+              <BarChart data={genreSpeeds} layout="vertical" margin={{ top: 4, right: 12, bottom: 0, left: 4 }}>
+                <XAxis
+                  type="number"
+                  tick={AXIS_TICK}
+                  axisLine={{ stroke: 'var(--rule-strong)' }}
+                  tickLine={false}
+                />
                 <YAxis
                   type="category"
                   dataKey="genre"
-                  tick={{ fontSize: 11 }}
+                  tick={AXIS_TICK}
                   axisLine={false}
                   tickLine={false}
-                  width={72}
+                  width={76}
                 />
-                <Tooltip />
-                <Bar dataKey="wpm" fill="#10b981" radius={[0, 6, 6, 0]} />
+                <Tooltip
+                  cursor={{ fill: 'color-mix(in srgb, var(--accent) 8%, transparent)' }}
+                  contentStyle={{
+                    background: 'var(--sheet)',
+                    border: '1px solid var(--rule-strong)',
+                    borderRadius: 4,
+                    fontSize: 11,
+                    color: 'var(--ink)',
+                  }}
+                />
+                <Bar dataKey="wpm" fill="var(--accent)" radius={0} maxBarSize={20} />
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+          <p className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-[color:var(--ink-mute)] text-center">
+            estimated from your verified sessions
+          </p>
+        </section>
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { Barcode, BookPlus, Camera, Loader2, Plus, Search, Sparkles, X } from 'l
 import { useBooklit } from '@/context/BooklitContext';
 import { CatalogBookSeed } from '@/lib/domain/catalog';
 import { Book, BookGenre, GENRE_META, ReadingMedium } from '@/lib/types';
+import { useDialog } from '@/lib/useDialog';
 
 type SearchResultBook = CatalogBookSeed & {
   matchKind?: 'exact' | 'close' | 'similar';
@@ -257,6 +258,7 @@ export function AddBookModal() {
   };
 
   const existingTitles = new Set(books.map((b) => b.title.toLowerCase()));
+  const dialogRef = useDialog(addBookModalOpen, closeModal);
 
   // NOTE: this must stay below every hook call. Returning early above the
   // useCallback/useEffect below would change the hook order between renders and
@@ -264,23 +266,37 @@ export function AddBookModal() {
   if (!addBookModalOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl card-paper shadow-2xl max-h-[88vh] flex flex-col overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+    <div
+      className="fixed inset-0 z-50 dialog-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
+      onClick={closeModal}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-book-title"
+        onClick={(event) => event.stopPropagation()}
+        className="w-full max-w-lg rounded-t-[8px] sm:rounded-[6px] card-paper max-h-[88vh] flex flex-col overflow-hidden anim-rise"
+      >
+        <div className="px-5 py-3.5 border-b border-[color:var(--rule)] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <BookPlus className="w-4 h-4 text-emerald-600" />
-            <h2 className="text-sm font-semibold">Add Book</h2>
+            <BookPlus className="w-4 h-4 text-[color:var(--accent)]" aria-hidden="true" />
+            <h2 id="add-book-title" className="font-display text-[16px] font-semibold tracking-[-0.01em]">
+              Add a book
+            </h2>
           </div>
           <button
+            type="button"
             onClick={closeModal}
-            className="p-1.5 rounded-xl text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            aria-label="Close"
+            className="btn-quiet !p-1.5"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         <div className="px-5 pt-3">
-          <div className="grid grid-cols-3 gap-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 p-1 text-xs font-medium">
+          <div className="grid grid-cols-3 gap-1 rounded-[4px] bg-zinc-100 dark:bg-zinc-800 p-1 text-xs font-medium">
             <button
               type="button"
               onClick={() => {
@@ -319,12 +335,12 @@ export function AddBookModal() {
 
         <div className="p-5 overflow-y-auto space-y-4">
           {saveError && (
-            <div className="rounded-xl bg-rose-500/10 border border-rose-500/25 px-3 py-2 text-[11px] text-rose-600 dark:text-rose-400 break-words">
+            <div className="rounded-[4px] bg-rose-500/10 border border-rose-500/25 px-3 py-2 text-[11px] text-rose-600 dark:text-rose-400 break-words">
               {saveError}
             </div>
           )}
           {tab === 'search' && isGuest && (
-            <div className="rounded-2xl border border-[color:var(--line)] bg-[color:var(--paper)] p-4 space-y-2.5">
+            <div className="rounded-[6px] border border-[color:var(--line)] bg-[color:var(--paper)] p-4 space-y-2.5">
               <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ink-mute)]">
                 <Search className="w-3.5 h-3.5" /> Online search
               </div>
@@ -355,7 +371,7 @@ export function AddBookModal() {
                   value={query}
                   onChange={(e) => runSearch(e.target.value)}
                   placeholder="Search title, author, or a few letters (e.g. dun, herbert, atomic)…"
-                  className="w-full pl-9 pr-9 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs"
+                  className="w-full pl-9 pr-9 py-2.5 rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs"
                 />
                 {searching && (
                   <Loader2 className="w-4 h-4 text-emerald-600 absolute right-3 top-2.5 animate-spin" />
@@ -398,7 +414,7 @@ export function AddBookModal() {
                   return (
                     <div
                       key={`${item.catalogId}-${idx}`}
-                      className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 min-w-0"
+                      className="flex items-center justify-between gap-3 p-3 rounded-[6px] border border-zinc-200 dark:border-zinc-800 min-w-0"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div
@@ -454,7 +470,7 @@ export function AddBookModal() {
                   {suggestions.map((item) => (
                     <div
                       key={`sug-${item.catalogId}`}
-                      className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 min-w-0"
+                      className="flex items-center justify-between gap-3 p-2.5 rounded-[4px] border border-dashed border-zinc-200 dark:border-zinc-800 min-w-0"
                     >
                       <div className="min-w-0">
                         <h3 className="text-xs font-semibold truncate">{item.title}</h3>
@@ -481,13 +497,13 @@ export function AddBookModal() {
                 <button
                   type="button"
                   onClick={startLiveBarcodeScan}
-                  className="w-full py-3 rounded-2xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold flex items-center justify-center gap-2"
+                  className="w-full py-3 rounded-[6px] bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold flex items-center justify-center gap-2"
                 >
                   <Camera className="w-4 h-4" />
                   Scan ISBN Barcode with Camera
                 </button>
               ) : (
-                <div className="rounded-2xl overflow-hidden border border-zinc-300 dark:border-zinc-700 bg-black">
+                <div className="rounded-[6px] overflow-hidden border border-zinc-300 dark:border-zinc-700 bg-black">
                   <video
                     ref={videoRef}
                     autoPlay
@@ -516,13 +532,13 @@ export function AddBookModal() {
                     value={isbnInput}
                     onChange={(e) => setIsbnInput(e.target.value)}
                     placeholder="e.g. 9780441172719"
-                    className="w-full pl-9 pr-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 font-mono text-xs"
+                    className="w-full pl-9 pr-3 py-2 rounded-[4px] border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 font-mono text-xs"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => lookupIsbn(isbnInput)}
-                  className="btn-ink px-4 py-2 rounded-xl bg-emerald-600 text-xs font-semibold shrink-0"
+                  className="btn-ink px-4 py-2 rounded-[4px] bg-emerald-600 text-xs font-semibold shrink-0"
                 >
                   Lookup
                 </button>
@@ -535,47 +551,51 @@ export function AddBookModal() {
           {tab === 'manual' && (
             <form onSubmit={handleManualSubmit} className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-zinc-500 mb-1">Title *</label>
+                <label className="label-ink" htmlFor="add-book-title-field">Title *</label>
                 <input
+                  id="add-book-title-field"
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. The Brothers Karamazov"
-                  className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs"
+                  className="field"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-500 mb-1">Author *</label>
+                  <label className="label-ink" htmlFor="add-book-author-field">Author *</label>
                   <input
+                    id="add-book-author-field"
                     required
                     value={author}
                     onChange={(e) => setAuthor(e.target.value)}
                     placeholder="e.g. Fyodor Dostoevsky"
-                    className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 text-xs"
+                    className="field"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-zinc-500 mb-1">Pages *</label>
+                  <label className="label-ink" htmlFor="add-book-pages-field">Pages *</label>
                   <input
+                    id="add-book-pages-field"
                     type="number"
                     min={20}
                     max={5000}
                     value={pageCount}
                     onChange={(e) => setPageCount(Number(e.target.value) || 250)}
-                    className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3 py-2 font-mono text-xs"
+                    className="field font-mono"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-500 mb-1">Genre</label>
+                  <label className="label-ink" htmlFor="add-book-genre-field">Genre</label>
                   <select
+                    id="add-book-genre-field"
                     value={genre}
                     onChange={(e) => setGenre(e.target.value as BookGenre)}
-                    className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-2.5 py-2 text-xs"
+                    className="field !px-2.5 !py-2"
                   >
                     {(Object.keys(GENRE_META) as BookGenre[]).map((g) => (
                       <option key={g} value={g}>
@@ -586,11 +606,12 @@ export function AddBookModal() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-500 mb-1">Shelf</label>
+                  <label className="label-ink" htmlFor="add-book-shelf-field">Shelf</label>
                   <select
+                    id="add-book-shelf-field"
                     value={status}
                     onChange={(e) => setStatus(e.target.value as Book['status'])}
-                    className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-2.5 py-2 text-xs"
+                    className="field !px-2.5 !py-2"
                   >
                     <option value="reading">Reading</option>
                     <option value="tbr">TBR Queue</option>
@@ -599,11 +620,12 @@ export function AddBookModal() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-500 mb-1">Medium</label>
+                  <label className="label-ink" htmlFor="add-book-medium-field">Medium</label>
                   <select
+                    id="add-book-medium-field"
                     value={medium}
                     onChange={(e) => setMedium(e.target.value as ReadingMedium)}
-                    className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-2.5 py-2 text-xs"
+                    className="field !px-2.5 !py-2"
                   >
                     <option value="physical">Physical</option>
                     <option value="ebook">E-Reader</option>
@@ -614,10 +636,10 @@ export function AddBookModal() {
 
               <button
                 type="submit"
-                className="btn-ink w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold flex items-center justify-center gap-1.5"
+                className="btn-ink w-full"
               >
-                <Plus className="w-4 h-4" />
-                Save Book
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                Save book
               </button>
             </form>
           )}

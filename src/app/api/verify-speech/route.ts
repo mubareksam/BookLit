@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkVoiceRateLimit } from '@/lib/server/store';
-import { evaluateSpeechPassage } from '@/lib/domain/verificationEngine';
+import {
+  applyVoiceEvidencePolicy,
+  evaluateSpeechPassage,
+  type VoiceEvidenceSource,
+} from '@/lib/domain/verificationEngine';
 
 export async function POST(req: NextRequest) {
   const clientKey =
@@ -17,8 +21,17 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    // A voice sample is a few seconds; anything near this cap is not a sample.
+    const declaredBytes = Number(req.headers.get('content-length') ?? 0);
+    if (declaredBytes > 12 * 1024 * 1024) {
+      return NextResponse.json({ error: 'Audio clip is too large.' }, { status: 413 });
+    }
+
     const formData = await req.formData();
     const audioFile = formData.get('audio') as File | null;
+    if (audioFile && audioFile.size > 12 * 1024 * 1024) {
+      return NextResponse.json({ error: 'Audio clip is too large.' }, { status: 413 });
+    }
     const expectedText = String(formData.get('expectedText') ?? '');
     const clientTranscript = String(formData.get('transcript') ?? '').trim();
     const durationSeconds = Math.min(
@@ -33,13 +46,16 @@ export async function POST(req: NextRequest) {
 
     let finalTranscript = clientTranscript;
     let audioBytesReceived = 0;
+    let transcriptSource: VoiceEvidenceSource = clientTranscript ? 'client_transcript' : 'none';
 
+    // The client transcript is a fallback for self-hosted instances without a
+    // transcription key. A server transcription always wins: otherwise a caller
+    // could post the passage back to itself and be scored against its own text.
     if (audioFile) {
       const arrayBuf = await audioFile.arrayBuffer();
       audioBytesReceived = arrayBuf.byteLength;
 
-      // If OPENAI_API_KEY is configured and no transcript was supplied yet, invoke Whisper small/base API
-      if (!finalTranscript && process.env.OPENAI_API_KEY && audioBytesReceived > 512) {
+      if (process.env.OPENAI_API_KEY && audioBytesReceived > 512) {
         try {
           const upstreamForm = new FormData();
           upstreamForm.append('file', new Blob([arrayBuf], { type: audioFile.type || 'audio/webm' }), 'passage.webm');
@@ -57,6 +73,7 @@ export async function POST(req: NextRequest) {
             const whisperJson = (await whisperRes.json()) as { text?: string };
             if (whisperJson.text) {
               finalTranscript = whisperJson.text;
+              transcriptSource = 'server_transcription';
             }
           }
         } catch {
@@ -75,8 +92,15 @@ export async function POST(req: NextRequest) {
       anySentenceFallback,
     });
 
+    const verdict = applyVoiceEvidencePolicy({
+      evaluation,
+      hasAudio: audioBytesReceived > 512,
+      transcriptSource,
+    });
+
     return NextResponse.json({
       ...evaluation,
+      ...verdict,
       audioBytesProcessed: audioBytesReceived,
       audioRetained: retainAudioForDebug,
       privacyNote: retainAudioForDebug

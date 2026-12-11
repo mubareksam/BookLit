@@ -261,7 +261,7 @@ export function NoteBoard({ notes, onOpen, onMove, onRestyle, onCreate, onDelete
         onPointerMove={onPointerMove}
         onPointerUp={endPointer}
         onPointerCancel={endPointer}
-        className="relative h-[62vh] min-h-[380px] w-full overflow-hidden rounded-2xl border border-[color:var(--line)] bg-[color:var(--surface-2)] touch-none select-none"
+        className="relative h-[62vh] min-h-[380px] w-full overflow-hidden rounded-[6px] border border-[color:var(--line)] bg-[color:var(--surface-2)] touch-none select-none"
         style={{ cursor: panning.current ? 'grabbing' : 'grab' }}
       >
         {/* the sheet */}
@@ -351,7 +351,7 @@ export function NoteBoard({ notes, onOpen, onMove, onRestyle, onCreate, onDelete
         </div>
 
         {/* zoom + pan controls */}
-        <div className="absolute left-3 bottom-3 z-[10000] flex items-center gap-1 rounded-xl border border-[color:var(--line)] bg-[color:var(--surface)]/95 px-1.5 py-1 shadow-sm">
+        <div className="absolute left-3 bottom-3 z-[10000] flex items-center gap-1 rounded-[4px] border border-[color:var(--line)] bg-[color:var(--surface)]/95 px-1.5 py-1 shadow-sm">
           <button
             type="button"
             onClick={() => zoomBy(0.88)}
@@ -403,7 +403,7 @@ export function NoteBoard({ notes, onOpen, onMove, onRestyle, onCreate, onDelete
           <PlusIcon className="w-3.5 h-3.5" /> Sticky on the desk
         </button>
 
-        <div className="flex items-center gap-1 rounded-xl border border-[color:var(--line)] px-1.5 py-1">
+        <div className="flex items-center gap-1 rounded-[4px] border border-[color:var(--line)] px-1.5 py-1">
           {DEFAULT_TINTS.map((tint) => (
             <button
               key={tint}
@@ -434,7 +434,7 @@ export function NoteBoard({ notes, onOpen, onMove, onRestyle, onCreate, onDelete
 
         {selected && (
           <>
-            <div className="flex items-center gap-1 rounded-xl border border-[color:var(--line)] px-1 py-1">
+            <div className="flex items-center gap-1 rounded-[4px] border border-[color:var(--line)] px-1 py-1">
               {(
                 [
                   ['hand', Hand, 'Handwriting'],
@@ -482,7 +482,7 @@ export function NoteBoard({ notes, onOpen, onMove, onRestyle, onCreate, onDelete
               Colour
             </button>
             {paletteOpen && (
-              <label className="inline-flex items-center gap-2 rounded-xl border border-[color:var(--line)] px-2 py-1 text-[10px]">
+              <label className="inline-flex items-center gap-2 rounded-[4px] border border-[color:var(--line)] px-2 py-1 text-[10px]">
                 <input
                   type="color"
                   value={selected.layout?.tint ?? '#F6E7B4'}

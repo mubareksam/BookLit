@@ -391,19 +391,20 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
 
       <main className="w-full max-w-6xl mx-auto px-5 py-6 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start lg:items-center flex-1 min-w-0">
         {/* Editorial column: the reading desk */}
-        <section className="lg:col-span-6 space-y-7">
-          <div className="inline-flex items-center gap-2 chip-accent !px-3 !py-1">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            Verified reading, live challenges
+        <section className="lg:col-span-6 space-y-6">
+          <div className="flex items-center gap-3">
+            <span className="kicker">The reading ledger</span>
+            <span className="h-px flex-1 bg-[color:var(--rule-strong)]" aria-hidden="true" />
+            <span className="kicker !text-[color:var(--accent)]">Est. for honest readers</span>
           </div>
 
           <div className="space-y-3">
-            <h1 className="text-4xl sm:text-5xl lg:text-[3.4rem] font-semibold leading-[1.05] text-balance">
+            <h1 className="page-title !text-[clamp(2.55rem,5vw,3.65rem)] !leading-[1.02] text-balance">
               Read for real.
               <br />
               <span className="marker">Prove it.</span>
             </h1>
-            <p className="hand text-xl text-emerald-700 dark:text-emerald-400 -rotate-[0.6deg]">
+            <p className="hand text-[21px] text-[color:var(--accent)] -rotate-[0.6deg]">
               no screenshots, no shortcuts — just pages turned
             </p>
           </div>
@@ -447,7 +448,7 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-0 pt-2 border-t border-[color:var(--rule-strong)]">
             {[
               {
                 icon: Camera,
@@ -464,13 +465,21 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
                 title: 'Honest score',
                 body: 'A 1000-point rating you cannot buy.',
               },
-            ].map((item) => {
+            ].map((item, index) => {
               const Icon = item.icon;
               return (
-                <div key={item.title} className="card-paper p-4 space-y-1.5">
-                  <Icon className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-                  <div className="text-xs font-semibold">{item.title}</div>
-                  <p className="text-[11px] text-zinc-500 leading-snug">{item.body}</p>
+                <div
+                  key={item.title}
+                  className="pt-3 sm:pr-4 sm:border-r sm:last:border-r-0 sm:last:pr-0 border-[color:var(--rule)] first:sm:pl-0"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono text-[9px] text-[color:var(--ink-mute)]">
+                      {String(index + 1).padStart(2, '0')}
+                    </span>
+                    <Icon className="w-3.5 h-3.5 text-[color:var(--accent)]" aria-hidden="true" />
+                  </div>
+                  <div className="mt-1 text-[12px] font-semibold">{item.title}</div>
+                  <p className="text-[11px] text-[color:var(--ink-mute)] leading-snug">{item.body}</p>
                 </div>
               );
             })}
@@ -488,6 +497,12 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
         {/* Auth card */}
         <section id="booklit-auth-card" className="lg:col-span-6 w-full max-w-md mx-auto">
           <div className="card-paper-lift p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3 pb-3 border-b border-[color:var(--rule)]">
+              <span className="kicker">Reader access</span>
+              <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-[color:var(--ink-mute)]">
+                Booklit / 01
+              </span>
+            </div>
             {(mode === 'forgot' || mode === 'reset') && (
               <div className="space-y-1.5">
                 <button
@@ -511,7 +526,7 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
             )}
 
             {showTabs && (
-              <div className="grid grid-cols-2 rounded-xl bg-zinc-100 dark:bg-zinc-800/70 p-1 border border-zinc-200/70 dark:border-zinc-800">
+              <div className="grid grid-cols-2 border-b border-[color:var(--rule-strong)]">
                 {[
                   { id: 'signin' as AuthMode, label: 'Sign in' },
                   { id: 'signup' as AuthMode, label: 'Create account' },
@@ -519,17 +534,24 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
                   <button
                     key={tab.id}
                     type="button"
+                    aria-pressed={mode === tab.id}
                     onClick={() => {
                       setErrorMsg(null);
                       setMode(tab.id);
                     }}
-                    className={`py-2 rounded-lg text-xs font-semibold transition ${
+                    className={`relative py-2 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors ${
                       mode === tab.id
-                        ? 'bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-sm'
-                        : 'text-zinc-500'
+                        ? 'text-[color:var(--ink)] font-semibold'
+                        : 'text-[color:var(--ink-mute)] hover:text-[color:var(--ink-soft)]'
                     }`}
                   >
                     {tab.label}
+                    {mode === tab.id && (
+                      <span
+                        className="absolute -bottom-px inset-x-3 h-[2px] bg-[color:var(--accent)]"
+                        aria-hidden="true"
+                      />
+                    )}
                   </button>
                 ))}
               </div>
@@ -552,7 +574,7 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
             )}
 
             {errorMsg && (
-              <div className="rounded-xl bg-rose-500/[0.08] border border-rose-500/25 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-400 space-y-2">
+              <div className="rounded-[4px] bg-rose-500/[0.08] border border-rose-500/25 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-400 space-y-2">
                 <p className="leading-snug">{errorMsg}</p>
                 {needsAccount && (
                   <button
@@ -607,7 +629,7 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
 
             {mode === 'forgot' ? (
               <div className="space-y-4">
-                <div className="grid grid-cols-2 rounded-xl bg-zinc-100 dark:bg-zinc-800/70 p-1 border border-zinc-200/70 dark:border-zinc-800">
+                <div className="grid grid-cols-2 rounded-[4px] bg-zinc-100 dark:bg-zinc-800/70 p-1 border border-zinc-200/70 dark:border-zinc-800">
                   {[
                     { id: 'email' as ForgotTab, label: 'Email link', icon: Mail },
                     { id: 'code' as ForgotTab, label: 'Recovery code', icon: KeyRound },
@@ -653,7 +675,7 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
                     </div>
 
                     {resetNotice && (
-                      <div className="rounded-xl bg-emerald-500/[0.08] border border-emerald-500/25 px-3.5 py-2.5 text-[11px] text-emerald-700 dark:text-emerald-400 space-y-2">
+                      <div className="rounded-[4px] bg-emerald-500/[0.08] border border-emerald-500/25 px-3.5 py-2.5 text-[11px] text-emerald-700 dark:text-emerald-400 space-y-2">
                         <p className="flex items-start gap-1.5">
                           <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                           <span>{resetNotice}</span>

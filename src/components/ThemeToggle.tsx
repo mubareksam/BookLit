@@ -101,8 +101,8 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
         title={label}
         className={
           compact
-            ? 'p-2 rounded-xl card-paper text-ink-soft hover:text-ink transition-colors'
-            : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl card-paper text-xs font-medium text-ink-soft hover:text-ink transition-colors'
+            ? 'p-2 rounded-[4px] card-paper text-ink-soft hover:text-ink transition-colors'
+            : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] card-paper text-xs font-medium text-ink-soft hover:text-ink transition-colors'
         }
       >
         <Icon className="w-4 h-4" />

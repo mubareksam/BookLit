@@ -92,16 +92,16 @@ export function applyThemePreference(pref: ThemePreference): void {
   const resolved = resolveTheme(pref);
   const root = document.documentElement;
   root.classList.toggle('dark', resolved === 'dark');
-  root.classList.toggle('sepia', resolved === 'sepia');
+  root.classList.toggle('eye-care', resolved === 'sepia');
   root.classList.toggle('eink', resolved === 'eink');
   root.dataset.theme = resolved;
   root.style.colorScheme = resolved === 'dark' ? 'dark' : 'light';
 
   const colors: Record<ResolvedTheme, string> = {
-    light: '#F5F7F4',
-    dark: '#090A0D',
-    sepia: '#F2E4CB',
-    eink: '#F4F4F1',
+    light: '#F4EFE2',
+    dark: '#12100B',
+    sepia: '#EDE0C4',
+    eink: '#F4F4F0',
   };
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', colors[resolved]);
@@ -126,4 +126,4 @@ export function nextThemePreference(current: ThemePreference): ThemePreference {
 }
 
 /** Inline script that paints the right theme before hydration (no flash). */
-export const THEME_BOOTSTRAP_SCRIPT = `(function(){try{var s=localStorage.getItem('${THEME_STORAGE_KEY}')||'system';var d=s==='dark'||(s==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;if(d){r.classList.add('dark');}if(s==='sepia'){r.classList.add('sepia');}if(s==='eink'){r.classList.add('eink');}r.dataset.theme=d?'dark':(s==='sepia'||s==='eink'?s:'light');r.style.colorScheme=d?'dark':'light';}catch(e){}})();`;
+export const THEME_BOOTSTRAP_SCRIPT = `(function(){try{var s=localStorage.getItem('${THEME_STORAGE_KEY}')||'system';var d=s==='dark'||(s==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;if(d){r.classList.add('dark');}if(s==='sepia'){r.classList.add('eye-care');}if(s==='eink'){r.classList.add('eink');}r.dataset.theme=d?'dark':(s==='sepia'||s==='eink'?s:'light');r.style.colorScheme=d?'dark':'light';}catch(e){}})();`;

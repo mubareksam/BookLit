@@ -54,17 +54,17 @@ export function NotesView() {
           <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--ink-mute)]">
             <NotebookPen className="w-3 h-3" /> The margin
           </div>
-          <h1 className="font-display text-2xl sm:text-[28px] font-semibold tracking-tight leading-tight">
+          <h1 className="page-title">
             Notes
           </h1>
-          <p className="text-xs text-[color:var(--ink-soft)] mt-0.5">
+          <p className="page-lede mt-1">
             {stickies.length} stick{stickies.length === 1 ? 'y' : 'ies'} · {pages.length}{' '}
             {pages.length === 1 ? 'note' : 'notes'}
           </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="flex rounded-xl border border-[color:var(--line)] p-0.5" role="tablist">
+          <div className="flex rounded-[4px] border border-[color:var(--line)] p-0.5" role="tablist">
             {(
               [
                 ['board', 'Board', StickyNote],
@@ -167,7 +167,7 @@ export function NotesView() {
           Notes
         </h2>
         {pages.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[color:var(--line)] px-4 py-8 text-center">
+          <div className="rounded-[4px] border border-dashed border-[color:var(--line)] px-4 py-8 text-center">
             <p className="text-[12.5px] text-[color:var(--ink-soft)]">
               A note can hold a quotation, a page number, or what you argued with.
             </p>
@@ -183,7 +183,7 @@ export function NotesView() {
           <ul className="space-y-2">
             {pages.map((note) => (
               <li key={note.id}>
-                <article className="rounded-xl card-paper px-4 py-3 group">
+                <article className="rounded-[4px] card-paper px-4 py-3 group">
                   <div className="flex items-start justify-between gap-3">
                     <button
                       type="button"
@@ -313,7 +313,7 @@ function NoteComposer({
         exit={{ y: 16, opacity: 0 }}
         transition={{ type: 'spring', stiffness: 320, damping: 32 }}
         onClick={(event) => event.stopPropagation()}
-        className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl card-paper-lift p-4 sm:p-5 space-y-3 max-h-[90dvh] overflow-y-auto"
+        className="w-full sm:max-w-lg rounded-t-[8px] sm:rounded-[8px] card-paper-lift p-4 sm:p-5 space-y-3 max-h-[90dvh] overflow-y-auto"
       >
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ink-mute)]">
@@ -328,14 +328,14 @@ function NoteComposer({
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder={kind === 'sticky' ? 'A short heading' : 'Title'}
-          className="w-full rounded-xl border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-2 text-[13px] font-medium outline-none focus:border-[color:var(--accent)]"
+          className="w-full rounded-[4px] border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-2 text-[13px] font-medium outline-none focus:border-[color:var(--accent)]"
         />
         <textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}
           rows={kind === 'sticky' ? 4 : 8}
           placeholder={kind === 'sticky' ? 'One thought, kept in sight.' : 'What struck you, and on which page.'}
-          className="w-full rounded-xl border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-2 text-[13px] leading-relaxed outline-none focus:border-[color:var(--accent)] resize-y"
+          className="w-full rounded-[4px] border border-[color:var(--line)] bg-[color:var(--surface)] px-3 py-2 text-[13px] leading-relaxed outline-none focus:border-[color:var(--accent)] resize-y"
         />
 
         <div className="flex flex-wrap items-center gap-2">

@@ -7,6 +7,7 @@ import { useBooklit } from '@/context/BooklitContext';
 import { Book, GENRE_META } from '@/lib/types';
 import { formatMinutesHuman, predictBookFinish } from '@/lib/domain/speedModel';
 import { normalizeTrustScore } from '@/lib/domain/trust';
+import { useDialog } from '@/lib/useDialog';
 
 export function BookDetailDrawer() {
   const {
@@ -27,6 +28,7 @@ export function BookDetailDrawer() {
     () => sessions.filter((s) => s.verified && !s.strike_issued),
     [sessions]
   );
+  const drawerRef = useDialog(Boolean(book), () => setSelectedBookId(null));
 
   if (!book) return null;
 
@@ -35,8 +37,18 @@ export function BookDetailDrawer() {
   const pct = Math.min(100, Math.round((book.current_page / Math.max(1, book.page_count)) * 100));
 
   return (
-    <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm flex justify-end">
-      <div className="w-full max-w-md bg-[color:var(--surface)] h-full overflow-y-auto overflow-x-hidden border-l border-[color:var(--line)] p-5 space-y-5 shadow-paper-lift">
+    <div
+      className="fixed inset-0 z-40 dialog-backdrop flex justify-end"
+      onClick={() => setSelectedBookId(null)}
+    >
+      <div
+        ref={drawerRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${book.title} by ${book.author}`}
+        onClick={(event) => event.stopPropagation()}
+        className="w-full max-w-md bg-[color:var(--sheet)] h-full overflow-y-auto overflow-x-hidden border-l border-[color:var(--rule-strong)] p-5 space-y-5 anim-rise"
+      >
         <div className="flex items-start justify-between gap-3 min-w-0">
           <div className="flex items-start gap-3 min-w-0">
             <div className="w-12 h-16 rounded-[3px] bg-[color:var(--accent-deep)] shrink-0 shadow-paper flex items-center justify-center text-[color:var(--paper)]">
@@ -52,14 +64,14 @@ export function BookDetailDrawer() {
           </div>
           <button
             onClick={() => setSelectedBookId(null)}
-            className="p-1.5 rounded-xl text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 shrink-0"
+            className="p-1.5 rounded-[4px] text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Progress & ETA */}
-        <div className="rounded-2xl bg-zinc-50 dark:bg-zinc-800/70 p-4 space-y-2.5 border border-zinc-200/70 dark:border-zinc-800">
+        <div className="rounded-[6px] bg-zinc-50 dark:bg-zinc-800/70 p-4 space-y-2.5 border border-zinc-200/70 dark:border-zinc-800">
           <div className="flex items-center justify-between text-xs">
             <span className="text-zinc-500 font-mono">
               p.{book.current_page} / {book.page_count}
@@ -102,7 +114,7 @@ export function BookDetailDrawer() {
               setSelectedBookId(null);
               openSessionFlow(book.id);
             }}
-            className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-xs font-semibold"
+            className="btn-ink inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[4px] bg-emerald-600 text-xs font-semibold"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             Read
@@ -142,7 +154,7 @@ export function BookDetailDrawer() {
               {bookSessions.slice(0, 8).map((s) => (
                 <div
                   key={s.id}
-                  className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-3 text-xs flex items-center justify-between gap-2"
+                  className="rounded-[4px] border border-zinc-200 dark:border-zinc-800 p-3 text-xs flex items-center justify-between gap-2"
                 >
                   <div>
                     <div className="font-medium">
