@@ -4,10 +4,10 @@ import React, { useMemo } from 'react';
 import { format, isSameDay } from 'date-fns';
 import {
   AlertTriangle,
+  ArrowRight,
   Award,
   BookOpen,
   ChevronRight,
-  Clock,
   Flame,
   Play,
   Plus,
@@ -21,13 +21,14 @@ import { GENRE_META } from '@/lib/types';
 import { predictBookFinish } from '@/lib/domain/speedModel';
 import { computeReaderHonesty, normalizeTrustScore } from '@/lib/domain/trust';
 import { computeAchievementBadges } from '@/lib/domain/badges';
+import { Empty, Panel } from '@/components/ui/Spread';
 
 /**
- * Today — the front page of the ledger.
+ * Today — the cover of the reading ledger.
  *
- * One sheet of work on the left, the day's figures in the margin on the right.
- * The numbers that matter (minutes against the goal, the streak, the honest
- * rate) are read once, in one place; nothing is repeated as a badge.
+ * The page opens with a spruce cover band: the day, the book in hand and the
+ * three numbers that define it (goal, streak, honest rate). Below the cover the
+ * desk continues as ruled panels — the log, the rooms, the forecast.
  */
 export function DashboardView() {
   const {
@@ -53,24 +54,21 @@ export function DashboardView() {
   );
 
   const primaryReading = useMemo(
-    () => books.find((b) => b.status === 'reading') ?? null,
+    () => books.find((b) => b.status === 'reading') ?? books[0] ?? null,
     [books]
   );
 
-  const todaySessions = useMemo(() => {
-    const now = new Date();
-    return sessions.filter((s) => isSameDay(new Date(s.ended_at), now));
-  }, [sessions]);
-
-  const todayMinutes = useMemo(
-    () => Math.round(todaySessions.reduce((acc, s) => acc + s.actual_minutes, 0)),
-    [todaySessions]
+  const todaySessions = useMemo(
+    () => sessions.filter((s) => isSameDay(new Date(s.ended_at), new Date())),
+    [sessions]
   );
 
-  const todayPages = useMemo(
-    () =>
-      todaySessions.reduce((acc, s) => acc + Math.max(0, s.end_page - s.start_page), 0),
-    [todaySessions]
+  const todayMinutes = Math.round(
+    todaySessions.reduce((acc, s) => acc + s.actual_minutes, 0)
+  );
+  const todayPages = todaySessions.reduce(
+    (acc, s) => acc + Math.max(0, s.end_page - s.start_page),
+    0
   );
 
   const activeStrikes = useMemo(
@@ -83,10 +81,10 @@ export function DashboardView() {
     [sessions, user?.strike_count]
   );
 
-  const primaryPred = useMemo(() => {
-    if (!primaryReading) return null;
-    return predictBookFinish(primaryReading, verifiedSessions, booksById);
-  }, [primaryReading, verifiedSessions, booksById]);
+  const primaryPred = useMemo(
+    () => (primaryReading ? predictBookFinish(primaryReading, verifiedSessions, booksById) : null),
+    [primaryReading, verifiedSessions, booksById]
+  );
 
   const dailyGoal = user?.reading_goal_type === 'minutes_day' ? user.reading_goal_target : 30;
   const dailyPct = Math.min(100, Math.round((todayMinutes / Math.max(5, dailyGoal)) * 100));
@@ -120,21 +118,14 @@ export function DashboardView() {
   }, [user, books, sessions, challenges, duels]);
 
   const today = new Date();
-  const handNote = primaryReading
-    ? todayMinutes >= dailyGoal
-      ? 'goal met — anything now is gravy.'
-      : `${minutesLeft}m left to close today’s page.`
-    : 'pick up a book and start the clock.';
+  const hour = today.getHours();
+  const greeting = user?.display_name?.split(' ')[0]
+    ? `${hour < 12 ? 'Morning' : hour < 18 ? 'Afternoon' : 'Evening'}, ${
+        user.display_name.split(' ')[0]
+      }.`
+    : 'Your reading day.';
 
-  const greeting = (() => {
-    const first = user?.display_name?.split(' ')[0];
-    if (!first) return 'Your reading day.';
-    const hour = today.getHours();
-    const word = hour < 12 ? 'Morning' : hour < 18 ? 'Afternoon' : 'Evening';
-    return `${word}, ${first}.`;
-  })();
-
-  const bookProgress = primaryReading
+  const progress = primaryReading
     ? Math.min(
         100,
         Math.round((primaryReading.current_page / Math.max(1, primaryReading.page_count)) * 100)
@@ -142,36 +133,177 @@ export function DashboardView() {
     : 0;
 
   return (
-    <div className="space-y-6 pb-20 min-w-0">
-      {/* MASTHEAD ------------------------------------------------------------ */}
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pb-4 border-b border-[color:var(--rule-strong)]">
-        <div className="min-w-0">
-          <div className="kicker">
-            <span>{format(today, 'EEEE d MMMM')}</span>
-            <span className="text-[color:var(--rule-strong)]" aria-hidden="true">
-              /
-            </span>
-            <span>Today’s page</span>
-          </div>
-          <h1 className="page-title mt-1.5 truncate">{greeting}</h1>
-          <p className="hand mt-0.5 text-[19px]">{handNote}</p>
-        </div>
-        <div className="flex w-full sm:w-auto items-center justify-between sm:justify-end gap-4 shrink-0 pb-0.5">
-          <div className="sm:text-right">
-            <div className="kicker !tracking-[0.14em] sm:justify-end">Honest rate</div>
-            <div className="mt-1 flex items-baseline gap-1 sm:justify-end">
-              <span className="font-display text-[26px] font-semibold leading-none tnum">
-                {honesty.score}
-              </span>
-              <span className="font-mono text-[10px] text-[color:var(--ink-mute)]">/1000</span>
+    <div className="space-y-6 min-w-0">
+      {/* COVER */}
+      <section
+        className="relative overflow-hidden rounded-[8px]"
+        style={{ backgroundColor: 'var(--accent-deep)', color: 'var(--paper)' }}
+        aria-label="Today"
+      >
+        <div className="grid lg:grid-cols-12">
+          <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 min-w-0">
+            <div className="flex items-center gap-2.5 font-mono text-[9px] uppercase tracking-[0.2em] text-[color:var(--paper)]/65">
+              <span>{format(today, 'EEEE d MMMM')}</span>
+              <span className="w-6 h-px bg-current opacity-50" aria-hidden="true" />
+              <span>{todayMinutes >= dailyGoal ? 'Page closed' : 'In progress'}</span>
             </div>
+
+            <h1
+              className="mt-3 font-display text-[clamp(2.1rem,4vw,3.4rem)] font-semibold leading-[0.98] tracking-[-0.035em] text-balance"
+              style={{ color: 'var(--paper)' }}
+            >
+              {greeting}
+            </h1>
+            <p className="hand mt-2 text-[21px] opacity-90" style={{ color: 'var(--paper)' }}>
+              {primaryReading
+                ? todayMinutes >= dailyGoal
+                  ? 'goal met — anything now is gravy.'
+                  : `${minutesLeft} minutes left to close today’s page.`
+                : 'pick up a book and start the clock.'}
+            </p>
+
+            {primaryReading ? (
+              <div className="mt-7 pt-5 border-t border-[color:var(--paper)]/20">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="font-mono text-[9px] uppercase tracking-[0.18em] text-[color:var(--paper)]/60">
+                      Reading now
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBookId(primaryReading.id)}
+                      className="mt-1 block text-left font-display text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] truncate max-w-full hover:underline decoration-1 underline-offset-4"
+                      style={{ color: 'var(--paper)' }}
+                    >
+                      {primaryReading.title}
+                    </button>
+                    <p className="text-[12px] text-[color:var(--paper)]/65 truncate">
+                      {primaryReading.author}
+                      <span className="mx-1.5">·</span>
+                      {GENRE_META[primaryReading.genre[0]]?.label}
+                    </p>
+                  </div>
+                  {primaryPred && (
+                    <div className="text-right shrink-0 hidden sm:block">
+                      <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[color:var(--paper)]/55">
+                        Finish in
+                      </div>
+                      <div className="font-display text-[20px] font-semibold tnum">
+                        {primaryPred.formattedExpected}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-4">
+                  <div className="flex justify-between font-mono tnum text-[10px] text-[color:var(--paper)]/65">
+                    <span>
+                      page {primaryReading.current_page} of {primaryReading.page_count}
+                    </span>
+                    <span>{progress}%</span>
+                  </div>
+                  <div className="mt-1.5 relative h-[10px] border border-[color:var(--paper)]/35">
+                    <div
+                      className="absolute inset-y-0 left-0"
+                      style={{ width: `${progress}%`, backgroundColor: 'var(--paper)' }}
+                    />
+                    <div
+                      className="absolute inset-0 opacity-40"
+                      aria-hidden="true"
+                      style={{
+                        backgroundImage:
+                          'repeating-linear-gradient(to right, transparent 0 calc(5% - 1px), var(--paper) calc(5% - 1px) 5%)',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-5 flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => openSessionFlow(primaryReading.id)}
+                    className="inline-flex items-center gap-2 rounded-[4px] px-4 py-2.5 text-[12px] font-semibold transition-transform active:translate-y-px"
+                    style={{ backgroundColor: 'var(--paper)', color: 'var(--accent-deep)' }}
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                    {activeDraft ? 'Resume the timer' : 'Start a session'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedBookId(primaryReading.id)}
+                    className="inline-flex items-center gap-2 rounded-[4px] px-4 py-2.5 text-[12px] font-semibold border border-[color:var(--paper)]/35 hover:border-[color:var(--paper)]/70 transition-colors"
+                    style={{ color: 'var(--paper)' }}
+                  >
+                    Book details
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-7 pt-5 border-t border-[color:var(--paper)]/20">
+                <p className="text-[13px] text-[color:var(--paper)]/75 max-w-md">
+                  The first page is blank. Add the book in your hands and Booklit keeps the pace
+                  honest.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setAddBookModalOpen(true)}
+                  className="mt-4 inline-flex items-center gap-2 rounded-[4px] px-4 py-2.5 text-[12px] font-semibold"
+                  style={{ backgroundColor: 'var(--paper)', color: 'var(--accent-deep)' }}
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  Add your first book
+                </button>
+              </div>
+            )}
           </div>
-          <div className={`stamp ${activeStrikes.length > 0 ? 'stamp-signal' : ''}`}>
-            <ShieldCheck className="w-3 h-3" aria-hidden="true" />
-            {activeStrikes.length > 0 ? `${activeStrikes.length} strike` : 'In good standing'}
+
+          {/* The three numbers, on the cover's spine */}
+          <div className="lg:col-span-5 grid grid-cols-3 lg:grid-cols-1 border-t lg:border-t-0 lg:border-l border-[color:var(--paper)]/20">
+            <figure className="p-3.5 sm:p-6 lg:px-8 lg:py-6 flex lg:items-baseline lg:justify-between gap-2 border-r lg:border-r-0 lg:border-b border-[color:var(--paper)]/15">
+              <div>
+                <figcaption className="font-mono text-[9px] uppercase tracking-[0.16em] text-[color:var(--paper)]/55">
+                  Today’s goal
+                </figcaption>
+                <div className="mt-1 font-display text-[25px] sm:text-[30px] lg:text-[34px] font-semibold leading-none tnum">
+                  {dailyPct}
+                  <span className="text-[11px] sm:text-[13px] font-normal text-[color:var(--paper)]/55">%</span>
+                </div>
+              </div>
+              <span className="hidden lg:block font-mono text-[10px] tnum text-[color:var(--paper)]/60 pb-0.5">
+                {todayMinutes}/{dailyGoal}m
+              </span>
+            </figure>
+
+            <figure className="p-3.5 sm:p-6 lg:px-8 lg:py-6 flex lg:items-baseline lg:justify-between gap-2 border-r lg:border-r-0 lg:border-b border-[color:var(--paper)]/15">
+              <div>
+                <figcaption className="font-mono text-[9px] uppercase tracking-[0.16em] text-[color:var(--paper)]/55">
+                  Streak
+                </figcaption>
+                <div className="mt-1 font-display text-[25px] sm:text-[30px] lg:text-[34px] font-semibold leading-none tnum">
+                  {user?.streak_count ?? 0}
+                  <span className="text-[11px] sm:text-[13px] font-normal text-[color:var(--paper)]/55"> d</span>
+                </div>
+              </div>
+              <Flame className="hidden lg:block w-4 h-4 text-[color:var(--paper)]/45" aria-hidden="true" />
+            </figure>
+
+            <figure className="p-3.5 sm:p-6 lg:px-8 lg:py-6 flex lg:items-baseline lg:justify-between gap-2">
+              <div>
+                <figcaption className="font-mono text-[9px] uppercase tracking-[0.16em] text-[color:var(--paper)]/55">
+                  Honest rate
+                </figcaption>
+                <div className="mt-1 font-display text-[25px] sm:text-[30px] lg:text-[34px] font-semibold leading-none tnum">
+                  {honesty.score}
+                  <span className="hidden sm:inline text-[13px] font-normal text-[color:var(--paper)]/55">
+                    /1000
+                  </span>
+                </div>
+              </div>
+              <ShieldCheck className="hidden lg:block w-4 h-4 text-[color:var(--paper)]/45" aria-hidden="true" />
+            </figure>
           </div>
         </div>
-      </header>
+      </section>
 
       {activeStrikes.length > 0 && (
         <div className="border-l-2 border-signal-warn bg-signal-warn/[0.06] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -196,215 +328,145 @@ export function DashboardView() {
         </div>
       )}
 
-      {/* THE SHEET + THE MARGIN --------------------------------------------- */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-8 space-y-5 min-w-0">
-          {/* Reading now */}
-          <section className="card-paper" aria-labelledby="reading-now-heading">
-            <div className="ledger-head px-5 pt-4">
-              <h2
-                id="reading-now-heading"
-                className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.18em] text-[color:var(--ink-mute)]"
-              >
-                Reading now
-              </h2>
-            </div>
-
-            {primaryReading ? (
-              <div className="px-5 pb-5 flex flex-col sm:flex-row gap-5 min-w-0">
-                {/* A book spine, drawn with rules rather than a gradient. */}
-                <button
-                  type="button"
-                  onClick={() => setSelectedBookId(primaryReading.id)}
-                  className="relative hidden sm:flex w-[74px] h-[104px] shrink-0 items-end p-2.5 pl-3.5 text-left overflow-hidden shadow-paper"
-                  style={{ backgroundColor: 'var(--accent-deep)' }}
-                  aria-label={`Open ${primaryReading.title}`}
-                >
-                  <span
-                    className="absolute inset-y-0 left-0 w-[3px] bg-black/25"
-                    aria-hidden="true"
-                  />
-                  <span
-                    className="absolute inset-y-0 left-[3px] w-px bg-white/15"
-                    aria-hidden="true"
-                  />
-                  <span className="relative font-display text-[10.5px] font-semibold leading-tight text-[color:var(--paper)] line-clamp-4">
-                    {primaryReading.title}
-                  </span>
-                </button>
-
-                <div className="flex-1 min-w-0 space-y-2.5">
-                  <div className="flex items-center gap-2 text-[11px]">
-                    <span className="chip-accent">
-                      {primaryReading.medium_default === 'audio'
-                        ? 'Audiobook'
-                        : primaryReading.medium_default === 'ebook'
-                          ? 'E-reader'
-                          : 'Physical'}
-                    </span>
-                    <span className="text-[color:var(--ink-mute)] truncate">
-                      {GENRE_META[primaryReading.genre[0]]?.label ?? 'Reading'}
-                    </span>
-                  </div>
-
-                  <div className="min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedBookId(primaryReading.id)}
-                      className="font-display text-[22px] sm:text-[25px] font-semibold tracking-[-0.02em] text-left hover:text-[color:var(--accent)] transition truncate block max-w-full leading-tight"
-                    >
-                      {primaryReading.title}
-                    </button>
-                    <p className="text-[12px] text-[color:var(--ink-soft)] truncate">
-                      {primaryReading.author}
-                    </p>
-                  </div>
-
-                  <div className="space-y-1.5 pt-0.5">
-                    <div className="flex justify-between items-baseline text-[11px]">
-                      <span className="font-mono tnum text-[color:var(--ink-soft)]">
-                        p.{primaryReading.current_page} / {primaryReading.page_count}
-                      </span>
-                      {primaryPred ? (
-                        <span className="text-[color:var(--accent)] font-semibold">
-                          {primaryPred.formattedExpected} left
-                        </span>
-                      ) : (
-                        <span className="text-[color:var(--ink-mute)]">{bookProgress}%</span>
-                      )}
-                    </div>
-                    {/* Ruler: ticks every 5%, ink to where you are. */}
-                    <div className="relative h-[9px] border border-[color:var(--rule-strong)] bg-[color:var(--sheet-2)] overflow-hidden">
-                      <div
-                        className="absolute inset-y-0 left-0 bg-[color:var(--accent)] transition-all"
-                        style={{ width: `${bookProgress}%` }}
-                      />
-                      <div
-                        className="absolute inset-0"
-                        aria-hidden="true"
-                        style={{
-                          backgroundImage:
-                            'repeating-linear-gradient(to right, transparent 0 calc(5% - 1px), color-mix(in srgb, var(--ink) 22%, transparent) calc(5% - 1px) 5%)',
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="pt-1 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openSessionFlow(primaryReading.id)}
-                      className="btn-ink"
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                      {activeDraft ? 'Resume timer' : 'Start session'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedBookId(primaryReading.id)}
-                      className="btn-ghost"
-                    >
-                      Book details
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="px-5 pb-6 pt-1">
-                <div className="empty-sheet px-5 py-7 text-center">
-                  <BookOpen
-                    className="w-5 h-5 mx-auto text-[color:var(--accent)]"
-                    aria-hidden="true"
-                  />
-                  <h3 className="mt-2.5 font-display text-[20px] font-semibold tracking-[-0.02em]">
-                    The first page is blank
-                  </h3>
-                  <p className="hand mt-1 text-[19px]">
-                    add the book in your hands and we’ll keep the pace honest.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setAddBookModalOpen(true)}
-                    className="btn-ink mt-4"
-                  >
-                    <Plus className="w-4 h-4" aria-hidden="true" />
-                    Add your first book
-                  </button>
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* The log */}
-          <section className="card-paper" aria-labelledby="log-heading">
-            <div className="ledger-head px-5 pt-4">
-              <h2
-                id="log-heading"
-                className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.18em] text-[color:var(--ink-mute)]"
-              >
-                The log
-              </h2>
-              {sessions.length > 0 && (
+      {/* THE DESK */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-8 space-y-6 min-w-0">
+          <Panel
+            title="The log"
+            aside={
+              sessions.length > 0 ? (
                 <button
                   type="button"
                   onClick={() => setActiveView('sessions')}
-                  className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[color:var(--accent)] hover:underline shrink-0"
+                  className="font-mono text-[9px] uppercase tracking-[0.12em] text-[color:var(--accent)] hover:underline"
                 >
-                  All entries
+                  All {sessions.length}
                 </button>
-              )}
-            </div>
-
+              ) : null
+            }
+            bodyClassName="px-5 py-4"
+          >
             {sessions.length === 0 ? (
-              <p className="px-5 pb-6 pt-1 hand text-[19px] text-center">
+              <p className="hand text-[19px] text-center py-4">
                 nothing logged yet — the first entry is always the hardest.
               </p>
             ) : (
-              <ul className="px-5 pb-3">
-                {sessions
-                  .slice(-4)
-                  .reverse()
-                  .map((s) => {
-                    const bk = booksById.get(s.book_id);
-                    return (
-                      <li
-                        key={s.id}
-                        className="ledger-row !py-2.5 items-center text-xs min-w-0"
-                      >
-                        <span className="font-mono tnum text-[color:var(--ink-mute)] w-12 shrink-0">
-                          {format(new Date(s.ended_at), 'd MMM')}
-                        </span>
-                        <span className="font-medium truncate min-w-0">{bk?.title ?? 'Book'}</span>
-                        <span className="leader hidden sm:block" aria-hidden="true" />
-                        <span className="font-mono tnum text-[color:var(--ink-soft)] shrink-0">
-                          p.{s.start_page}–{s.end_page}
-                        </span>
-                        <span className="font-mono tnum text-[color:var(--ink-soft)] w-12 text-right shrink-0">
-                          {Math.round(s.actual_minutes)}m
-                        </span>
-                        <span
-                          className={`font-mono tnum text-[10px] px-1.5 py-0.5 rounded-[2px] border shrink-0 ${
-                            s.verified
-                              ? 'border-[color:var(--accent)]/35 text-[color:var(--accent)] bg-[color:var(--accent-soft)]/50'
-                              : 'border-[color:var(--rule)] text-[color:var(--ink-mute)]'
-                          }`}
-                          title={s.verified ? 'Verified session' : 'Unverified session'}
-                        >
-                          {normalizeTrustScore(s.trust_score, s.trust_scale)}
-                        </span>
-                      </li>
-                    );
-                  })}
-              </ul>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse min-w-[440px]">
+                  <thead>
+                    <tr className="font-mono text-[9px] uppercase tracking-[0.12em] text-[color:var(--ink-mute)]">
+                      <th className="font-normal py-1.5 pr-3">Date</th>
+                      <th className="font-normal py-1.5 pr-3">Book</th>
+                      <th className="font-normal py-1.5 pr-3 text-right">Pages</th>
+                      <th className="font-normal py-1.5 pr-3 text-right">Minutes</th>
+                      <th className="font-normal py-1.5 text-right">Trust</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sessions
+                      .slice(-5)
+                      .reverse()
+                      .map((s) => {
+                        const bk = booksById.get(s.book_id);
+                        return (
+                          <tr
+                            key={s.id}
+                            className="border-t border-[color:var(--rule)] text-[12px]"
+                          >
+                            <td className="py-2.5 pr-3 font-mono tnum text-[color:var(--ink-mute)] whitespace-nowrap">
+                              {format(new Date(s.ended_at), 'd MMM')}
+                            </td>
+                            <td className="py-2.5 pr-3 max-w-[220px]">
+                              <button
+                                type="button"
+                                onClick={() => bk && setSelectedBookId(bk.id)}
+                                className="truncate max-w-full hover:text-[color:var(--accent)] text-left"
+                              >
+                                {bk?.title ?? 'Book'}
+                              </button>
+                            </td>
+                            <td className="py-2.5 pr-3 text-right font-mono tnum">
+                              {s.end_page - s.start_page}
+                            </td>
+                            <td className="py-2.5 pr-3 text-right font-mono tnum">
+                              {Math.round(s.actual_minutes)}
+                            </td>
+                            <td className="py-2.5 text-right">
+                              <span
+                                className={`font-mono tnum text-[10px] px-1.5 py-0.5 rounded-[2px] border ${
+                                  s.verified
+                                    ? 'border-[color:var(--accent)]/35 text-[color:var(--accent)] bg-[color:var(--accent-soft)]/50'
+                                    : 'border-[color:var(--rule)] text-[color:var(--ink-mute)]'
+                                }`}
+                              >
+                                {normalizeTrustScore(s.trust_score, s.trust_scale)}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
             )}
-          </section>
+          </Panel>
 
-          {/* The rest of the desk, as an index rather than three cards */}
-          <section className="card-paper divide-y divide-[color:var(--rule)]" aria-label="More of the desk">
+          <div className="grid sm:grid-cols-2 gap-6 min-w-0">
+            <Panel title="Today" bodyClassName="px-5 py-4">
+              <dl>
+                <div className="ledger-row">
+                  <dt className="text-[11.5px] text-[color:var(--ink-soft)]">Pages turned</dt>
+                  <dd className="leader" aria-hidden="true" />
+                  <dd className="font-display text-[19px] font-semibold tnum leading-none">
+                    {todayPages}
+                  </dd>
+                </div>
+                <div className="ledger-row">
+                  <dt className="text-[11.5px] text-[color:var(--ink-soft)]">Sessions</dt>
+                  <dd className="leader" aria-hidden="true" />
+                  <dd className="font-display text-[19px] font-semibold tnum leading-none">
+                    {todaySessions.length}
+                  </dd>
+                </div>
+                <div className="ledger-row">
+                  <dt className="text-[11.5px] text-[color:var(--ink-soft)]">Minutes</dt>
+                  <dd className="leader" aria-hidden="true" />
+                  <dd className="font-display text-[19px] font-semibold tnum leading-none">
+                    {todayMinutes}
+                  </dd>
+                </div>
+              </dl>
+            </Panel>
+
+            <Panel title="Forecast" bodyClassName="px-5 py-4">
+              {primaryPred && primaryReading ? (
+                <>
+                  <p className="text-[12.5px] leading-relaxed text-[color:var(--ink-soft)]">
+                    At your measured pace you finish{' '}
+                    <span className="font-semibold text-[color:var(--ink)]">
+                      {primaryReading.title}
+                    </span>{' '}
+                    in{' '}
+                    <span className="font-semibold text-[color:var(--accent)]">
+                      {primaryPred.formattedExpected}
+                    </span>
+                    .
+                  </p>
+
+                </>
+              ) : (
+                <p className="hand text-[18px]">add a book and the forecast writes itself.</p>
+              )}
+            </Panel>
+          </div>
+        </div>
+
+        <div className="lg:col-span-4 space-y-6 min-w-0">
+          <Panel title="The rooms" bodyClassName="py-1">
             <button
               type="button"
               onClick={() => setActiveView('social')}
-              className="w-full text-left px-5 py-3 flex items-center gap-3 min-w-0 hover:bg-[color:var(--sheet-2)]/50 transition-colors"
+              className="w-full text-left px-4 py-3 flex items-center gap-3 min-w-0 hover:bg-[color:var(--sheet-2)]/50 transition-colors"
             >
               <Users className="w-4 h-4 text-[color:var(--accent)] shrink-0" aria-hidden="true" />
               <span className="min-w-0 flex-1">
@@ -415,19 +477,16 @@ export function DashboardView() {
                 <span className="block text-[11px] text-[color:var(--ink-mute)] truncate">
                   {activityFeed[0]
                     ? `@${activityFeed[0].actorUsername} ${activityFeed[0].summary}`
-                    : 'Verified sessions from the readers you tether appear here.'}
+                    : 'Verified sessions from readers you tether.'}
                 </span>
               </span>
-              <ChevronRight
-                className="w-4 h-4 text-[color:var(--ink-mute)] shrink-0"
-                aria-hidden="true"
-              />
+              <ChevronRight className="w-4 h-4 text-[color:var(--ink-mute)] shrink-0" aria-hidden="true" />
             </button>
 
             <button
               type="button"
               onClick={() => setActiveView('challenges')}
-              className="w-full text-left px-5 py-3 flex items-center gap-3 min-w-0 hover:bg-[color:var(--sheet-2)]/50 transition-colors"
+              className="w-full text-left px-4 py-3 flex items-center gap-3 min-w-0 hover:bg-[color:var(--sheet-2)]/50 transition-colors border-t border-[color:var(--rule)]"
             >
               {myActiveDuels.length > 0 ? (
                 <Swords className="w-4 h-4 text-[color:var(--accent)] shrink-0" aria-hidden="true" />
@@ -439,9 +498,7 @@ export function DashboardView() {
                   <span className="text-[12.5px] font-semibold">Arena</span>
                   {myChallenges.length + myActiveDuels.length > 0 && (
                     <span className="chip">
-                      {myChallenges.length} challenge
-                      {myChallenges.length === 1 ? '' : 's'} · {myActiveDuels.length} duel
-                      {myActiveDuels.length === 1 ? '' : 's'}
+                      {myChallenges.length}c · {myActiveDuels.length}d
                     </span>
                   )}
                 </span>
@@ -451,142 +508,96 @@ export function DashboardView() {
                     'Compete live against friends or open lobbies.'}
                 </span>
               </span>
-              <ChevronRight
-                className="w-4 h-4 text-[color:var(--ink-mute)] shrink-0"
-                aria-hidden="true"
-              />
+              <ChevronRight className="w-4 h-4 text-[color:var(--ink-mute)] shrink-0" aria-hidden="true" />
             </button>
 
             {badgeSummary && user && (
               <button
                 type="button"
                 onClick={() => setSelectedReaderUsername(user.username)}
-                className="w-full text-left px-5 py-3 flex items-center gap-3 min-w-0 hover:bg-[color:var(--sheet-2)]/50 transition-colors"
+                className="w-full text-left px-4 py-3 flex items-center gap-3 min-w-0 hover:bg-[color:var(--sheet-2)]/50 transition-colors border-t border-[color:var(--rule)]"
               >
                 <Award className="w-4 h-4 text-signal-warn shrink-0" aria-hidden="true" />
                 <span className="min-w-0 flex-1">
-                  <span className="text-[12.5px] font-semibold">
-                    {badgeSummary.rankTitle}
-                    <span className="ml-1.5 font-mono text-[10px] font-normal text-[color:var(--ink-mute)]">
-                      {badgeSummary.badges.filter((b) => b.unlocked).length}/
-                      {badgeSummary.badges.length} badges
-                    </span>
-                  </span>
+                  <span className="text-[12.5px] font-semibold">{badgeSummary.rankTitle}</span>
                   <span className="block text-[11px] text-[color:var(--ink-mute)] truncate">
-                    @{user.username} · {badgeSummary.duelWins}W–{badgeSummary.duelLosses}L duels
+                    {badgeSummary.badges.filter((b) => b.unlocked).length}/
+                    {badgeSummary.badges.length} badges · {badgeSummary.duelWins}W–
+                    {badgeSummary.duelLosses}L
                   </span>
                 </span>
-                <ChevronRight
-                  className="w-4 h-4 text-[color:var(--ink-mute)] shrink-0"
-                  aria-hidden="true"
-                />
+                <ChevronRight className="w-4 h-4 text-[color:var(--ink-mute)] shrink-0" aria-hidden="true" />
               </button>
             )}
-          </section>
-        </div>
+          </Panel>
 
-        {/* THE MARGIN ------------------------------------------------------ */}
-        <aside aria-label="Today’s figures" className="lg:col-span-4 space-y-5 min-w-0">
-          <section className="card-paper p-5" aria-labelledby="goal-heading">
-            <div className="flex items-center justify-between">
-              <h2
-                id="goal-heading"
-                className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.18em] text-[color:var(--ink-mute)] flex items-center gap-1.5"
-              >
-                <Clock className="w-3 h-3" aria-hidden="true" /> Today’s goal
-              </h2>
-              <span className="font-mono tnum text-[10px] text-[color:var(--ink-mute)]">
-                {todayMinutes} / {dailyGoal} min
-              </span>
-            </div>
-
-            <div className="mt-3 flex items-end gap-2">
-              <span className="font-display text-[54px] font-semibold leading-[0.85] tracking-[-0.04em] tnum">
-                {dailyPct}
-              </span>
-              <span className="mb-1.5 text-[11px] text-[color:var(--ink-mute)] leading-tight">
-                per cent
-                <br />
-                of the page
-              </span>
-            </div>
-
-            <div className="mt-4 relative h-[14px] border border-[color:var(--rule-strong)] bg-[color:var(--sheet-2)] overflow-hidden">
-              <div
-                className="absolute inset-y-0 left-0 bg-[color:var(--accent)] transition-all"
-                style={{ width: `${dailyPct}%` }}
+          <Panel title="Shelf" bodyClassName="px-4 py-3">
+            {books.length === 0 ? (
+              <Empty
+                title="No books yet"
+                note="a shelf starts with one."
+                action={
+                  <button type="button" onClick={() => setAddBookModalOpen(true)} className="btn-ghost">
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add a book
+                  </button>
+                }
               />
-              <div
-                className="absolute inset-0"
-                aria-hidden="true"
-                style={{
-                  backgroundImage:
-                    'repeating-linear-gradient(to right, transparent 0 calc(10% - 1px), color-mix(in srgb, var(--ink) 20%, transparent) calc(10% - 1px) 10%)',
-                }}
-              />
+            ) : (
+              <ul className="space-y-2.5">
+                {books.slice(0, 4).map((book) => {
+                  const pct = Math.min(
+                    100,
+                    Math.round((book.current_page / Math.max(1, book.page_count)) * 100)
+                  );
+                  return (
+                    <li key={book.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBookId(book.id)}
+                        className="w-full text-left group min-w-0"
+                      >
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-[12px] font-medium truncate group-hover:text-[color:var(--accent)]">
+                            {book.title}
+                          </span>
+                          <span className="font-mono text-[9.5px] tnum text-[color:var(--ink-mute)] shrink-0">
+                            {pct}%
+                          </span>
+                        </div>
+                        <div className="mt-1 h-[3px] bg-[color:var(--sheet-2)]">
+                          <div
+                            className="h-full bg-[color:var(--accent)]"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </button>
+                    </li>
+                  );
+                })}
+                <li className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setActiveView('library')}
+                    className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[color:var(--accent)] inline-flex items-center gap-1"
+                  >
+                    The whole shelf <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                  </button>
+                </li>
+              </ul>
+            )}
+          </Panel>
+
+          <section className="px-1">
+            <div className="font-mono text-[9px] uppercase tracking-[0.18em] text-[color:var(--ink-mute)]">
+              A note to self
             </div>
-
-            <p className="hand mt-2 text-[18px]">
-              {todayMinutes >= dailyGoal
-                ? 'the page is closed for today.'
-                : todayMinutes === 0
-                  ? 'no session yet today.'
-                  : 'one more sitting closes the page.'}
-            </p>
-
-            <dl className="mt-4 pt-3 border-t border-[color:var(--rule)] space-y-0">
-              <div className="ledger-row">
-                <dt className="text-[11px] text-[color:var(--ink-soft)] flex items-center gap-1.5">
-                  <Flame className="w-3 h-3" aria-hidden="true" /> Streak
-                </dt>
-                <dd className="leader" aria-hidden="true" />
-                <dd className="font-display text-[17px] font-semibold tnum leading-none">
-                  {user?.streak_count ?? 0}d
-                </dd>
-              </div>
-              <div className="ledger-row">
-                <dt className="text-[11px] text-[color:var(--ink-soft)]">Pages today</dt>
-                <dd className="leader" aria-hidden="true" />
-                <dd className="font-display text-[17px] font-semibold tnum leading-none">
-                  {todayPages}
-                </dd>
-              </div>
-              <div className="ledger-row">
-                <dt className="text-[11px] text-[color:var(--ink-soft)]">Sessions today</dt>
-                <dd className="leader" aria-hidden="true" />
-                <dd className="font-display text-[17px] font-semibold tnum leading-none">
-                  {todaySessions.length}
-                </dd>
-              </div>
-            </dl>
-          </section>
-
-          {primaryPred && primaryReading && (
-            <section className="card-paper p-4">
-              <div className="kicker">Forecast</div>
-              <p className="mt-1.5 text-[12.5px] leading-snug text-[color:var(--ink-soft)]">
-                At your measured pace you finish{' '}
-                <span className="font-semibold text-[color:var(--ink)]">
-                  {primaryReading.title}
-                </span>{' '}
-                in{' '}
-                <span className="font-semibold text-[color:var(--accent)]">
-                  {primaryPred.formattedExpected}
-                </span>
-                .
-              </p>
-            </section>
-          )}
-
-          <section className="card-paper p-4">
-            <div className="kicker">A note to self</div>
-            <p className="hand mt-1.5 text-[19px] leading-snug">
+            <p className="hand mt-1 text-[20px] leading-snug">
               {todaySessions.length > 0
                 ? 'one page more than yesterday is still the whole game.'
                 : 'a session does not have to be long. it has to be true.'}
             </p>
           </section>
-        </aside>
+        </div>
       </div>
     </div>
   );
