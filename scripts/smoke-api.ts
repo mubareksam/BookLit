@@ -282,6 +282,54 @@ async function main() {
   expect('the csv has a header and a row', csv.text.trim().split('\n').length >= 2, true);
   expect('export refuses an unknown format', (await call('/api/account/export?format=xml')).status, 400);
 
+  // ---- and back in again -----------------------------------------------------
+  // A backup you cannot load is not a backup. A second reader loads the first
+  // reader's file, and the file has to bring back the rows without bringing back
+  // the account: the id, the email and the username are the signed-in reader's.
+  const firstCookie = cookie;
+  const otherHandle = `smoke${stamp}b`;
+  const otherRegistration = await call('/api/auth/register', {
+    ...registration,
+    email: `${otherHandle}@booklit.test`,
+    username: otherHandle,
+    displayName: 'Second Shelf',
+  });
+  expect('register a second reader', otherRegistration.status, 200);
+  const otherId = otherRegistration.json().user?.id as string;
+
+  const restored = await call('/api/account/import', archive);
+  expect('restore accepts the archive the export wrote', restored.status, 200);
+  expect('restore reports the sessions it wrote', (restored.json().restored?.sessions ?? 0) >= 1, true);
+  expect('restore counts idless rows instead of guessing ids', typeof restored.json().skipped, 'number');
+
+  const otherBucket = (await call('/api/sync')).json().syncedSnapshot ?? {};
+  const restoredSession = Object.values(otherBucket.sessions ?? {})[0] as
+    | Record<string, any>
+    | undefined;
+  expect('the session is on the new shelf', Boolean(restoredSession), true);
+  expect('and belongs to the reader who loaded it', restoredSession?.user_id, otherId);
+  expect('the evidence travels with the restored session', typeof restoredSession?.evidence, 'object');
+  expect('the note comes back too', Object.keys(otherBucket.notes ?? {}).length >= 1, true);
+  expect('the archive cannot rename the account', otherBucket.profile?.username, otherHandle);
+  expect('the archive cannot take over the email', otherBucket.profile?.email, `${otherHandle}@booklit.test`);
+  expect('but the preference it may carry does come back', otherBucket.profile?.reading_goal_target, 45);
+
+  expect(
+    'restore refuses a damaged block',
+    (await call('/api/account/import', { archiveVersion: 1, sessions: 'not a list' })).status,
+    400
+  );
+  expect(
+    'restore refuses a newer archive',
+    (await call('/api/account/import', { ...archive, archiveVersion: 2 })).status,
+    400
+  );
+
+  // Back to the first reader: the second shelf was only a place to restore into.
+  await call('/api/sync', undefined, 'DELETE');
+  cookie = firstCookie;
+  expect('the first reader is still signed in', (await call('/api/sync')).status, 200);
+
   // ---- discovery ------------------------------------------------------------
   const discovery = await call('/api/discover?limit=4');
   const found = discovery.json();
@@ -359,6 +407,12 @@ async function main() {
   expect('sync needs a session', anonymous.status, 401);
   const anonymousExport = await fetch(BASE + '/api/account/export?format=json');
   expect('export needs a session', anonymousExport.status, 401);
+  const anonymousImport = await fetch(BASE + '/api/account/import', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ archiveVersion: 1, sessions: [] }),
+  });
+  expect('restore needs a session', anonymousImport.status, 401);
 
   // ---- and the end of it ----------------------------------------------------
   const deleted = await call('/api/sync', undefined, 'DELETE');

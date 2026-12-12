@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -27,6 +27,7 @@ export function SettingsAndPrivacyView() {
     updateProfile,
     signOutAccount,
     exportUserData,
+    restoreUserData,
     deleteAccount,
     setSelectedReaderUsername,
     refreshSocialAndDuels,
@@ -47,6 +48,11 @@ export function SettingsAndPrivacyView() {
   const [deleteStage, setDeleteStage] = useState<'idle' | 'armed' | 'confirming'>('idle');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const [restoreNotice, setRestoreNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(
+    null
+  );
+  const restoreInputRef = useRef<HTMLInputElement | null>(null);
   const installState = usePwaInstallState();
   const [storageHealth, setStorageHealth] = useState<{
     backend?: string;
@@ -469,6 +475,84 @@ export function SettingsAndPrivacyView() {
             CSV
           </button>
         </div>
+      </div>
+
+      {/* Restore */}
+      <div className="rounded-2xl card-paper p-4 sm:p-5 space-y-3 min-w-0">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-w-0">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <CloudUpload className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span>Restore From Archive</span>
+            </div>
+            <p className="text-[11px] text-zinc-500 mt-0.5">
+              Load a JSON archive back in. Your shelf, sessions with their evidence, TBR and
+              notes are merged into this account — existing rows are replaced by their ids,
+              nothing else is touched.
+            </p>
+          </div>
+          <div className="shrink-0">
+            <input
+              ref={restoreInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={async (event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file) return;
+                setRestoring(true);
+                setRestoreNotice(null);
+                try {
+                  const result = await restoreUserData(file);
+                  const counts = result.restored;
+                  const parts = [
+                    `${counts.books ?? 0} books`,
+                    `${counts.sessions ?? 0} sessions`,
+                    `${counts.notes ?? 0} notes`,
+                    `${counts.tbr ?? 0} to read`,
+                  ];
+                  setRestoreNotice({
+                    tone: 'ok',
+                    text:
+                      `Restored ${parts.join(', ')}` +
+                      (counts.scanPages
+                        ? `, and ${counts.scanPages} scanned page${counts.scanPages === 1 ? '' : 's'}`
+                        : '') +
+                      (result.skipped > 0
+                        ? `. ${result.skipped} row${result.skipped === 1 ? '' : 's'} had no id and were skipped.`
+                        : '.'),
+                  });
+                } catch (error) {
+                  setRestoreNotice({
+                    tone: 'error',
+                    text: error instanceof Error ? error.message : 'That archive could not be restored.',
+                  });
+                } finally {
+                  setRestoring(false);
+                }
+              }}
+            />
+            <button
+              type="button"
+              disabled={restoring}
+              onClick={() => restoreInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-semibold disabled:opacity-60"
+            >
+              <CloudUpload className="w-3.5 h-3.5" />
+              {restoring ? 'Restoring…' : 'Choose archive'}
+            </button>
+          </div>
+        </div>
+        {restoreNotice && (
+          <p
+            className={`text-[11px] ${
+              restoreNotice.tone === 'ok' ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-600'
+            }`}
+          >
+            {restoreNotice.text}
+          </p>
+        )}
       </div>
 
       {/* Danger Zone */}

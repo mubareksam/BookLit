@@ -241,7 +241,8 @@ npm run test:ui           # …and the React screens in jsdom (needs Node 22+)
 `npm run smoke` registers a throwaway reader, drives every route the clients use
 and checks the answers they depend on: a challenge join that says `joined`, a
 turn-less e-reader session that comes back graded rather than refused, an export
-that carries the evidence, and a delete that really deletes. It prints only the
+that carries the evidence, an archive loaded back into a second account (rows
+restored, account untouched), and a delete that really deletes. It prints only the
 failures unless you set `SMOKE_VERBOSE=1`, and it is what `.github/workflows/web.yml`
 runs on every push, against a production build.
 

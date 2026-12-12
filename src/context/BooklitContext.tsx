@@ -336,6 +336,10 @@ interface BooklitContextValue {
 
   applyStreakInsurance: () => Promise<boolean>;
   exportUserData: (formatType: 'json' | 'csv') => Promise<void>;
+  /** The other direction: the archive a reader downloaded, read back in. */
+  restoreUserData: (
+    file: File
+  ) => Promise<{ restored: Record<string, number>; skipped: number }>;
   deleteAccount: () => Promise<void>;
   /** Reading without an account: a device-local shelf keyed to a guest id. */
   isGuest: boolean;
@@ -2176,6 +2180,58 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
     [activeUserId]
   );
 
+  /**
+   * Loading an archive back in. The server does the merge — it is the only place
+   * that knows the whole record — and then we pull the merged snapshot down into
+   * Dexie, which is what every screen reads. So a restored shelf shows up on the
+   * dashboard, the stats and the notes without a reload.
+   */
+  const restoreUserData = useCallback(
+    async (file: File) => {
+      if (!activeUserId || isGuestUserId(activeUserId)) {
+        throw new Error('Sign in first — a local shelf has no account to restore into.');
+      }
+      let archive: unknown;
+      try {
+        archive = JSON.parse(await file.text());
+      } catch {
+        throw new Error('That file is not JSON. Choose the archive export, not a spreadsheet.');
+      }
+
+      const response = await fetch('/api/account/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(archive),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        restored?: Record<string, number>;
+        skipped?: number;
+      };
+      if (!response.ok) {
+        throw new Error(data.error ?? 'That archive could not be restored.');
+      }
+
+      try {
+        const me = await fetch('/api/auth/me');
+        if (me.ok) {
+          const payload = (await me.json()) as {
+            user?: UserProfile;
+            snapshot?: Parameters<typeof hydrateUserSnapshotIntoDexie>[1];
+          };
+          if (payload.user && payload.user.id === activeUserId) {
+            await hydrateUserSnapshotIntoDexie(payload.user, payload.snapshot);
+          }
+        }
+      } catch {
+        // The rows are on the server; the next sign-in pulls them down.
+      }
+
+      return { restored: data.restored ?? {}, skipped: data.skipped ?? 0 };
+    },
+    [activeUserId]
+  );
+
   const saveNote = useCallback(
     async (input: {
       id?: string;
@@ -2332,6 +2388,7 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
 
     applyStreakInsurance,
     exportUserData,
+    restoreUserData,
     deleteAccount,
 
     notes,

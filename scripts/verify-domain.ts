@@ -14,10 +14,12 @@ import {
 } from '../src/lib/domain/ereaderSeal';
 import { describeSessionEvidence } from '../src/lib/domain/evidence';
 import {
+  ARCHIVE_PROFILE_KEYS,
   ARCHIVE_SESSION_COLUMNS,
   archiveFileName,
   buildArchive,
   buildArchiveCsv,
+  readArchive,
 } from '../src/lib/domain/archive';
 import { findIsbnInText, isIsbn, isIsbn10, isIsbn13 } from '../src/lib/domain/isbn';
 import {
@@ -1020,7 +1022,16 @@ function runDomainTests() {
     tbr: { b2: { id: 'b2' } },
     verificationEvents: { v1: { id: 'v1', passed: true } },
     dailyAggregates: { d1: { id: 'd1', date: '2026-11-01', minutes: 25 } },
-    scanIndex: { b1: { 12: { text: 'the harbour was still that morning' } } },
+    scanIndex: {
+      b1: {
+        12: {
+          page: 12,
+          text: 'the harbour was still that morning',
+          captured_at: '2026-11-01T10:05:00.000Z',
+          confidence: 0.92,
+        },
+      },
+    },
   };
 
   const archive = buildArchive(
@@ -1054,6 +1065,88 @@ function runDomainTests() {
   );
   assert.ok(lines[2].includes('fiction|history'), 'genres travel as one cell');
   assert.equal(archiveFileName('csv', '2026-11-24T12:00:00.000Z'), 'booklit-archive-2026-11-24.csv');
+
+  // ---- And read back in: a backup you cannot load is not a backup -------------
+  const roundTrip = readArchive(JSON.parse(JSON.stringify(archive)));
+  assert.ok(roundTrip.ok, 'the file the export writes is the file the restore reads');
+  if (roundTrip.ok) {
+    assert.equal(roundTrip.plan.books.length, 1);
+    assert.equal(roundTrip.plan.sessions.length, 2, 'every session comes back, verified or not');
+    assert.equal(roundTrip.plan.notes.length, 1);
+    assert.equal(roundTrip.plan.tbr.length, 1);
+    assert.equal(roundTrip.plan.verificationEvents.length, 1);
+    assert.equal(roundTrip.plan.dailyAggregates.length, 1);
+    assert.equal(roundTrip.plan.sessions[0].verification_tier, 'active', 'rows are not reshaped');
+    assert.equal(roundTrip.ignored, 0);
+    assert.equal(Object.keys(roundTrip.plan.scanIndex.b1).length, 1, 'scanned pages come back too');
+    assert.equal(
+      Object.keys(roundTrip.plan.profile).sort().join(','),
+      'bio,display_name',
+      'only preference fields are taken from the profile block'
+    );
+  }
+
+  const newer = readArchive({ ...archive, archiveVersion: 2 });
+  assert.equal(newer.ok, false, 'an archive from a newer app is refused, not half-read');
+  if (!newer.ok) assert.ok(newer.error.includes('newer Booklit'), newer.error);
+
+  const rubbish = readArchive({ archiveVersion: 1, sessions: { not: 'a list' } });
+  assert.equal(rubbish.ok, false, 'a damaged block is an error, not an empty restore');
+
+  const idless = readArchive({
+    archiveVersion: 1,
+    sessions: [{ id: 'ok-id', medium: 'paper' }, { medium: 'paper' }, 'nonsense'],
+  });
+  assert.ok(idless.ok);
+  if (idless.ok) {
+    assert.equal(idless.plan.sessions.length, 1, 'a row with no id cannot be stored, so it is dropped');
+    assert.equal(idless.ignored, 2, 'and it is counted, so the reader is told');
+  }
+
+  const forged = readArchive({
+    archiveVersion: 1,
+    account: { id: 'someone-else', email: 'victim@example.com' },
+    profile: {
+      id: 'someone-else',
+      email: 'victim@example.com',
+      username: 'victim',
+      strike_count: 0,
+      streak_count: 900,
+      display_name: 'Ada',
+      reading_goal_target: 45,
+      preferred_genres: ['poetry', 7],
+      profile_visibility: 'secret',
+    },
+    scanIndex: {
+      b1: {
+        12: { page: 12, text: 'only words', captured_at: '2026-11-01T10:05:00.000Z', confidence: 0.9 },
+        13: { text: 'no page number', captured_at: '2026-11-01T10:06:00.000Z', confidence: 0.9 },
+      },
+    },
+  });
+  assert.ok(forged.ok);
+  if (forged.ok) {
+    assert.equal(forged.plan.profile.id, undefined, 'the archive may not name the account');
+    assert.equal(forged.plan.profile.email, undefined, 'nor its email');
+    assert.equal(forged.plan.profile.strike_count, undefined, 'nor award itself a clean record');
+    assert.equal(forged.plan.profile.streak_count, undefined, 'nor a streak');
+    assert.equal(forged.plan.profile.display_name, 'Ada');
+    assert.equal(forged.plan.profile.reading_goal_target, 45);
+    assert.deepEqual(forged.plan.profile.preferred_genres, ['poetry']);
+    assert.equal(forged.plan.profile.profile_visibility, undefined, 'an unknown visibility is dropped');
+    assert.deepEqual(
+      Object.keys(forged.plan.profile).sort(),
+      ARCHIVE_PROFILE_KEYS.filter((key) => key in forged.plan.profile).sort()
+    );
+    assert.equal(
+      Object.keys(forged.plan.scanIndex.b1).join(','),
+      '12',
+      'a scan with no page number cannot answer a possession challenge'
+    );
+  }
+
+  assert.equal(readArchive('<html>').ok, false, 'a page that is not an archive is refused');
+  assert.equal(readArchive({ archiveVersion: 1, books: [] }).ok, true, 'an empty archive is fine');
 }
 
 // ---- The evidence line: the record saying what proved a session ------------
