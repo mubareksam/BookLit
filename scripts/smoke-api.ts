@@ -168,6 +168,36 @@ async function main() {
   expect('mashed checkpoints thin the seal', mashed.json().session?.evidence?.ereaderSeal?.verdict, 'thin');
   expect('mashed checkpoints do not verify', mashed.json().session?.verified, false);
 
+  // The client's own numbers have to agree: a seal that credits nearly two hours
+  // inside a six-minute session is credit for six minutes, unverified, flagged.
+  const inflated = await call('/api/sessions/score', {
+    bookId: book.id,
+    medium: 'ebook',
+    startPage: 12,
+    endPage: 12,
+    startedAt: '2026-12-10T11:00:00Z',
+    endedAt: '2026-12-10T11:06:00Z',
+    monotonicSeconds: 7200,
+    ereader: {
+      wallSeconds: 7200,
+      foregroundSeconds: 7200,
+      pageTurns: Array.from({ length: 8 }, (_, i) => ({ at: i * 900, page: 13 })),
+      anchors: [
+        { page: 13, text: 'the harbour was still that morning', at: 900 },
+        { page: 14, text: 'she counted the stairs twice', at: 5400 },
+      ],
+      probes: { asked: 0, passed: 0 },
+    },
+  });
+  expect('an inflated seal scores', inflated.status, 200);
+  expect('an inflated seal credits only the session span', Math.round(inflated.json().session?.actual_minutes ?? 0), 6);
+  expect('an inflated seal is not verified', inflated.json().session?.verified, false);
+  expect(
+    'an inflated seal is flagged as a clock anomaly',
+    JSON.stringify(inflated.json().session?.flags_json ?? []).includes('clock_anomaly'),
+    true
+  );
+
   expect(
     'a paper session that did not move is refused',
     (await score({ medium: 'physical', startPage: 12, endPage: 12 })).status,

@@ -281,9 +281,17 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
   // the app behind another window, or with a page that was never turned, is not
   // reading. Paper sessions have no seal and keep their measured minutes.
   const seal = input.ereaderSeal ?? null;
+  const sealCreditedMinutes = seal ? Math.max(0, seal.creditedSeconds / 60) : 0;
+
+  // A session cannot credit more reading than its own timestamps span. The seal
+  // measures time between turns on the client's clock; the start and end the
+  // client also sends are the only bound on that clock, so honour it. A minute of
+  // slack absorbs rounding and the second between "stop" and the last turn.
+  const sealOverclaimMinutes =
+    seal && seal.verdict !== 'reject' ? Math.max(0, sealCreditedMinutes - (wallMinutes + 1)) : 0;
   const creditedMinutes =
     seal && seal.verdict !== 'reject'
-      ? Math.max(0, seal.creditedSeconds / 60)
+      ? Math.min(sealCreditedMinutes, wallMinutes)
       : seal
         ? 0
         : wallMinutes;
@@ -343,6 +351,21 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
   let shouldEscalateNextSession = false;
   let clockAnomaly = false;
   let duplicateFrameDetected = false;
+
+  // The seal credited more time than the session lasted: two of the client's own
+  // numbers contradict each other, and the smaller one is the honest ceiling.
+  if (sealOverclaimMinutes > 0) {
+    clockAnomaly = true;
+    trustScore -= 34;
+    independentAdverseSignals.push('clock_anomaly');
+    flags.push({
+      code: 'clock_anomaly',
+      severity: 'escalated',
+      label: 'Clock Tampering Detected',
+      explanation: `The seal credited ${sealCreditedMinutes.toFixed(1)}m of reading inside a session that lasted ${wallMinutes.toFixed(1)}m.`,
+      cureHint: 'Keep automatic system time enabled during live sessions.',
+    });
+  }
 
   // --- TIER 0: Passive Anti-Cheat Signals ---
   const speedCeilingTrigger = Math.min(

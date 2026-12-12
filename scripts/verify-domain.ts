@@ -443,6 +443,50 @@ function runDomainTests() {
   assert.equal(ereaderScoring.challengeEligible, true);
   assert(ereaderScoring.flags.every((f) => f.severity !== 'escalated'));
 
+  // A seal that credits more time than the session lasted credits the span, and
+  // says so: two of the client's own numbers contradicting each other is a signal,
+  // not a rounding error.
+  const inflatedSeal = evaluateEreaderSeal({
+    wallSeconds: 7200,
+    foregroundSeconds: 7200,
+    startPage: 0,
+    endPage: 0,
+    pageTurns: Array.from({ length: 8 }, (_, i) => ({ at: i * 900, page: 1 })),
+    anchors: [
+      { page: 1, text: 'the harbour was still that morning', at: 900 },
+      { page: 2, text: 'she counted the stairs twice', at: 5400 },
+    ],
+    probes: { asked: 0, passed: 0 },
+  });
+  assert.equal(inflatedSeal.verdict, 'sealed');
+  assert.equal(Math.round(inflatedSeal.creditedSeconds / 60), 111, 'the seal itself believes nearly two hours');
+  const inflatedScoring = scoreReadingSession({
+    medium: 'ebook',
+    ereaderSeal: inflatedSeal,
+    book: litBook,
+    wpmBand: litSpeed,
+    startedAtIso: '2026-11-24T15:00:00Z',
+    endedAtIso: '2026-11-24T15:06:00Z',
+    monotonicElapsedSeconds: 7200,
+    startPage: 0,
+    endPage: 0,
+    hasTier1ScanOrImport: false,
+    liveCameraStart: false,
+    liveCameraEnd: false,
+    recentVerificationEvents7d: [],
+    recentSessions7d: [],
+  });
+  assert.equal(
+    inflatedScoring.actualMinutes,
+    6,
+    'nearly two hours of credit inside a six-minute session is six minutes'
+  );
+  assert.equal(inflatedScoring.verified, false, 'and it is not verified');
+  assert(
+    inflatedScoring.flags.some((flag) => flag.code === 'clock_anomaly'),
+    'the contradiction is recorded as a clock anomaly'
+  );
+
   // The path that used to be impossible: a Kindle-style session that reports no
   // page numbers at all. The seal's turns are the pages, so a held seal verifies
   // even though start_page === end_page.
