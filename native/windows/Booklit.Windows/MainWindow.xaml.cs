@@ -231,6 +231,7 @@ public sealed partial class MainWindow : Window
     private void ArenaNav_Click(object sender, RoutedEventArgs e) => GuardedNavigate(typeof(ArenaPage));
     private void AnalyticsNav_Click(object sender, RoutedEventArgs e) => GuardedNavigate(typeof(AnalyticsPage));
     private void NotesNav_Click(object sender, RoutedEventArgs e) => GuardedNavigate(typeof(NotesPage));
+    private void SessionsNav_Click(object sender, RoutedEventArgs e) => GuardedNavigate(typeof(SessionsPage));
 
     private void GuardedNavigate(Type page) => Navigate(page);
 

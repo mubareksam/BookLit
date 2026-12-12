@@ -316,9 +316,13 @@ fun AnalyticsScreen(books: List<Book>, sessions: List<ReadingSession>) {
 
         if (sessions.isNotEmpty()) {
             item {
-                SectionLabel("Recent sessions")
+                SectionLabel("Every session · ${sessions.size}")
             }
-            items(sessions.take(12), key = { it.id }) { session ->
+            // Every session, newest first: the whole record, not a preview of it.
+            items(
+                sessions.sortedByDescending { it.endedAt },
+                key = { it.id }
+            ) { session ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -822,6 +822,20 @@ assert.ok(
   'the profile write must carry the server-side field names'
 );
 
+// ---- The whole record is readable, not only the last handful -----------------
+assert.ok(
+  read('native/windows/Booklit.Windows/MainWindow.xaml').includes('x:Name="SessionsNav"') &&
+    read('native/windows/Booklit.Windows/MainWindow.xaml.cs').includes('SessionsNav_Click') &&
+    read('native/windows/Booklit.Windows/Pages/SessionsPage.xaml.cs').includes('EvidenceLine'),
+  'the desktop must be able to read back every session, with its evidence'
+);
+assert.ok(
+  !read('native/android/app/src/main/java/com/booklit/reader/ui/screens/MoreScreens.kt').includes(
+    'sessions.take(12)'
+  ),
+  'the phone must list every session, not the last twelve'
+);
+
 // ---- The evidence travels with the session, and is quoted, not re-invented ---
 assert.ok(
   read('src/lib/domain/evidence.ts').includes('describeSessionEvidence') &&
