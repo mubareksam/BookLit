@@ -220,6 +220,30 @@ public sealed partial class MainWindow : Window
         {
             ContentFrame.Navigate(page);
         }
+        UpdatePageHeading(page);
+    }
+
+    /// <summary>
+    /// The running head names the page you are on, so the desktop masthead says
+    /// where you are without a second title inside every page.
+    /// </summary>
+    private void UpdatePageHeading(Type page)
+    {
+        PageHeading.Text = page switch
+        {
+            var t when t == typeof(TodayPage) => "Today",
+            var t when t == typeof(LibraryPage) => "Library",
+            var t when t == typeof(PilePage) => "To read",
+            var t when t == typeof(SessionsPage) => "Sessions",
+            var t when t == typeof(AnalyticsPage) => "Analytics",
+            var t when t == typeof(NotesPage) => "Notes",
+            var t when t == typeof(FeedPage) => "Readers",
+            var t when t == typeof(DiscoverPage) => "Discover",
+            var t when t == typeof(ArenaPage) => "Arena",
+            var t when t == typeof(ProfilePage) => "Profile",
+            var t when t == typeof(AuthPage) => "Sign in",
+            _ => "Booklit"
+        };
     }
 
     private void TodayNav_Click(object sender, RoutedEventArgs e) => GuardedNavigate(typeof(TodayPage));

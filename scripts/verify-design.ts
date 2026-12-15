@@ -209,4 +209,30 @@ for (const id of ["id: 'light'", "id: 'dark'", "id: 'sepia'", "id: 'eink'"]) {
   assert.ok(themeSource.includes(id), `the web theme picker lost ${id}`);
 }
 
+// ---- The masthead is one device, printed three times ------------------------
+// Edition line, the page you are on, two rules a hairline apart. If a client
+// drops it, that client silently becomes a different edition of the app.
+
+assert.match(
+  read('src/components/BooklitShell.tsx'),
+  /eyebrow-brass">Booklit · Folio/,
+  'the web lost its running head'
+);
+const androidShell = read('native/android/app/src/main/java/com/booklit/reader/ui/NativeShell.kt');
+assert.match(androidShell, /Fun\s+FolioMasthead|private fun FolioMasthead/, 'Android lost the masthead composable');
+assert.match(androidShell, /BOOKLIT · FOLIO/, 'Android lost the edition line');
+assert.match(
+  androidShell,
+  /FolioMasthead\(destination = destination\)/,
+  'Android must actually put the masthead on screen'
+);
+const windowsShell = read('native/windows/Booklit.Windows/MainWindow.xaml');
+assert.match(windowsShell, /BOOKLIT · FOLIO/, 'Windows lost the edition line');
+assert.match(windowsShell, /x:Name="PageHeading"/, 'Windows lost the page heading');
+assert.match(
+  read('native/windows/Booklit.Windows/MainWindow.xaml.cs'),
+  /PageHeading\.Text = page switch/,
+  'the Windows heading must follow the page, not sit on "Today" forever'
+);
+
 console.log('✓ Folio design tokens verified (one palette, four stocks, three clients, brass = verified).');

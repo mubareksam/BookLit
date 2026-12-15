@@ -9,6 +9,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -34,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -148,6 +151,7 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
             .background(colors.paper)
             .statusBarsPadding()
     ) {
+        FolioMasthead(destination = destination)
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             AnimatedContent(
                 targetState = destination,
@@ -504,6 +508,48 @@ private fun MoreSheet(
     }
 }
 
+/**
+ * The running head of the app: "Booklit · Folio" over the page you are on, then
+ * two rules a hairline apart — the same masthead device the website prints under
+ * its header, so the phone and the browser read as the same edition.
+ */
+@Composable
+private fun FolioMasthead(destination: Destination) {
+    val colors = paperInk
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Space.gutter)
+            .padding(top = Space.xs, bottom = Space.xs)
+    ) {
+        Text(
+            text = "BOOKLIT · FOLIO",
+            style = BooklitType.label.copy(fontSize = 9.sp, letterSpacing = 2.sp),
+            color = colors.brass
+        )
+        SpacerH(2.dp)
+        Text(
+            text = destination.label,
+            style = BooklitType.heading,
+            color = colors.ink
+        )
+        SpacerH(6.dp)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(colors.lineStrong)
+        )
+        SpacerH(3.dp)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(colors.line)
+        )
+    }
+}
+
 /** The reader has not signed in yet: say so once, quietly, above the tabs. */
 @Composable
 private fun GuestRibbon(onSignIn: () -> Unit) {
@@ -581,14 +627,23 @@ private fun NoticeRibbon(text: String, isError: Boolean, onDismiss: () -> Unit) 
 @Composable
 private fun IndexTabBar(current: Destination, onSelect: (Destination) -> Unit) {
     val colors = paperInk
-    Column {
-        InkDivider(color = colors.line)
+    // A floating dock, not a bar welded to the edge of the screen: the same
+    // gesture as the website's, on a plate that hovers over the page.
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.paper)
+            .navigationBarsPadding()
+            .padding(horizontal = Space.sm, vertical = Space.xs)
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(colors.paper)
-                .navigationBarsPadding()
-                .padding(horizontal = 2.dp, vertical = 6.dp)
+                .shadow(14.dp, RoundedCornerShape(Radius.plate))
+                .clip(RoundedCornerShape(Radius.plate))
+                .background(colors.surface)
+                .border(1.dp, colors.line, RoundedCornerShape(Radius.plate))
+                .padding(horizontal = 4.dp, vertical = 5.dp)
         ) {
             TABS.forEach { destination ->
                 val selected = destination == current
@@ -597,22 +652,22 @@ private fun IndexTabBar(current: Destination, onSelect: (Destination) -> Unit) {
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(Radius.control))
-                        .background(colors.surfaceAlt.copy(alpha = weight * 0.9f))
+                        .background(colors.accentSoft.copy(alpha = weight * 0.85f))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) { onSelect(destination) }
-                        .padding(vertical = 7.dp),
+                        .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
                     InkIcon(
                         glyph = destination.glyph,
-                        size = 20.dp,
+                        size = 19.dp,
                         tint = if (selected) colors.accentDeep else colors.inkMute,
                         label = destination.label
                     )
-                    SpacerH(3.dp)
+                    SpacerH(2.dp)
                     Text(
                         text = destination.label,
                         style = BooklitType.label.copy(fontSize = 9.sp, letterSpacing = 0.4.sp),

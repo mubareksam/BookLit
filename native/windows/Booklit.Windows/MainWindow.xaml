@@ -190,8 +190,19 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- The server cannot be reached: the one banner that must be loud. -->
-                <StackPanel Grid.Row="0" Padding="20,14,20,0" Spacing="8">
+                <!-- The running head: edition line over the current page, then two
+                     rules a hairline apart — the masthead device from the web. -->
+                <StackPanel Grid.Row="0" Padding="20,16,20,12" Spacing="2">
+                    <TextBlock Text="BOOKLIT · FOLIO" Style="{StaticResource EyebrowText}"
+                               Foreground="{StaticResource BrassBrush}" />
+                    <TextBlock x:Name="PageHeading" Text="Today" FontFamily="{StaticResource FontSerifBold}"
+                               FontSize="21" Foreground="{StaticResource InkBrush}" />
+                    <Border Height="1" Background="{StaticResource LineStrongBrush}" Margin="0,6,0,0" />
+                    <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,3,0,0" />
+
+                    <!-- The server cannot be reached: the one banner that must be loud,
+                         and the session clock, live on every page. -->
+                    <StackPanel Spacing="8" Margin="0,10,0,0">
                     <Border x:Name="OfflineBanner" Visibility="Collapsed"
                             Background="#14A33A2A" BorderBrush="{StaticResource DangerBrush}" BorderThickness="1"
                             CornerRadius="12" Padding="12,9">
@@ -232,6 +243,7 @@
                                     MinWidth="92" Height="34" Click="DiscardSession_Click" />
                         </Grid>
                     </Border>
+                    </StackPanel>
                 </StackPanel>
 
                 <Frame x:Name="ContentFrame" Grid.Row="1" Background="Transparent">
