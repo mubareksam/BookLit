@@ -147,6 +147,51 @@ public sealed partial class ProfilePage : Page
         }
     }
 
+    /// <summary>
+    /// A file picker pinned to the window: an unpackaged WinUI app cannot open one
+    /// without a window handle, and a picker that silently fails is worse than a
+    /// picker that is not there.
+    /// </summary>
+    private async void Restore_Click(object sender, RoutedEventArgs e)
+    {
+        ExportStatus.Text = "Choose the archive to restore…";
+        try
+        {
+            var picker = new Windows.Storage.Pickers.FileOpenPicker();
+            picker.FileTypeFilter.Add(".json");
+            if (MainWindow.Shell is null)
+            {
+                ExportStatus.Text = "The window is not ready yet. Try again in a moment.";
+                return;
+            }
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(MainWindow.Shell);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+            var file = await picker.PickSingleFileAsync();
+            if (file is null)
+            {
+                ExportStatus.Text = string.Empty;
+                return;
+            }
+
+            var json = await File.ReadAllTextAsync(file.Path);
+            ExportStatus.Text = "Restoring…";
+            var result = await App.Api.ImportArchiveAsync(json);
+            var counts = result["restored"];
+            var parts = new List<string>();
+            foreach (var key in new[] { "books", "sessions", "notes", "tbr", "verificationEvents" })
+            {
+                var value = counts?[key]?.GetValue<int>() ?? 0;
+                if (value > 0) parts.Add($"{value} {key}");
+            }
+            ExportStatus.Text = parts.Count == 0 ? "That archive held nothing new." : $"Restored {string.Join(", ", parts)}.";
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ExportStatus.Text = ex.Message;
+        }
+    }
+
     private void DeleteBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         var armed = DeleteBox.Text.Trim().ToUpperInvariant() == "DELETE";

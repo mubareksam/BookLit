@@ -1064,6 +1064,47 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /**
+     * Restore a downloaded archive. The server merges it into this account and
+     * this app then re-reads the whole snapshot, so the shelf, the analytics and
+     * the arena all show the restored rows without a restart.
+     */
+    fun restoreArchive(archive: String) {
+        if (!requireAccount()) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true, error = null)
+            try {
+                val restored = repository.restoreArchive(archive)
+                val counts = restored.optJSONObject("restored") ?: JSONObject()
+                val parts = listOf(
+                    "books" to counts.optInt("books"),
+                    "sessions" to counts.optInt("sessions"),
+                    "notes" to counts.optInt("notes"),
+                    "to read" to counts.optInt("tbr")
+                ).filter { it.second > 0 }.joinToString(", ") { "${it.second} ${it.first}" }
+                val snapshot = repository.snapshot()
+                _state.value = _state.value.copy(
+                    busy = false,
+                    snapshot = snapshot,
+                    reader = snapshot.reader ?: _state.value.reader,
+                    notice = if (parts.isEmpty()) {
+                        "That archive held nothing new."
+                    } else {
+                        "Restored $parts."
+                    }
+                )
+                refreshFeed()
+                loadChallenges()
+                loadDuels()
+            } catch (err: Exception) {
+                _state.value = _state.value.copy(
+                    busy = false,
+                    error = err.message ?: "That archive could not be restored."
+                )
+            }
+        }
+    }
+
     /** Delete the account, server first, then this phone's copy of it. */
     fun deleteAccount() {
         if (!requireAccount()) return

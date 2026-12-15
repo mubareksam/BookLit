@@ -298,6 +298,10 @@ class BooklitRepository(private val context: Context) {
     suspend fun exportArchive(format: String = "json"): String =
         api.exportArchive(baseUrl, requireToken(), format)
 
+    /** The archive the reader downloaded, read back into their account. */
+    suspend fun restoreArchive(archive: String): JSONObject =
+        api.importArchive(baseUrl, requireToken(), archive)
+
     /**
      * Write the archive where a person can find it — Downloads on modern
      * Android, this app's own Documents folder where that is not possible — and

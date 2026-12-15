@@ -601,6 +601,27 @@ public sealed class ApiClient
     }
 
     /// <summary>
+    /// Load an archive back in. The server merges it into the signed-in account —
+    /// it is the only place that knows the whole record — and answers with what
+    /// it wrote, so the app can say what came back instead of "done".
+    /// </summary>
+    public async Task<JsonNode> ImportArchiveAsync(string archiveJson)
+    {
+        if (!IsSignedIn) throw new ApiException(401, "Sign in to restore an archive.");
+        JsonNode? body;
+        try
+        {
+            body = JsonNode.Parse(archiveJson);
+        }
+        catch
+        {
+            throw new ApiException(400, "That file is not JSON. Choose the archive export, not a spreadsheet.");
+        }
+        if (body is null) throw new ApiException(400, "That file is empty.");
+        return await PostAsync("/api/account/import", body);
+    }
+
+    /// <summary>
     /// Delete the account and every row attached to it. Permanent, on the server
     /// first: the shell clears its own copy only after the database has let go.
     /// </summary>

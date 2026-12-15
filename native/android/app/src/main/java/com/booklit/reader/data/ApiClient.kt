@@ -235,6 +235,15 @@ class ApiClient {
      * Everything the database holds for this reader, exactly as the server sends
      * it. No reshaping: an archive the client edits is not an archive.
      */
+    /**
+     * Load an archive back in. The server does the merge — it is the only place
+     * that knows the whole record — and answers with what it wrote.
+     */
+    suspend fun importArchive(baseUrl: String, token: String, archive: String): JSONObject =
+        withContext(Dispatchers.IO) {
+            request("POST", "$baseUrl/api/account/import", archive, token)
+        }
+
     suspend fun exportArchive(baseUrl: String, token: String, format: String = "json"): String =
         withContext(Dispatchers.IO) {
             val connection = (URL("$baseUrl/api/account/export?format=$format")

@@ -23,12 +23,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.booklit.reader.Connection
 import com.booklit.reader.UiState
 import com.booklit.reader.ui.components.Chip
@@ -66,10 +73,34 @@ fun ProfileScreen(
     onOpenMore: () -> Unit = {},
     onSaveProfile: (String, String, String, Int) -> Unit = { _, _, _, _ -> },
     onExportArchive: (String) -> Unit = {},
+    onRestoreArchive: (String) -> Unit = {},
     onDeleteAccount: () -> Unit = {}
 ) {
     val colors = paperInk
     val reader = state.reader
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var restoreError by remember { mutableStateOf<String?>(null) }
+    // A document picker, not a text field: the archive is a file the reader
+    // already has, and this app is not going to ask them to paste JSON.
+    val pickArchive = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()
+            }
+            if (text.isNullOrBlank()) {
+                restoreError = "That file could not be read. Choose the JSON archive the export wrote."
+            } else {
+                restoreError = null
+                onRestoreArchive(text)
+            }
+        }
+    }
     var deleteTyped by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
     val deleteArmed = deleteTyped.trim().uppercase() == "DELETE"
@@ -350,6 +381,29 @@ fun ProfileScreen(
                             onClick = { onExportArchive("csv") },
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                    SpacerH(Space.sm)
+                    InkDivider()
+                    SpacerH(Space.sm)
+                    Text(
+                        text = "Restore an archive you saved before: books, sessions with their " +
+                            "evidence, notes and the pages you scanned are merged back into this " +
+                            "account. Rows already here are replaced by their ids; nothing else is touched.",
+                        style = BooklitType.small,
+                        color = colors.inkMute
+                    )
+                    SpacerH(Space.sm)
+                    GhostButton(
+                        label = "Restore from archive…",
+                        onClick = {
+                            // application/json is what the export writes; some pickers
+                            // label it octet-stream, so accept both.
+                            pickArchive.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        }
+                    )
+                    restoreError?.let { message ->
+                        SpacerH(Space.xs)
+                        Text(text = message, style = BooklitType.small, color = colors.danger)
                     }
                 }
             }

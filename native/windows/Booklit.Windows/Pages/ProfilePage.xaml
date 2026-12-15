@@ -75,10 +75,13 @@
                     <TextBlock Text="YOUR ARCHIVE" Style="{StaticResource LabelText}" />
                     <TextBlock Style="{StaticResource BodyText}"
                                Text="Everything the database holds about you: books, sessions with the evidence that proved them, aggregates, notes and your profile. JSON to keep or re-import, CSV to read in a spreadsheet." />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="8" >
                         <Button Content="Save archive (JSON)" Style="{StaticResource GhostButton}" Click="ExportJson_Click" />
                         <Button Content="Save archive (CSV)" Style="{StaticResource GhostButton}" Click="ExportCsv_Click" />
                     </StackPanel>
+                    <TextBlock Style="{StaticResource BodyText}"
+                               Text="Restore an archive you saved before. Books, sessions with their evidence, notes and the pages you scanned are merged into this account; rows already here are replaced by their ids, and nothing else is touched." />
+                    <Button Content="Restore from archive…" Style="{StaticResource GhostButton}" Width="210" Click="Restore_Click" />
                     <TextBlock x:Name="ExportStatus" Style="{StaticResource BodyText}" IsTextSelectionEnabled="True" />
                 </StackPanel>
             </Border>

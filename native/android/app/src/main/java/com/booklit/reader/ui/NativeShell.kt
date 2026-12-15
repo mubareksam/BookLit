@@ -246,6 +246,7 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
                         onOpenMore = { viewModel.setMoreOpen(true) },
                         onSaveProfile = viewModel::saveProfile,
                         onExportArchive = viewModel::exportArchive,
+                        onRestoreArchive = viewModel::restoreArchive,
                         onDeleteAccount = viewModel::deleteAccount
                     )
                 }

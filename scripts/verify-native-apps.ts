@@ -836,6 +836,30 @@ assert.ok(
   'the phone must list every session, not the last twelve'
 );
 
+// ---- The archive is a round trip on the clients too --------------------------
+// Exporting a record a reader cannot load back is a printout, not a backup. Both
+// natives ask the same route the website asks, and both offer it in the UI.
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/data/ApiClient.kt').includes(
+    '/api/account/import'
+  ),
+  'the phone must restore through /api/account/import'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/Services/ApiClient.cs').includes('/api/account/import'),
+  'the desktop must restore through /api/account/import'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/screens/ProfileScreen.kt').includes(
+    'onRestoreArchive'
+  ),
+  'the phone must offer the restore, not only the endpoint'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/Pages/ProfilePage.xaml').includes('Restore from archive'),
+  'the desktop must offer the restore, not only the endpoint'
+);
+
 // ---- The seal's new teeth reach every client ---------------------------------
 // A rule the server applies to evidence a client never sends is a rule that
 // never runs. Both natives must ship page turns, recall lines and the timed
