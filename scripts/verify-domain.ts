@@ -25,6 +25,7 @@ import {
   readArchive,
 } from '../src/lib/domain/archive';
 import { findIsbnInText, isIsbn, isIsbn10, isIsbn13 } from '../src/lib/domain/isbn';
+import { buildComprehensionQuestion, judgeComprehension } from '../src/lib/domain/comprehension';
 import {
   FINISHED_BOOK_POINT,
   JOURNEY_LEVELS,
@@ -1348,7 +1349,128 @@ function runDomainTests() {
   assert.equal(describeSessionEvidence({}), null);
 }
 
+/**
+ * The passage check, tested on the words it is made of.
+ *
+ * A question that can be built from any text is not a check; these assertions
+ * pin the three properties that make it one: the blank is a real word from the
+ * passage, the choices are all plausible words from the same passage, and a page
+ * with nothing to test produces no question rather than a trick question.
+ */
+function testComprehension(book: Book, wpmBand: ReturnType<typeof estimateUserGenreSpeed>) {
+  const page = [
+    'The harbour at dusk filled with the smell of tar and cold rope.',
+    'Sailors argued about the tide while the lighthouse keeper counted lanterns,',
+    'and the harbourmaster wrote every arrival in a ledger bound in green cloth.',
+    'Nobody in the town could remember a winter when the water stayed so still.',
+    'By morning the fishing fleet had left, and the ledger recorded it plainly.',
+  ].join(' ');
+
+  const question = buildComprehensionQuestion(page, { page: 41, random: () => 0.37 });
+  assert(question, 'a full page must produce a question');
+  assert.equal(question!.page, 41, 'the question must remember which page it came from');
+  assert.match(question!.prompt, /________/, 'the question must actually blank a word');
+  assert.equal(question!.options.length, 3, 'three choices is a check, ten is a lottery');
+  const answer = question!.options[question!.correctIndex];
+  assert(
+    page.toLowerCase().includes(answer),
+    `the answer (${answer}) must be a word from the page the reader saw`
+  );
+  const blanks = question!.prompt.match(/________/g) ?? [];
+  assert.equal(blanks.length, 1, 'one blank, or the sentence stops being a sentence');
+  assert(
+    !question!.options.some((option) => option === answer && option.length < 6),
+    'a short word is a guess, not a recall'
+  );
+
+  // Deterministic for a given random source: the same page cannot give a
+  // different answer every time the reader asks, or the audit trail means nothing.
+  const again = buildComprehensionQuestion(page, { page: 41, random: () => 0.37 });
+  assert.deepEqual(again, question, 'the same page and seed must build the same question');
+
+  // Distinct seeds should not always pick the same word.
+  const other = buildComprehensionQuestion(page, { page: 41, random: () => 0.91 });
+  assert(other, 'another seed still produces a question');
+  assert.notDeepEqual(
+    { p: other!.prompt, o: other!.options },
+    { p: question!.prompt, o: question!.options },
+    'a different seed should reach a different word'
+  );
+
+  // Nothing to ask: a caption, a chapter number, an empty scan.
+  assert.equal(buildComprehensionQuestion(''), null);
+  assert.equal(buildComprehensionQuestion('Chapter 4'), null);
+  assert.equal(buildComprehensionQuestion('x'.repeat(60)), null, 'a page of filler has no word to test');
+  assert.equal(
+    buildComprehensionQuestion('The the the the the the the the the the the the the the the the the the the the.'),
+    null,
+    'a page of stopwords is not a page'
+  );
+
+  // Judging: only a whole number that matches the key passes.
+  assert.equal(judgeComprehension(question!, question!.correctIndex), true);
+  assert.equal(judgeComprehension(question!, (question!.correctIndex + 1) % 3), false);
+  assert.equal(judgeComprehension(question!, null), false);
+  assert.equal(judgeComprehension(question!, '0'), false, 'a string is not a choice');
+  assert.equal(judgeComprehension(question!, 1.5), false);
+
+  // A check that could not be judged must cost nothing: the engine only punishes
+  // a miss it actually saw.
+  const base = {
+    medium: 'ebook' as const,
+    book,
+    wpmBand,
+    startedAtIso: '2026-05-01T10:00:00.000Z',
+    endedAtIso: '2026-05-01T10:35:00.000Z',
+    monotonicElapsedSeconds: 2100,
+    startPage: 20,
+    endPage: 41,
+    hasTier1ScanOrImport: true,
+    liveCameraStart: true,
+    liveCameraEnd: true,
+    ereaderSeal: evaluateEreaderSeal({
+      wallSeconds: 2100,
+      foregroundSeconds: 2050,
+      startPage: 20,
+      endPage: 41,
+      pageTurns: humanTurns(21, 40, 21),
+      anchors: [],
+      probes: { asked: 2, passed: 2 },
+    }),
+    recentVerificationEvents7d: [],
+    recentSessions7d: [],
+  };
+  const withNull = scoreReadingSession({ ...base, comprehensionCheck: null });
+  const withInconclusive = scoreReadingSession({
+    ...base,
+    comprehensionCheck: { result: 'inconclusive' as const, confidence: 0.4, explanation: 'not judged' },
+  });
+  const withMiss = scoreReadingSession({
+    ...base,
+    comprehensionCheck: { result: 'fail' as const, confidence: 0.3, explanation: 'wrong word' },
+  });
+  assert.equal(
+    withInconclusive.trustScore,
+    withNull.trustScore,
+    'an unjudged check must not move the trust score'
+  );
+  assert(
+    withMiss.trustScore < withNull.trustScore,
+    'a missed check costs trust'
+  );
+  assert(
+    withMiss.flags.some((flag) => flag.code === 'comprehension_missed'),
+    'a missed check is visible in the flags'
+  );
+  assert(
+    !withInconclusive.flags.some((flag) => flag.code === 'comprehension_missed'),
+    'an unjudged check is not a missed one'
+  );
+}
+
 console.log('✓ ISBN checksums verified (a cover scan cannot be fooled by a price).');
+
+  testComprehension(litBook, litSpeed);
 
   console.log('✓ All 13 Booklit v3 social, 1v1 duel, e-reader & anti-cheat invariants verified.');
 }

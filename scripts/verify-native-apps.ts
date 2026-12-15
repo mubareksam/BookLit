@@ -836,6 +836,51 @@ assert.ok(
   'the phone must list every session, not the last twelve'
 );
 
+// ---- The passage check reaches both natives ---------------------------------
+// A question is only a check if the client shows it and the server marks it. Both
+// natives ask for the signed question and send the token back with the session —
+// neither decides its own verdict, and neither can, because the answer lives
+// inside the signed token on the server.
+const phoneApi = read('native/android/app/src/main/java/com/booklit/reader/data/ApiClient.kt');
+const phoneVm = read('native/android/app/src/main/java/com/booklit/reader/BooklitViewModel.kt');
+const phoneFlow = read('native/android/app/src/main/java/com/booklit/reader/ui/screens/SessionFlow.kt');
+assert.ok(
+  phoneApi.includes('/api/verify/comprehension-challenge'),
+  'the phone must ask the server for its passage check'
+);
+assert.match(
+  phoneVm,
+  /comprehension = live\.checkToken/,
+  'the phone must send the signed token with the session'
+);
+assert.match(
+  phoneFlow,
+  /session\.checkPrompt\?/,
+  'the phone must actually show the check to the reader'
+);
+assert.match(phoneFlow, /onCheckChoice/, 'the phone must let the reader choose an option');
+
+const desktopApi = read('native/windows/Booklit.Windows/Services/ApiClient.cs');
+const desktopDialog = read('native/windows/Booklit.Windows/Pages/SessionDialog.cs');
+assert.ok(
+  desktopApi.includes('/api/verify/comprehension-challenge'),
+  'the desktop must ask the server for its passage check'
+);
+assert.match(
+  desktopDialog,
+  /\["chosenIndex"\] = picked/,
+  'the desktop must send the choice with the token'
+);
+assert.match(
+  desktopDialog,
+  /live\.CheckPrompt/,
+  'the desktop must actually show the check to the reader'
+);
+assert.ok(
+  !/correctIndex/.test(phoneApi + phoneVm + phoneFlow + desktopApi + desktopDialog),
+  'no native may read an answer out of a response: the server holds it'
+);
+
 // ---- The archive is a round trip on the clients too --------------------------
 // Exporting a record a reader cannot load back is a printout, not a backup. Both
 // natives ask the same route the website asks, and both offer it in the UI.

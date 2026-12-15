@@ -74,6 +74,17 @@ public sealed class LiveSession
 
     public string? SealNote { get; private set; }
 
+    /// <summary>
+    /// The passage check the server set when this session opened. The prompt and
+    /// the choices live here; the answer lives inside the signed token, which this
+    /// process can carry but cannot read.
+    /// </summary>
+    public string? CheckPrompt { get; set; }
+    public List<string> CheckOptions { get; } = new();
+    public string? CheckToken { get; set; }
+    public int? CheckPage { get; set; }
+    public int? CheckChoice { get; set; }
+
     /// <summary>Where the reader is now, according to the turns they recorded.</summary>
     public int PageNow => StartPage + PageTurns.Count + 1;
 

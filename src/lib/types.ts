@@ -390,6 +390,15 @@ export interface SessionEvidence {
     comprehensionProbes?: { asked: number; passed: number } | null;
     aggregateWpm?: number | null;
   } | null;
+  /**
+   * The passage check: which page it came from and what the *server* decided.
+   * A client that reports its own pass gets nothing for it.
+   */
+  comprehension?: {
+    result: 'pass' | 'fail';
+    page: number | null;
+    source: 'scan' | 'sample' | 'unknown';
+  } | null;
 }
 
 export interface VerificationEvent {

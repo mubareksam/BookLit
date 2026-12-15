@@ -152,11 +152,15 @@ export function SessionRunnerModal() {
 
   // Comprehension check
   const [selectedAnswerIdx, setSelectedAnswerIdx] = useState<number | null>(null);
+  const [answerBusy, setAnswerBusy] = useState(false);
+  // The question and a signed token. The right answer is inside the token, on
+  // the server: this window cannot read it, which is the point.
   const [generatedQuestion, setGeneratedQuestion] = useState<{
     prompt: string;
     options: string[];
-    correctIndex: number;
-    explanation: string;
+    token: string;
+    page: number | null;
+    source: string;
   } | null>(null);
 
   const [completedResult, setCompletedResult] = useState<ReadingSession | null>(null);
@@ -704,23 +708,39 @@ export function SessionRunnerModal() {
     await finalizeSessionNow();
   };
 
+  /**
+   * Ask the server for a check about a page this reader photographed.
+   *
+   * The old path built the question here from the excerpt the client held, and
+   * sent the answer along with it — a test that hands over its own key. Now the
+   * sentence comes from the reader's scan transcript on the server, the answer
+   * stays inside a signed token, and the verdict comes back from the server. If
+   * the server has nothing to ask about, the session finishes without a check
+   * rather than failing one that was never set.
+   */
   const prepareComprehensionStep = async () => {
-    const builtInQuestion = currentBook.sample_passages.find((p) => p.question)?.question;
-    if (builtInQuestion) {
-      setGeneratedQuestion(builtInQuestion);
-      setStep('comprehension_check');
-      return;
-    }
     try {
-      const res = await fetch('/api/comprehension', {
+      const res = await fetch('/api/verify/comprehension-challenge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ excerpt: referenceExcerpt, bookTitle: currentBook.title }),
+        body: JSON.stringify({ bookId: currentBook.id, page: ereaderPageNow }),
       });
       if (res.ok) {
-        const data = await res.json();
-        if (data.question) {
-          setGeneratedQuestion(data.question);
+        const data = (await res.json()) as {
+          token?: string;
+          prompt?: string;
+          options?: string[];
+          page?: number | null;
+          source?: string;
+        };
+        if (data.token && data.prompt && Array.isArray(data.options)) {
+          setGeneratedQuestion({
+            prompt: data.prompt,
+            options: data.options,
+            token: data.token,
+            page: data.page ?? null,
+            source: data.source ?? 'your scan of this page',
+          });
           setStep('comprehension_check');
           return;
         }
@@ -936,12 +956,35 @@ export function SessionRunnerModal() {
 
   const handleComprehensionSubmit = async () => {
     if (!activeDraft || !generatedQuestion || selectedAnswerIdx === null) return;
-    const isCorrect = selectedAnswerIdx === generatedQuestion.correctIndex;
-    const compRes = {
-      result: (isCorrect ? 'pass' : 'fail') as 'pass' | 'fail',
-      confidence: isCorrect ? 0.95 : 0.3,
-      explanation: generatedQuestion.explanation,
+    setAnswerBusy(true);
+    let compRes: { result: 'pass' | 'fail' | 'inconclusive'; confidence: number; explanation: string } = {
+      result: 'inconclusive',
+      confidence: 0.4,
+      explanation: 'The check could not be judged, so it did not count against this session.',
     };
+    try {
+      const res = await fetch('/api/verify/comprehension-answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: generatedQuestion.token,
+          chosenIndex: selectedAnswerIdx,
+          bookId: currentBook.id,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { passed?: boolean; explanation?: string };
+        compRes = {
+          result: data.passed ? 'pass' : 'fail',
+          confidence: data.passed ? 0.95 : 0.3,
+          explanation: data.explanation ?? compRes.explanation,
+        };
+      }
+    } catch {
+      // Offline: an unjudged check is not a missed one.
+    } finally {
+      setAnswerBusy(false);
+    }
     await updateSessionDraft(activeDraft.id, { comprehension_result: compRes });
     await finalizeSessionNow(compRes);
   };
@@ -1943,13 +1986,17 @@ export function SessionRunnerModal() {
                 ))}
               </div>
 
+              <p className="text-[11px] text-zinc-500">
+                {generatedQuestion.source} · the answer is checked by the server, not by this window
+              </p>
+
               <button
                 type="button"
-                disabled={selectedAnswerIdx === null}
+                disabled={selectedAnswerIdx === null || answerBusy}
                 onClick={handleComprehensionSubmit}
                 className="btn-ink w-full py-2.5 rounded-xl bg-emerald-600 text-xs font-semibold disabled:opacity-40"
               >
-                Submit & Finish
+                {answerBusy ? 'Checking…' : 'Submit & Finish'}
               </button>
             </div>
           )}

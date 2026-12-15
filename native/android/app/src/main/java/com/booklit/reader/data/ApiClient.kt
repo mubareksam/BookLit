@@ -283,6 +283,26 @@ class ApiClient {
         }
     }
 
+    /**
+     * The passage check: a sentence cut from a page this reader scanned, plus a
+     * signed token holding the answer. Null means the server had nothing to ask
+     * about, which is not a failure — a check that cannot be set is not a miss.
+     */
+    suspend fun comprehensionChallenge(
+        baseUrl: String,
+        token: String,
+        bookId: String,
+        page: Int
+    ): JSONObject? = withContext(Dispatchers.IO) {
+        runCatching {
+            postJson(
+                "$baseUrl/api/verify/comprehension-challenge",
+                JSONObject().put("bookId", bookId).put("page", page),
+                token
+            )
+        }.getOrNull()
+    }
+
     suspend fun scoreSession(baseUrl: String, token: String, body: JSONObject): ScoredSession =
         withContext(Dispatchers.IO) {
             val json = postJson("$baseUrl/api/sessions/score", body, token)

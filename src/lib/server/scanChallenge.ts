@@ -36,9 +36,15 @@ export interface ChallengeClaim {
   book: string;
   page: number;
   exp: number;
-  /** `challenge` before the scan, `receipt` after it. */
-  kind: 'challenge' | 'receipt';
+  /** `challenge` before the scan, `receipt` after it, `question` for a passage check. */
+  kind: 'challenge' | 'receipt' | 'question';
   result?: 'pass' | 'partial' | 'reject';
+  /**
+   * A passage check: the blanked sentence, where the answer sits and which page
+   * it came from. This lives inside the signed token — never in the JSON the
+   * client is handed — so the answer cannot be read out of the response.
+   */
+  check?: { prompt: string; answer: number; page: number; options: number };
 }
 
 function sign(payload: string): string {
@@ -83,6 +89,43 @@ export function issueReceipt(params: {
   };
   const payload = Buffer.from(JSON.stringify(claim), 'utf8').toString('base64url');
   return `${payload}.${sign(payload)}`;
+}
+
+/**
+ * Issue the passage check for a page the reader really photographed. The token
+ * names the reader and the book, so it cannot be handed to a friend, and it
+ * expires, so it cannot be banked for next month.
+ */
+export function issueQuestionToken(params: {
+  readerId: string;
+  bookId: string;
+  page: number;
+  prompt: string;
+  answer: number;
+  options: number;
+  ttlSeconds?: number;
+}): string {
+  const exp = Date.now() + (params.ttlSeconds ?? 3600) * 1000;
+  const claim: ChallengeClaim = {
+    v: TOKEN_VERSION,
+    read: params.readerId,
+    book: params.bookId,
+    page: params.page,
+    exp,
+    kind: 'question',
+    check: {
+      prompt: params.prompt,
+      answer: params.answer,
+      page: params.page,
+      options: params.options,
+    },
+  };
+  const payload = Buffer.from(JSON.stringify(claim), 'utf8').toString('base64url');
+  return `${payload}.${sign(payload)}`;
+}
+
+export function readQuestionToken(token: string): TokenCheck {
+  return readToken(token, 'question');
 }
 
 export type TokenCheck =

@@ -314,7 +314,8 @@ fun NativeShell(viewModel: BooklitViewModel, state: UiState) {
                 onTurnPage = viewModel::turnPage,
                 onAnchorDraft = viewModel::updateAnchorDraft,
                 onSaveAnchor = viewModel::saveAnchor,
-                onForeground = viewModel::setAppForeground
+                onForeground = viewModel::setAppForeground,
+                onCheckChoice = viewModel::chooseComprehension
             )
         }
     }

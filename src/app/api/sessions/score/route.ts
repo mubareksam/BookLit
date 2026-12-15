@@ -14,6 +14,8 @@ import {
 } from '@/lib/server/scanService';
 import { writeServerStore } from '@/lib/server/store';
 import { evaluateEreaderSeal, type EreaderSeal } from '@/lib/domain/ereaderSeal';
+import { readQuestionToken } from '@/lib/server/scanChallenge';
+import { judgeComprehension } from '@/lib/domain/comprehension';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,6 +65,11 @@ interface ScoreBody {
    * seconds, the pages they turned as they read, and the words they typed from
    * those pages. Judged by `ereaderSeal.ts`, the same rules on every client.
    */
+  /**
+   * The passage check a client asked for at the start and answered at the end.
+   * The token carries the right answer; `chosenIndex` is only the guess.
+   */
+  comprehension?: { token?: string; chosenIndex?: number } | null;
   ereader?: {
     wallSeconds?: number;
     foregroundSeconds?: number;
@@ -246,6 +253,35 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  /**
+   * The passage check, verified here and not taken on trust.
+   *
+   * The token was issued by this server for this reader and this book, and holds
+   * the right answer; `chosenIndex` is the guess that came back with it. A forged
+   * or foreign token counts as no check at all — never as a pass, and never as a
+   * failure either, because a client's mistake is not the reader's dishonesty.
+   */
+  let comprehensionCheck: { result: 'pass' | 'fail' | 'inconclusive'; confidence: number; explanation: string } | null =
+    null;
+  let comprehensionPage: number | null = null;
+  if (body.comprehension) {
+    const check = readQuestionToken(String(body.comprehension.token ?? ''));
+    if (check.ok && check.claim.read === viewer.id && check.claim.book === book.id && check.claim.check) {
+      const passed = judgeComprehension(
+        { correctIndex: check.claim.check.answer },
+        body.comprehension.chosenIndex
+      );
+      comprehensionPage = check.claim.check.page;
+      comprehensionCheck = {
+        result: passed ? 'pass' : 'fail',
+        confidence: passed ? 0.95 : 0.3,
+        explanation: passed
+          ? 'Answered from a page this reader scanned in the same session.'
+          : 'The passage check was missed: the choice was not the word on the page.',
+      };
+    }
+  }
+
   const scanProvedPaper = Boolean(
     startJudgement?.verdict.verdict === 'pass' && endJudgement?.verdict.verdict === 'pass'
   );
@@ -266,7 +302,7 @@ export async function POST(req: NextRequest) {
     backgroundSeconds: body.backgroundSeconds,
     focusTransitions: body.focusTransitions,
     voiceCheck: null,
-    comprehensionCheck: null,
+    comprehensionCheck,
     scanEvidence: {
       start: startJudgement
         ? {
@@ -419,6 +455,15 @@ export async function POST(req: NextRequest) {
                 }
               : null,
             aggregateWpm: aggregateWpmFor(store, book.id, viewer.id),
+          }
+        : null,
+      // What the passage check decided, and the page it was cut from — the page
+      // number is the audit trail, the answer never is.
+      comprehension: comprehensionCheck
+        ? {
+            result: comprehensionCheck.result === 'pass' ? 'pass' : 'fail',
+            page: comprehensionPage,
+            source: comprehensionPage ? 'scan' : 'unknown',
           }
         : null,
     },

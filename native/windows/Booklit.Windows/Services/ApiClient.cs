@@ -376,6 +376,30 @@ public sealed class ApiClient
     /// runs decides the tier and the Honest Rate. A typed line is not a camera
     /// scan: the session can be clean, credited and still unverified.
     /// </summary>
+    /// <summary>
+    /// The passage check: one sentence from a page this reader scanned, three
+    /// choices, and a signed token holding the answer. Null means the server had
+    /// nothing to ask about, which is not a miss.
+    /// </summary>
+    public async Task<JsonObject?> ComprehensionChallengeAsync(string bookId, int page)
+    {
+        if (!IsSignedIn) return null;
+        try
+        {
+            var json = await PostAsync("/api/verify/comprehension-challenge", new JsonObject
+            {
+                ["bookId"] = bookId,
+                ["page"] = page,
+            });
+            return json as JsonObject;
+        }
+        catch
+        {
+            // 409 no reference, 404 no book, offline: no question either way.
+            return null;
+        }
+    }
+
     public async Task<(Snapshot Snapshot, SessionVerdict Verdict)> ScoreSessionAsync(
         Book book,
         int startPage,
@@ -388,7 +412,8 @@ public sealed class ApiClient
         PageScan? endScan = null,
         string? challengeReceipt = null,
         string medium = "physical",
-        JsonObject? ereader = null)
+        JsonObject? ereader = null,
+        JsonObject? comprehension = null)
     {
         if (!IsSignedIn) throw new ApiException(401, "Sign in to log a session.");
         if (endPage <= startPage)
@@ -419,6 +444,9 @@ public sealed class ApiClient
         // An e-reader session travels with its page turns and foreground seconds;
         // the server seals it, this app never scores itself.
         if (ereader is not null) json["ereader"] = ereader;
+        // The token, not a verdict: the server decides whether the choice was the
+        // word on the page, and this app never marks its own homework.
+        if (comprehension is not null) json["comprehension"] = comprehension;
 
         var session = json["session"] as JsonObject
             ?? throw new ApiException(500, "The server did not return a session.");

@@ -124,7 +124,18 @@ data class LiveSession(
     /** Every fourth turn asks for a few words from the page just finished. */
     val anchorsDue: Boolean = false,
     val anchorDraft: String = "",
-    val sealNote: String? = null
+    val sealNote: String? = null,
+    /**
+     * The passage check the server set for this session: one sentence from a page
+     * this reader scanned, three choices, and a signed token that holds the
+     * answer. The app can show the question; it cannot know the answer.
+     */
+    val checkPrompt: String? = null,
+    val checkOptions: List<String> = emptyList(),
+    val checkToken: String? = null,
+    val checkPage: Int? = null,
+    val checkChoice: Int? = null,
+    val checkNote: String? = null
 ) {
     val minutes: Double get() = Math.round(elapsedSeconds / 6.0) / 10.0
     val isEreader: Boolean get() = medium == "ebook"
@@ -303,6 +314,34 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
             session = LiveSession(book = book, startPage = book.currentPage.coerceAtLeast(1)),
             verdict = null
         )
+        viewModelScope.launch {
+            // Asked once, at the start, so the answer is not something the reader
+            // can look up after the timer stops.
+            val check = runCatching {
+                repository.comprehensionCheck(book.id, book.currentPage.coerceAtLeast(1) + 1)
+            }.getOrNull() ?: return@launch
+            val prompt = check.optString("prompt").ifBlank { null } ?: return@launch
+            val token = check.optString("token").ifBlank { null } ?: return@launch
+            val options = mutableListOf<String>()
+            check.optJSONArray("options")?.let { array ->
+                for (i in 0 until array.length()) options.add(array.optString(i))
+            }
+            if (options.size < 2) return@launch
+            updateSession { live ->
+                if (live.book.id != book.id) live
+                else live.copy(
+                    checkPrompt = prompt,
+                    checkOptions = options,
+                    checkToken = token,
+                    checkPage = check.optInt("page", 0).takeIf { it > 0 }
+                )
+            }
+        }
+    }
+
+    /** The reader picked a choice. Nothing is sent: the token carries the guess. */
+    fun chooseComprehension(index: Int) {
+        updateSession { live -> live.copy(checkChoice = index, checkNote = null) }
     }
 
     fun updateSession(transform: (LiveSession) -> LiveSession) {
@@ -733,7 +772,14 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
                                     .put("asked", live.probesAsked)
                                     .put("passed", live.probesPassed)
                             )
-                    } else null
+                    } else null,
+                    comprehension = live.checkToken
+                        ?.takeIf { live.checkChoice != null }
+                        ?.let { token ->
+                            JSONObject()
+                                .put("token", token)
+                                .put("chosenIndex", live.checkChoice)
+                        }
                 )
                 clearDraft()
                 val snapshot = repository.snapshot()

@@ -1,6 +1,7 @@
 package com.booklit.reader.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -83,7 +85,8 @@ fun SessionFlowSheet(
     onTurnPage: () -> Unit,
     onAnchorDraft: (String) -> Unit,
     onSaveAnchor: () -> Unit,
-    onForeground: (Boolean) -> Unit
+    onForeground: (Boolean) -> Unit,
+    onCheckChoice: (Int) -> Unit
 ) {
     val colors = paperInk
 
@@ -326,6 +329,51 @@ fun SessionFlowSheet(
                         onScanned = onEndScan,
                         idleLabel = "Scan the page you closed on"
                     )
+                }
+                // The passage check the server set when this session opened. Leaving
+                // it blank costs nothing; answering it from the page earns trust,
+                // and only the server knows which choice is the word on the page.
+                session.checkPrompt?.let { prompt ->
+                    SpacerH(Space.md)
+                    PaperCard(padding = Space.sm) {
+                        SectionLabel("Passage check")
+                        SpacerH(4.dp)
+                        Text(text = prompt, style = BooklitType.prose, color = colors.ink)
+                        SpacerH(6.dp)
+                        session.checkOptions.forEachIndexed { index, option ->
+                            val chosen = session.checkChoice == index
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(Radius.control))
+                                    .background(if (chosen) colors.accentSoft else Color.Transparent)
+                                    .border(
+                                        1.dp,
+                                        if (chosen) colors.accent else colors.line,
+                                        RoundedCornerShape(Radius.control)
+                                    )
+                                    .clickable { onCheckChoice(index) }
+                                    .padding(horizontal = Space.sm, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = option,
+                                    style = BooklitType.body,
+                                    color = if (chosen) colors.accentDeep else colors.ink,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (chosen) InkIcon(glyph = InkGlyph.Check, size = 14.dp, tint = colors.accentDeep)
+                            }
+                            SpacerH(4.dp)
+                        }
+                        HandNote(
+                            if (session.checkChoice == null) {
+                                "From page ${session.checkPage ?: 0}, which you scanned. Answer it or leave it."
+                            } else {
+                                "Your choice goes to the server with the signed token — it does the marking."
+                            }
+                        )
+                    }
                 }
                 SpacerH(Space.md)
                 LetterpressButton(

@@ -127,6 +127,34 @@ public static class SessionDialog
         var live = SessionRunner.Current!;
         live.Medium = medium.SelectedIndex == 1 ? "ebook" : "physical";
         live.StartScan = live.IsEreader ? null : startScan;
+
+        // Ask for the passage check now, while the reader is still holding the
+        // book: the question comes from a page they photographed, and the answer
+        // expires, so it cannot be looked up after the reading is done.
+        var check = await App.Api.ComprehensionChallengeAsync(book.Id, page + 1);
+        if (check is not null)
+        {
+            var prompt = check["prompt"]?.GetValue<string>();
+            var token = check["token"]?.GetValue<string>();
+            var options = check["options"]?.AsArray();
+            if (!string.IsNullOrWhiteSpace(prompt) && !string.IsNullOrWhiteSpace(token) && options is not null)
+            {
+                live.CheckPrompt = prompt;
+                live.CheckToken = token;
+                live.CheckPage = check["page"]?.GetValue<int>();
+                foreach (var option in options)
+                {
+                    if (option is not null) live.CheckOptions.Add(option.GetValue<string>());
+                }
+                if (live.CheckOptions.Count < 2)
+                {
+                    live.CheckPrompt = null;
+                    live.CheckToken = null;
+                    live.CheckOptions.Clear();
+                }
+            }
+        }
+
         MainWindow.Shell?.ShowSessionBar();
     }
 
@@ -247,6 +275,48 @@ public static class SessionDialog
             body.Children.Add(anchorBox);
             body.Children.Add(anchorButton);
             body.Children.Add(anchorNote);
+        }
+
+        // The passage check the server set at the start. Leaving it alone costs
+        // nothing; answering from the page earns trust, and only the server knows
+        // which choice is the word that was on it.
+        if (live.CheckPrompt is not null)
+        {
+            var checkCard = new StackPanel { Spacing = 6 };
+            checkCard.Children.Add(new TextBlock
+            {
+                Text = "PASSAGE CHECK",
+                FontSize = 9,
+                CharacterSpacing = 60,
+                Foreground = TodayPage.Brush("BrassBrush"),
+            });
+            checkCard.Children.Add(new TextBlock
+            {
+                Text = live.CheckPrompt,
+                FontSize = 12,
+                Foreground = TodayPage.Brush("InkBrush"),
+                TextWrapping = TextWrapping.Wrap,
+            });
+            for (var index = 0; index < live.CheckOptions.Count; index += 1)
+            {
+                var choiceIndex = index;
+                var option = new RadioButton
+                {
+                    Content = live.CheckOptions[index],
+                    GroupName = "passage-check",
+                    FontSize = 12,
+                };
+                option.Checked += (_, _) => live.CheckChoice = choiceIndex;
+                checkCard.Children.Add(option);
+            }
+            checkCard.Children.Add(new TextBlock
+            {
+                Text = $"From page {live.CheckPage?.ToString() ?? "—"}, which you scanned. Answer it or leave it — the server marks it.",
+                FontSize = 10,
+                Foreground = TodayPage.Brush("InkMuteBrush"),
+                TextWrapping = TextWrapping.Wrap,
+            });
+            body.Children.Add(checkCard);
         }
 
         // Possession: a page Booklit remembers, not a page you are holding.
@@ -384,7 +454,10 @@ public static class SessionDialog
                     live.IsEreader ? null : endScan,
                     challengeReceipt,
                     live.Medium,
-                    live.IsEreader ? EreaderPayload(live) : null);
+                    live.IsEreader ? EreaderPayload(live) : null,
+                    live.CheckToken is not null && live.CheckChoice is int picked
+                        ? new JsonObject { ["token"] = live.CheckToken, ["chosenIndex"] = picked }
+                        : null);
 
                 verdict = result.Verdict;
                 snapshot = result.Snapshot;

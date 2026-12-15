@@ -843,11 +843,13 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
   if (input.comprehensionCheck) {
     if (input.comprehensionCheck.result === 'pass') {
       trustScore += 6;
+    } else if (input.comprehensionCheck.result === 'inconclusive') {
+      // A check that could not be set or judged is not evidence about the reader.
+      // It neither adds nor subtracts: the alternative punishes people whose page
+      // had too little text to ask about, which is a rule about nothing.
     } else {
       trustScore -= 12;
-      if (input.comprehensionCheck.result === 'fail') {
-        independentAdverseSignals.push('comprehension_missed');
-      }
+      independentAdverseSignals.push('comprehension_missed');
       flags.push({
         code: 'comprehension_missed',
         severity: 'soft',

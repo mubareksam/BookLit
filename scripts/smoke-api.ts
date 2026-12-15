@@ -342,7 +342,7 @@ async function main() {
   expect(
     'the evidence is stored beside the session',
     Object.keys(typed.json().session?.evidence ?? {}).sort().join(','),
-    'digital,ereaderSeal,scan'
+    'comprehension,digital,ereaderSeal,scan'
   );
 
   // ---- sync -----------------------------------------------------------------
@@ -526,6 +526,107 @@ async function main() {
   expect('speech verification answers', speech.status, 200);
   expect('a transcript alone is not a pass', speech.json().result === 'pass', false);
   expect('no audio was processed', speech.json().audioBytesProcessed, 0);
+
+  // ---- the passage check: set by the server, answered by the reader ---------
+  // Seed a page the reader really scanned. The question is cut from this text on
+  // the server, which is the whole point: the client never supplies the passage,
+  // so it cannot supply a passage it already knows the answer to.
+  const scannedPage =
+    'The harbour at dusk filled with the smell of tar and cold rope. Sailors argued ' +
+    'about the tide while the lighthouse keeper counted lanterns, and the harbourmaster ' +
+    'wrote every arrival in a ledger bound in green cloth. Nobody in the town could ' +
+    'remember a winter when the water stayed so still, and the ledger recorded it plainly.';
+  const seeded = await call('/api/verify/scan', {
+    bookId: book.id,
+    expectedPage: 6,
+    detectedPage: 6,
+    observedText: scannedPage,
+    ocrConfidence: 0.92,
+  });
+  expect('a page scan is judged', seeded.status, 200);
+
+  const check = await call('/api/verify/comprehension-challenge', { bookId: book.id, page: 12 });
+  expect('a passage check is offered', check.status, 200);
+  const checkBody = check.json();
+  expect('the check has a signed token', typeof checkBody.token === 'string' && checkBody.token.length > 40, true);
+  expect('the check has three choices', (checkBody.options ?? []).length, 3);
+  expect('the check asks about the page that was scanned', checkBody.page, 6);
+  // The key must not travel with the question, or every later answer is free.
+  expect('the answer is not in the response', /correctIndex|correct_index|answerIndex/.test(check.text), false);
+
+  const answerCheck = (token: string, chosenIndex: number) =>
+    call('/api/verify/comprehension-answer', { token, chosenIndex, bookId: book.id });
+
+  const firstChoice = await answerCheck(checkBody.token, 0);
+  expect('an answer is judged', firstChoice.status, 200);
+  expect('the verdict is a pass or a fail', ['pass', 'fail'].includes(firstChoice.json().verdict), true);
+  expect(
+    'the right index is not handed back',
+    /correctIndex|correct_index|answerIndex/.test(firstChoice.text),
+    false
+  );
+
+  // Exactly one of the three choices is the word on the page, and the server is
+  // the only one that knows which.
+  const outcomes = [] as boolean[];
+  for (let index = 0; index < 3; index += 1) {
+    outcomes.push(Boolean((await answerCheck(checkBody.token, index)).json().passed));
+  }
+  expect('exactly one choice answers the check', outcomes.filter(Boolean).length, 1);
+  const rightIndex = outcomes.findIndex(Boolean);
+
+  const forged = await answerCheck('not.a-token', 0);
+  expect('a forged check is refused', forged.status, 400);
+
+  // A passed check is worth trust, a missed one is a flag, and neither can be
+  // claimed without the token the server signed.
+  const withPass = await score({
+    medium: 'ebook',
+    startPage: 4,
+    endPage: 12,
+    ereader: { wallSeconds: 1500, foregroundSeconds: 1400, pageTurns: turns, anchors, probes: { asked: 2, passed: 2 } },
+    comprehension: { token: checkBody.token, chosenIndex: rightIndex },
+  });
+  expect('a scored session with a passed check', withPass.status, 200);
+  expect(
+    'a passed check is not flagged as missed',
+    JSON.stringify(withPass.json().session?.flags_json ?? []).includes('comprehension_missed'),
+    false
+  );
+  expect('the check is recorded on the session', withPass.json().session?.evidence?.comprehension?.page, 6);
+
+  const withMiss = await score({
+    medium: 'ebook',
+    startPage: 4,
+    endPage: 12,
+    ereader: { wallSeconds: 1500, foregroundSeconds: 1400, pageTurns: turns, anchors, probes: { asked: 2, passed: 2 } },
+    comprehension: { token: checkBody.token, chosenIndex: (rightIndex + 1) % 3 },
+  });
+  expect(
+    'a missed check is flagged',
+    JSON.stringify(withMiss.json().session?.flags_json ?? []).includes('comprehension_missed'),
+    true
+  );
+  expect(
+    'a missed check costs trust',
+    (withMiss.json().session?.trust_score ?? 0) < (withPass.json().session?.trust_score ?? 0),
+    true
+  );
+
+  const withForged = await score({
+    medium: 'ebook',
+    startPage: 4,
+    endPage: 12,
+    ereader: { wallSeconds: 1500, foregroundSeconds: 1400, pageTurns: turns, anchors, probes: { asked: 2, passed: 2 } },
+    comprehension: { token: 'forged.token', chosenIndex: 0 },
+  });
+  expect('a forged check is ignored, not failed', withForged.status, 200);
+  expect(
+    'a forged check earns nothing',
+    JSON.stringify(withForged.json().session?.flags_json ?? []).includes('comprehension_missed'),
+    false
+  );
+  expect('a forged check is not recorded', withForged.json().session?.evidence?.comprehension ?? null, null);
 
   // ---- authorisation --------------------------------------------------------
   const anonymous = await fetch(BASE + '/api/sync');
