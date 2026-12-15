@@ -881,6 +881,30 @@ assert.ok(
   'no native may read an answer out of a response: the server holds it'
 );
 
+// ---- The book says how it is read --------------------------------------------
+// The web has always opened a session in the book's own medium. Both natives used
+// to open everything as paper, which asks someone reading on a screen to photograph
+// it. The book's `medium_default` now decides the mode on every client.
+const phoneModels = read('native/android/app/src/main/java/com/booklit/reader/data/Models.kt');
+assert.match(phoneModels, /medium_default/, 'the phone must read the book’s medium');
+assert.match(
+  phoneVm,
+  /medium = if \(book\.mediumDefault == "ebook"\) "ebook" else "physical"/,
+  'the phone must open the session in that medium'
+);
+const desktopModels = read('native/windows/Booklit.Windows/Models.cs');
+assert.match(desktopModels, /medium_default/, 'the desktop must read the book’s medium');
+assert.match(
+  desktopDialog,
+  /medium\.SelectedIndex = book\.IsEbookByDefault \? 1 : 0/,
+  'the desktop must preselect that medium'
+);
+assert.match(
+  desktopDialog,
+  /ApplyMedium\(\);/,
+  'the desktop must apply the preselect before the reader touches the picker'
+);
+
 // ---- The voice check: heard on the device, judged and signed by the server ----
 // A native voice check is only worth something if the server signs the verdict.
 // Both clients listen with the platform's own recogniser (so no audio leaves the

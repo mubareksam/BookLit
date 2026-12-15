@@ -67,7 +67,13 @@ data class Book(
     val genre: List<String>,
     val difficulty: Int,
     val coverUrl: String?,
-    val rating: Int?
+    val rating: Int?,
+    /**
+     * The way this copy of the book is read. An e-book session is sealed by page
+     * turns; a paper one is proved by a photograph. Starting in the wrong mode is
+     * how an honest reader gets asked to scan a screen.
+     */
+    val mediumDefault: String = "physical"
 ) {
     val progress: Float
         get() = if (pageCount <= 0) 0f else (currentPage.toFloat() / pageCount).coerceIn(0f, 1f)
@@ -86,6 +92,7 @@ data class Book(
         .put("difficulty_band", difficulty)
         .put("cover_url", coverUrl ?: JSONObject.NULL)
         .put("rating", rating ?: JSONObject.NULL)
+        .put("medium_default", mediumDefault)
 
     companion object {
         fun from(json: JSONObject): Book = Book(
@@ -98,7 +105,9 @@ data class Book(
             genre = json.optJSONArray("genre").toStringList(),
             difficulty = json.optInt("difficulty_band", 3),
             coverUrl = json.optString("cover_url").takeIf { it.isNotBlank() && it != "null" },
-            rating = json.optInt("rating", 0).takeIf { it in 1..5 }
+            rating = json.optInt("rating", 0).takeIf { it in 1..5 },
+            mediumDefault = json.optString("medium_default", "physical")
+                .takeIf { it.isNotBlank() } ?: "physical"
         )
     }
 }

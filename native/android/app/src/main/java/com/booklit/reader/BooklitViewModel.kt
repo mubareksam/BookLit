@@ -315,7 +315,14 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
     fun beginSession(book: Book) {
         if (!requireAccount()) return
         _state.value = _state.value.copy(
-            session = LiveSession(book = book, startPage = book.currentPage.coerceAtLeast(1)),
+            session = LiveSession(
+                book = book,
+                startPage = book.currentPage.coerceAtLeast(1),
+                // The book already knows how it is being read. Asking again every
+                // session is friction, and picking wrong is how a scan prompt ends
+                // up in front of someone reading on a screen.
+                medium = if (book.mediumDefault == "ebook") "ebook" else "physical"
+            ),
             verdict = null
         )
         viewModelScope.launch {

@@ -67,8 +67,16 @@ public sealed record Book(
     int PageCount,
     int CurrentPage,
     string Status,
-    int Difficulty)
+    int Difficulty,
+    /// <summary>
+    /// The way this copy is read. An e-book is sealed by page turns, a paper book
+    /// proved by a photograph — starting in the wrong mode asks a reader to scan a
+    /// screen.
+    /// </summary>
+    string MediumDefault = "physical")
 {
+    public bool IsEbookByDefault => MediumDefault == "ebook";
+
     public double Progress => PageCount <= 0 ? 0 : Math.Clamp((double)CurrentPage / PageCount, 0, 1);
     public string ProgressLabel => $"p.{CurrentPage} / {PageCount}";
 
@@ -79,7 +87,10 @@ public sealed record Book(
         PageCount: Reader.Int(json, "page_count"),
         CurrentPage: Reader.Int(json, "current_page"),
         Status: Reader.Text(json, "status", "reading"),
-        Difficulty: Reader.Int(json, "difficulty_band", 3));
+        Difficulty: Reader.Int(json, "difficulty_band", 3),
+        MediumDefault: Reader.Text(json, "medium_default", "physical") is { Length: > 0 } medium
+            ? medium
+            : "physical");
 }
 
 public sealed record ReadingSession(

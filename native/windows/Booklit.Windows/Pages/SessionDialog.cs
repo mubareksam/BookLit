@@ -51,7 +51,9 @@ public static class SessionDialog
         var medium = new ComboBox { Header = "What are you reading on?", MinWidth = 220 };
         medium.Items.Add("Paper book");
         medium.Items.Add("E-reader");
-        medium.SelectedIndex = 0;
+        // The book already knows. Starting an e-book in paper mode asks for a
+        // photograph of a screen, which is the one thing the seal exists to avoid.
+        medium.SelectedIndex = book.IsEbookByDefault ? 1 : 0;
 
         var body = new StackPanel { Spacing = 8, MinWidth = 380 };
         body.Children.Add(new TextBlock
@@ -94,14 +96,18 @@ public static class SessionDialog
         body.Children.Add(startScanNote);
 
         // An e-reader cannot be photographed, and this dialog will not pretend it can.
-        medium.SelectionChanged += (_, _) =>
+        void ApplyMedium()
         {
             var ereader = medium.SelectedIndex == 1;
             startScanButton.Visibility = ereader ? Visibility.Collapsed : Visibility.Visible;
             startScanNote.Text = ereader
                 ? "An e-reader is sealed by pages turned in the app while the window is in front."
                 : "A scan is what makes this session verifiable. The photo is read here and deleted.";
-        };
+        }
+        medium.SelectionChanged += (_, _) => ApplyMedium();
+        // The book's own medium is preselected, so apply it before the reader
+        // touches anything — otherwise an e-book opens with a camera prompt on it.
+        ApplyMedium();
         body.Children.Add(new TextBlock
         {
             Text = "The clock starts now. Come back and finish when you stop reading.",
