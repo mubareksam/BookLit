@@ -14,7 +14,7 @@ import {
 } from '@/lib/server/scanService';
 import { writeServerStore } from '@/lib/server/store';
 import { evaluateEreaderSeal, type EreaderSeal } from '@/lib/domain/ereaderSeal';
-import { readQuestionToken } from '@/lib/server/scanChallenge';
+import { readQuestionToken, readVoiceReceipt } from '@/lib/server/scanChallenge';
 import { judgeComprehension } from '@/lib/domain/comprehension';
 
 export const dynamic = 'force-dynamic';
@@ -70,6 +70,12 @@ interface ScoreBody {
    * The token carries the right answer; `chosenIndex` is only the guess.
    */
   comprehension?: { token?: string; chosenIndex?: number } | null;
+  /**
+   * The receipt `/api/verify-speech` signed when this reader read a passage
+   * aloud. The verdict in it is the server's own, from the transcript and the
+   * clip it heard — not a summary the client wrote about itself.
+   */
+  voiceReceipt?: string | null;
   ereader?: {
     wallSeconds?: number;
     foregroundSeconds?: number;
@@ -285,6 +291,46 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  /**
+   * The voice check, read from its receipt.
+   *
+   * A receipt for another reader, another book, or a forged signature is ignored
+   * entirely: no credit, and no penalty either — a client that cannot produce a
+   * check has not failed one. A real receipt is scored with the engine's own rules
+   * for voice, which is where the analysis lives.
+   */
+  let voiceCheck: {
+    result: 'pass' | 'fail' | 'inconclusive';
+    confidence: number;
+    matchedRatio: number;
+    wps: number;
+    whisperMode: boolean;
+    rmsVoiceDetected: boolean;
+    explanation: string;
+  } | null = null;
+  if (body.voiceReceipt) {
+    const voice = readVoiceReceipt(String(body.voiceReceipt));
+    if (
+      voice.ok &&
+      voice.claim.read === viewer.id &&
+      voice.claim.voice &&
+      (!voice.claim.book || voice.claim.book === book.id)
+    ) {
+      const spoken = voice.claim.voice;
+      voiceCheck = {
+        result: spoken.result,
+        confidence: spoken.confidence,
+        matchedRatio: spoken.matchedRatio,
+        wps: spoken.wps,
+        whisperMode: spoken.whisperMode,
+        // The recogniser produced words, so there was a voice: four words is the
+        // engine's own floor for "someone spoke".
+        rmsVoiceDetected: spoken.words >= 4,
+        explanation: spoken.explanation,
+      };
+    }
+  }
+
   const scanProvedPaper = Boolean(
     startJudgement?.verdict.verdict === 'pass' && endJudgement?.verdict.verdict === 'pass'
   );
@@ -304,7 +350,7 @@ export async function POST(req: NextRequest) {
     strictChallengeMode: false,
     backgroundSeconds: body.backgroundSeconds,
     focusTransitions: body.focusTransitions,
-    voiceCheck: null,
+    voiceCheck,
     comprehensionCheck,
     scanEvidence: {
       start: startJudgement

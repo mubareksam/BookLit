@@ -277,6 +277,61 @@ public static class SessionDialog
             body.Children.Add(anchorNote);
         }
 
+        // Reading aloud. Windows listens with its own recogniser, so the words —
+        // not the audio — are what reach the server, and the server signs the
+        // verdict. If this machine has no speech pack, the check simply does not
+        // happen: no receipt, no penalty.
+        var voiceButton = new Button
+        {
+            Content = "Read the line aloud",
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        var voiceNote = new TextBlock
+        {
+            FontSize = 10,
+            Foreground = TodayPage.Brush("InkMuteBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            Text = "Say the last line you read, out loud, at your reading pace. That is a voice, not a timer.",
+        };
+        voiceButton.Click += async (_, _) =>
+        {
+            voiceButton.IsEnabled = false;
+            voiceNote.Text = "Listening…";
+            try
+            {
+                var spoken = await ListenAsync();
+                if (string.IsNullOrWhiteSpace(spoken))
+                {
+                    voiceNote.Text = "Nothing was heard. Check the microphone and read again.";
+                    return;
+                }
+                var expected = string.IsNullOrWhiteSpace(lastLine.Text) ? live.StartLine : lastLine.Text.Trim();
+                var result = await App.Api.VoiceCheckAsync(live.Book.Id, expected, spoken, 8);
+                var verdict = result?["result"]?.GetValue<string>();
+                var receipt = result?["receipt"]?.GetValue<string>();
+                live.VoiceReceipt = string.IsNullOrWhiteSpace(receipt) ? null : receipt;
+                live.VoiceNote = verdict switch
+                {
+                    "pass" => "Heard, at a reading pace. The server signed the check.",
+                    "fail" => "That did not match the line you typed.",
+                    _ => result is null
+                        ? "This machine could not judge the check, so it will not count against you."
+                        : "Heard you, but could not match the words. Read the whole line.",
+                };
+                voiceNote.Text = live.VoiceNote;
+            }
+            catch (Exception ex)
+            {
+                voiceNote.Text = ex.Message;
+            }
+            finally
+            {
+                voiceButton.IsEnabled = true;
+            }
+        };
+        body.Children.Add(voiceButton);
+        body.Children.Add(voiceNote);
+
         // The passage check the server set at the start. Leaving it alone costs
         // nothing; answering from the page earns trust, and only the server knows
         // which choice is the word that was on it.
@@ -457,7 +512,8 @@ public static class SessionDialog
                     live.IsEreader ? EreaderPayload(live) : null,
                     live.CheckToken is not null && live.CheckChoice is int picked
                         ? new JsonObject { ["token"] = live.CheckToken, ["chosenIndex"] = picked }
-                        : null);
+                        : null,
+                    live.VoiceReceipt);
 
                 verdict = result.Verdict;
                 snapshot = result.Snapshot;
@@ -628,6 +684,35 @@ public static class SessionDialog
             ["anchors"] = anchors,
             ["probes"] = new JsonObject { ["asked"] = live.ProbesAsked, ["passed"] = live.ProbesPassed },
         };
+    }
+
+    /// <summary>
+    /// Listen for one line, using Windows' own dictation engine. Returns null when
+    /// the machine has no speech recogniser for the reader's language — an honest
+    /// "this device cannot listen", not a failed check.
+    /// </summary>
+    private static async Task<string?> ListenAsync()
+    {
+        try
+        {
+            var recognizer = new global::Windows.Media.SpeechRecognition.SpeechRecognizer();
+            try
+            {
+                await recognizer.CompileConstraintsAsync();
+                var result = await recognizer.RecognizeAsync();
+                return result.Status == global::Windows.Media.SpeechRecognition.SpeechRecognitionResultStatus.Success
+                    ? result.Text
+                    : null;
+            }
+            finally
+            {
+                recognizer.Dispose();
+            }
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static void ShowError(Panel host, string message)

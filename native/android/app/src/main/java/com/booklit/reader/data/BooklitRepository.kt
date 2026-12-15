@@ -216,6 +216,23 @@ class BooklitRepository(private val context: Context) {
      * verification engine for the verdict. The app never decides its own honesty
      * score, and it never claims a camera scan it did not take.
      */
+    /** Read a line aloud; the server answers with a verdict and a receipt. */
+    suspend fun voiceCheck(
+        bookId: String,
+        expectedText: String,
+        transcript: String,
+        durationSeconds: Int,
+        whisperMode: Boolean
+    ): JSONObject = api.voiceCheck(
+        baseUrl,
+        requireToken(),
+        bookId,
+        expectedText,
+        transcript,
+        durationSeconds,
+        whisperMode
+    )
+
     /** Ask for a passage check. Absent is a fine answer: no question, no penalty. */
     suspend fun comprehensionCheck(bookId: String, page: Int): JSONObject? =
         api.comprehensionChallenge(baseUrl, requireToken(), bookId, page)
@@ -234,7 +251,8 @@ class BooklitRepository(private val context: Context) {
         challengeReceipt: String? = null,
         medium: String = "physical",
         ereader: JSONObject? = null,
-        comprehension: JSONObject? = null
+        comprehension: JSONObject? = null,
+        voiceReceipt: String? = null
     ): ScoredSession {
         val token = requireToken()
         val body = JSONObject()
@@ -261,6 +279,7 @@ class BooklitRepository(private val context: Context) {
         // The token, not the verdict: the server decides whether the choice was
         // the word on the page.
         comprehension?.let { body.put("comprehension", it) }
+        voiceReceipt?.let { body.put("voiceReceipt", it) }
 
         val scored = api.scoreSession(baseUrl, token, body)
         val now = Instant.now().toString()

@@ -55,6 +55,7 @@ inside the app when you want to save something.
   - **One session at a time.** Two verified sessions that overlap by more than five minutes cannot both be a person reading; the second does not verify.
   - **A book has a last page.** A session that ends past the book's own page count is refused (`past_the_last_page`), in every medium — the pages it claims were not read, so they are not credited.
   - **Long reading leaves a memory.** Past forty-five credited minutes, two recalled lines are required: page turns prove the screen moved, and nothing else about a three-quarter-hour scroll looks different from reading.
+  - **The voice check is signed, not reported.** A phone or the desktop listens with its own speech recogniser, posts the transcript (never the audio), and gets back a signed receipt naming the reader and the verdict. Session scoring reads the receipt and never a client's summary, so "I passed the voice check" is not something a client can type — and a device that cannot listen takes no check rather than a failed one.
   - **The passage check is set and marked by the server.** One sentence is cut from a page the reader actually scanned; the answer rides inside a signed token, never in the response, so a client cannot read the key or mark its own paper.
   - **Recall is not a canned line.** Anchors are stored as short FNV-1a fingerprints, never as the sentence; a line that has already answered two earlier sessions is flagged as recycled and does not verify.
 - **Bayesian Genre Reading-Speed Model & Finish Forecasts**:

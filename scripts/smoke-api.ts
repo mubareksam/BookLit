@@ -702,6 +702,56 @@ async function main() {
   );
   expect('a forged check is not recorded', withForged.json().session?.evidence?.comprehension ?? null, null);
 
+  // ---- the voice check: heard here, signed here -----------------------------
+  // A reader who says a passage out loud, at a natural pace, for a few seconds.
+  // The server compares it with the line it expects and signs a receipt; scoring
+  // then believes the receipt, never the client's retelling of it.
+  const passage = 'the harbour was still that morning and nobody had painted the shutters since spring';
+  const spoken = await verifySpeech(passage, passage, 6.5);
+  expect('a spoken passage is judged', spoken.status, 200);
+  expect('a natural reading passes', spoken.json().result, 'pass');
+  const voiceReceipt = spoken.json().receipt as string | null;
+  expect('a pass is signed into a receipt', typeof voiceReceipt === 'string' && voiceReceipt.length > 40, true);
+
+  // The same session three ways: with the receipt, without it, and with a made-up
+  // one. The receipt is the only difference between the first two.
+  const voiceBody = {
+    ...longClock,
+    medium: 'ebook' as const,
+    startPage: 12,
+    endPage: 52,
+    ereader: { wallSeconds: 3000, foregroundSeconds: 2950, pageTurns: longTurns, anchors, probes: { asked: 4, passed: 4 } },
+  };
+  const noVoice = await score(voiceBody);
+  const withVoice = await score({ ...voiceBody, voiceReceipt });
+  const forgedVoice = await score({ ...voiceBody, voiceReceipt: 'forged.receipt' });
+
+  expect('a voice check scores', withVoice.status, 200);
+  expect(
+    'a spoken passage earns trust',
+    (withVoice.json().session?.trust_score ?? 0) > (noVoice.json().session?.trust_score ?? 0),
+    true
+  );
+  expect(
+    'a spoken passage is not flagged',
+    JSON.stringify(withVoice.json().session?.flags_json ?? []).includes('voice_'),
+    false
+  );
+
+  // A receipt is a signature, not a password: a made-up one buys nothing and
+  // costs nothing, because a client that cannot produce a check has not failed one.
+  expect('a forged voice receipt does not fail the session', forgedVoice.status, 200);
+  expect(
+    'a forged voice receipt earns nothing',
+    forgedVoice.json().session?.trust_score ?? 0,
+    noVoice.json().session?.trust_score ?? 0
+  );
+  expect(
+    'a forged voice receipt is not flagged as a voice problem',
+    JSON.stringify(forgedVoice.json().session?.flags_json ?? []).includes('voice_failed'),
+    false
+  );
+
   // ---- authorisation --------------------------------------------------------
   const anonymous = await fetch(BASE + '/api/sync');
   expect('sync needs a session', anonymous.status, 401);
@@ -734,12 +784,12 @@ async function main() {
  * transcript. Here the transcript stands alone, which the route must judge
  * inconclusive rather than passed.
  */
-async function verifySpeech(expected: string): Promise<Reply> {
+async function verifySpeech(expected: string, transcript = expected, seconds = 6.5): Promise<Reply> {
   const boundary = `----smoke${Date.now()}`;
   const fields: Record<string, string> = {
     expectedText: expected,
-    transcript: expected,
-    durationSeconds: '6.5',
+    transcript,
+    durationSeconds: String(seconds),
   };
   const payload =
     Object.entries(fields)
@@ -748,7 +798,10 @@ async function verifySpeech(expected: string): Promise<Reply> {
 
   const response = await fetch(BASE + '/api/verify-speech', {
     method: 'POST',
-    headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
+    headers: {
+      'Content-Type': `multipart/form-data; boundary=${boundary}`,
+      ...(cookie ? { Cookie: cookie } : {}),
+    },
     body: payload,
   });
   const text = await response.text();

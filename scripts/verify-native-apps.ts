@@ -881,6 +881,48 @@ assert.ok(
   'no native may read an answer out of a response: the server holds it'
 );
 
+// ---- The voice check: heard on the device, judged and signed by the server ----
+// A native voice check is only worth something if the server signs the verdict.
+// Both clients listen with the platform's own recogniser (so no audio leaves the
+// machine), post the transcript, and carry the *receipt* into scoring. Neither
+// reports a voice verdict of its own.
+const phoneVoiceApi = read('native/android/app/src/main/java/com/booklit/reader/data/ApiClient.kt');
+const phoneSheet = read('native/android/app/src/main/java/com/booklit/reader/ui/screens/SessionFlow.kt');
+assert.ok(phoneVoiceApi.includes('/api/verify-speech'), 'the phone must post its voice check');
+assert.match(phoneVoiceApi, /multipart\/form-data/, 'the phone must send it the way the route reads it');
+assert.match(
+  phoneSheet,
+  /ACTION_RECOGNIZE_SPEECH/,
+  'the phone must use its own speech recogniser'
+);
+assert.match(phoneVm, /voiceReceipt = live\.voiceReceipt/, 'the phone must send the signed receipt with the session');
+
+const desktopVoiceApi = read('native/windows/Booklit.Windows/Services/ApiClient.cs');
+assert.ok(desktopVoiceApi.includes('/api/verify-speech'), 'the desktop must post its voice check');
+assert.match(desktopVoiceApi, /MultipartFormDataContent/, 'the desktop must send a multipart body');
+assert.match(desktopDialog, /SpeechRecognizer/, 'the desktop must use the platform recogniser');
+assert.match(desktopDialog, /live\.VoiceReceipt/, 'the desktop must send the signed receipt with the session');
+
+for (const [client, source] of [
+  ['phone', phoneVoiceApi + phoneVm + phoneSheet],
+  ['desktop', desktopVoiceApi + desktopDialog],
+] as const) {
+  assert.ok(
+    !/voice_check_result/.test(source),
+    `the ${client} must not report a voice verdict of its own`
+  );
+}
+assert.match(
+  read('src/app/api/verify-speech/route.ts'),
+  /issueVoiceReceipt/,
+  'the voice route must sign what it heard'
+);
+assert.match(
+  read('src/app/api/sessions/score/route.ts'),
+  /readVoiceReceipt/,
+  'scoring must read the signed voice receipt, not the client’s word'
+);
+
 // ---- The archive is a round trip on the clients too --------------------------
 // Exporting a record a reader cannot load back is a printout, not a backup. Both
 // natives ask the same route the website asks, and both offer it in the UI.

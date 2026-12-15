@@ -135,7 +135,11 @@ data class LiveSession(
     val checkToken: String? = null,
     val checkPage: Int? = null,
     val checkChoice: Int? = null,
-    val checkNote: String? = null
+    val checkNote: String? = null,
+    /** The server's voice check: verdict, a signed receipt, and what to say next. */
+    val voiceReceipt: String? = null,
+    val voiceNote: String? = null,
+    val voiceBusy: Boolean = false
 ) {
     val minutes: Double get() = Math.round(elapsedSeconds / 6.0) / 10.0
     val isEreader: Boolean get() = medium == "ebook"
@@ -335,6 +339,58 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
                     checkToken = token,
                     checkPage = check.optInt("page", 0).takeIf { it > 0 }
                 )
+            }
+        }
+    }
+
+    /**
+     * The reader read a line aloud and the phone's recogniser heard it.
+     *
+     * The transcript goes to the server with the passage it should have matched;
+     * the server measures the rate, decides the verdict, and signs a receipt that
+     * scoring will believe. The receipt is the point: without it a session scores
+     * exactly as if no check had been taken.
+     */
+    fun submitVoiceCheck(transcript: String, durationSeconds: Int) {
+        val live = _state.value.session ?: return
+        if (!requireAccount()) return
+        val expected = live.endLine.ifBlank { live.startLine }.trim()
+        val heard = transcript.trim()
+        if (heard.isEmpty()) {
+            updateSession { it.copy(voiceNote = "Nothing was heard. Hold the phone closer and read again.") }
+            return
+        }
+        viewModelScope.launch {
+            updateSession { it.copy(voiceBusy = true, voiceNote = "Listening back…") }
+            try {
+                val result = repository.voiceCheck(
+                    bookId = live.book.id,
+                    expectedText = expected,
+                    transcript = heard,
+                    durationSeconds = durationSeconds.coerceIn(2, 10),
+                    whisperMode = false
+                )
+                val verdict = result.optString("result")
+                val receipt = result.optString("receipt").takeIf { it.isNotBlank() && it != "null" }
+                val note = when {
+                    verdict == "pass" -> "Heard, and at a reading pace. The server signed the check."
+                    verdict == "fail" -> result.optString("explanation").ifBlank {
+                        "That did not match the line you typed."
+                    }
+                    else -> result.optString("explanation").ifBlank {
+                        "Heard you, but could not match the words. Read the whole line."
+                    }
+                }
+                updateSession {
+                    it.copy(voiceBusy = false, voiceReceipt = receipt, voiceNote = note)
+                }
+            } catch (err: Exception) {
+                updateSession {
+                    it.copy(
+                        voiceBusy = false,
+                        voiceNote = err.message ?: "The voice check could not be judged."
+                    )
+                }
             }
         }
     }
@@ -779,7 +835,8 @@ class BooklitViewModel(application: Application) : AndroidViewModel(application)
                             JSONObject()
                                 .put("token", token)
                                 .put("chosenIndex", live.checkChoice)
-                        }
+                        },
+                    voiceReceipt = live.voiceReceipt
                 )
                 clearDraft()
                 val snapshot = repository.snapshot()

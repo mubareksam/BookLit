@@ -377,6 +377,47 @@ public sealed class ApiClient
     /// scan: the session can be clean, credited and still unverified.
     /// </summary>
     /// <summary>
+    /// The voice check.
+    ///
+    /// Windows listens through its own speech recogniser — the transcript is what
+    /// leaves this machine, never the audio — and the server compares it with the
+    /// line the reader says they read, measures the rate, and signs a receipt that
+    /// session scoring will believe. No receipt means no check, and no check means
+    /// no credit and no penalty.
+    /// </summary>
+    public async Task<JsonObject?> VoiceCheckAsync(
+        string bookId,
+        string expectedText,
+        string transcript,
+        int durationSeconds)
+    {
+        if (!IsSignedIn) return null;
+        try
+        {
+            using var form = new MultipartFormDataContent();
+            form.Add(new StringContent(bookId), "bookId");
+            form.Add(new StringContent(expectedText), "expectedText");
+            form.Add(new StringContent(transcript), "transcript");
+            form.Add(new StringContent(durationSeconds.ToString()), "durationSeconds");
+            using var request = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/verify-speech")
+            {
+                Content = form,
+            };
+            Authenticate(request);
+            using var response = await Http.SendAsync(request);
+            if (!response.IsSuccessStatusCode) return null;
+            var text = await response.Content.ReadAsStringAsync();
+            return JsonNode.Parse(text) as JsonObject;
+        }
+        catch
+        {
+            // No microphone, no speech pack, no server: the check simply did not
+            // happen, which is not the reader's fault and costs nothing.
+            return null;
+        }
+    }
+
+    /// <summary>
     /// The passage check: one sentence from a page this reader scanned, three
     /// choices, and a signed token holding the answer. Null means the server had
     /// nothing to ask about, which is not a miss.
@@ -413,7 +454,8 @@ public sealed class ApiClient
         string? challengeReceipt = null,
         string medium = "physical",
         JsonObject? ereader = null,
-        JsonObject? comprehension = null)
+        JsonObject? comprehension = null,
+        string? voiceReceipt = null)
     {
         if (!IsSignedIn) throw new ApiException(401, "Sign in to log a session.");
         if (endPage <= startPage)
@@ -447,6 +489,9 @@ public sealed class ApiClient
         // The token, not a verdict: the server decides whether the choice was the
         // word on the page, and this app never marks its own homework.
         if (comprehension is not null) json["comprehension"] = comprehension;
+        // The signed receipt from the voice check, if one was taken. The server
+        // reads the verdict out of it; this app never says "I passed".
+        if (!string.IsNullOrWhiteSpace(voiceReceipt)) json["voiceReceipt"] = voiceReceipt;
 
         var session = json["session"] as JsonObject
             ?? throw new ApiException(500, "The server did not return a session.");

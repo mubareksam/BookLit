@@ -37,7 +37,7 @@ export interface ChallengeClaim {
   page: number;
   exp: number;
   /** `challenge` before the scan, `receipt` after it, `question` for a passage check. */
-  kind: 'challenge' | 'receipt' | 'question';
+  kind: 'challenge' | 'receipt' | 'question' | 'voice';
   result?: 'pass' | 'partial' | 'reject';
   /**
    * A passage check: the blanked sentence, where the answer sits and which page
@@ -45,6 +45,20 @@ export interface ChallengeClaim {
    * client is handed — so the answer cannot be read out of the response.
    */
   check?: { prompt: string; answer: number; page: number; options: number };
+  /**
+   * A spoken passage, judged by this server: what the reader said, how fast, and
+   * whether a voice was detected at all. Signed so session scoring can trust it
+   * instead of trusting whatever a client says about itself.
+   */
+  voice?: {
+    result: 'pass' | 'fail' | 'inconclusive';
+    confidence: number;
+    matchedRatio: number;
+    wps: number;
+    whisperMode: boolean;
+    words: number;
+    explanation: string;
+  };
 }
 
 function sign(payload: string): string {
@@ -126,6 +140,53 @@ export function issueQuestionToken(params: {
 
 export function readQuestionToken(token: string): TokenCheck {
   return readToken(token, 'question');
+}
+
+/**
+ * The voice check's receipt.
+ *
+ * The audio never leaves the request, and the transcript is only what a speech
+ * recogniser produced on the device. What survives is a small signed claim: this
+ * reader, this book, this verdict, this rate. Session scoring reads the receipt
+ * and never the client's own summary, so "I passed the voice check" is not
+ * something a client can type.
+ */
+export function issueVoiceReceipt(params: {
+  readerId: string;
+  bookId: string | null;
+  result: 'pass' | 'fail' | 'inconclusive';
+  confidence: number;
+  matchedRatio: number;
+  wps: number;
+  whisperMode: boolean;
+  words: number;
+  explanation: string;
+  ttlSeconds?: number;
+}): string {
+  const exp = Date.now() + (params.ttlSeconds ?? 1200) * 1000;
+  const claim: ChallengeClaim = {
+    v: TOKEN_VERSION,
+    read: params.readerId,
+    book: params.bookId ?? '',
+    page: 0,
+    exp,
+    kind: 'voice',
+    voice: {
+      result: params.result,
+      confidence: Math.round(params.confidence * 1000) / 1000,
+      matchedRatio: Math.round(params.matchedRatio * 1000) / 1000,
+      wps: Math.round(params.wps * 100) / 100,
+      whisperMode: params.whisperMode,
+      words: Math.max(0, Math.round(params.words)),
+      explanation: params.explanation.slice(0, 240),
+    },
+  };
+  const payload = Buffer.from(JSON.stringify(claim), 'utf8').toString('base64url');
+  return `${payload}.${sign(payload)}`;
+}
+
+export function readVoiceReceipt(token: string): TokenCheck {
+  return readToken(token, 'voice');
 }
 
 export type TokenCheck =

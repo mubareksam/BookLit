@@ -1,6 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkVoiceRateLimit } from '@/lib/server/store';
-import { evaluateSpeechPassage } from '@/lib/domain/verificationEngine';
+import { evaluateSpeechPassage, normalizeTokens } from '@/lib/domain/verificationEngine';
+import { getAuthenticatedUser } from '@/lib/server/auth';
+import { issueVoiceReceipt } from '@/lib/server/scanChallenge';
+
+/**
+ * The voice check.
+ *
+ * A clip is read here and never stored: the transcript is compared with the
+ * passage the reader says they read, the rate is measured, and the audio buffer
+ * goes out of scope. A signed-in reader gets back a *receipt* — a small signed
+ * claim naming them, the book and the verdict — because session scoring must be
+ * able to believe a voice check without believing the client that reports it.
+ */
 
 export async function POST(req: NextRequest) {
   const clientKey =
@@ -75,8 +87,27 @@ export async function POST(req: NextRequest) {
       anySentenceFallback,
     });
 
+    // The receipt is for the server's benefit at scoring time, not a badge: it
+    // names the reader, and it expires, so it cannot be traded or banked.
+    const viewer = getAuthenticatedUser(req);
+    const receipt =
+      viewer && !anySentenceFallback
+        ? issueVoiceReceipt({
+            readerId: viewer.id,
+            bookId: String(formData.get('bookId') ?? '') || null,
+            result: evaluation.result,
+            confidence: evaluation.confidence,
+            matchedRatio: evaluation.matchedRatio,
+            wps: evaluation.wordsPerSecond,
+            whisperMode: evaluation.whisperMode,
+            words: normalizeTokens(finalTranscript).length,
+            explanation: evaluation.explanation,
+          })
+        : null;
+
     return NextResponse.json({
       ...evaluation,
+      receipt,
       audioBytesProcessed: audioBytesReceived,
       audioRetained: retainAudioForDebug,
       privacyNote: retainAudioForDebug

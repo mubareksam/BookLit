@@ -1,5 +1,7 @@
 package com.booklit.reader.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -26,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -87,9 +91,26 @@ fun SessionFlowSheet(
     onAnchorDraft: (String) -> Unit,
     onSaveAnchor: () -> Unit,
     onForeground: (Boolean) -> Unit,
-    onCheckChoice: (Int) -> Unit
+    onCheckChoice: (Int) -> Unit,
+    onVoice: (String, Int) -> Unit
 ) {
     val colors = paperInk
+
+    // The phone's own speech recogniser does the listening, so Booklit never holds
+    // a microphone stream and never needs the audio: the words come back as text,
+    // and the server does the judging.
+    val context = LocalContext.current
+    var voiceSeconds by remember { mutableIntStateOf(8) }
+    val recognizer = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode != android.app.Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val spoken = result.data
+            ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            .orEmpty()
+        onVoice(spoken, voiceSeconds)
+    }
 
     // The seal needs to know when the app is actually in front. Background time
     // is not reading time, and the phone is the only thing that knows.
@@ -331,6 +352,51 @@ fun SessionFlowSheet(
                         idleLabel = "Scan the page you closed on"
                     )
                 }
+                // Reading aloud: the one check a phone can make that a quiet room
+                // cannot fake. The transcript goes to the server, which decides and
+                // signs the receipt; nothing about the audio is kept.
+                SpacerH(Space.md)
+                PaperCard(padding = Space.sm) {
+                    SectionLabel("Read it aloud")
+                    SpacerH(4.dp)
+                    Text(
+                        text = "Say the last line you read, out loud, at your reading pace. " +
+                            "This is the check that proves a voice, not a timer.",
+                        style = BooklitType.prose,
+                        color = colors.inkSoft
+                    )
+                    SpacerH(6.dp)
+                    GhostButton(
+                        label = if (session.voiceBusy) "Listening…" else "Read the line aloud",
+                        onClick = {
+                            voiceSeconds = 8
+                            val intent = android.content.Intent(
+                                android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+                            ).apply {
+                                putExtra(
+                                    android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                                )
+                                putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                                putExtra(
+                                    android.speech.RecognizerIntent.EXTRA_PROMPT,
+                                    "Read the line aloud"
+                                )
+                            }
+                            if (intent.resolveActivity(context.packageManager) != null) {
+                                recognizer.launch(intent)
+                            } else {
+                                onVoice("", voiceSeconds)
+                            }
+                        }
+                    )
+                    session.voiceNote?.let { note ->
+                        SpacerH(4.dp)
+                        HandNote(note, tone = if (session.voiceReceipt != null) colors.accentDeep else colors.inkSoft)
+                    }
+                }
+                SpacerH(Space.md)
+
                 // The passage check the server set when this session opened. Leaving
                 // it blank costs nothing; answering it from the page earns trust,
                 // and only the server knows which choice is the word on the page.

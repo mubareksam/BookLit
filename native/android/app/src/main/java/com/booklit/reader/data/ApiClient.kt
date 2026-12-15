@@ -303,6 +303,70 @@ class ApiClient {
         }.getOrNull()
     }
 
+    /**
+     * The voice check.
+     *
+     * The phone's own speech recogniser turns eight seconds of reading aloud into
+     * a transcript; that transcript and the passage it should have matched go to
+     * the server, which measures the rate and answers with a *signed receipt*.
+     * The audio itself never leaves the device — there is none to send, because
+     * the recogniser keeps it.
+     */
+    suspend fun voiceCheck(
+        baseUrl: String,
+        token: String,
+        bookId: String,
+        expectedText: String,
+        transcript: String,
+        durationSeconds: Int,
+        whisperMode: Boolean
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val boundary = "----booklit${System.currentTimeMillis()}"
+        val fields = mapOf(
+            "bookId" to bookId,
+            "expectedText" to expectedText,
+            "transcript" to transcript,
+            "durationSeconds" to durationSeconds.toString(),
+            "whisperMode" to whisperMode.toString()
+        )
+        val body = buildString {
+            fields.forEach { (name, value) ->
+                append("--").append(boundary).append("\r\n")
+                append("Content-Disposition: form-data; name=\"").append(name).append("\"\r\n\r\n")
+                append(value).append("\r\n")
+            }
+            append("--").append(boundary).append("--\r\n")
+        }
+        val connection = (URL("$baseUrl/api/verify-speech").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 12_000
+            readTimeout = 20_000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("X-Booklit-Client", "android")
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            doOutput = true
+        }
+        try {
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader()?.use(BufferedReader::readText).orEmpty()
+            val json = runCatching { JSONObject(text) }.getOrNull() ?: JSONObject()
+            if (status !in 200..299) {
+                throw ApiException(
+                    status = status,
+                    code = json.optString("code").takeIf { it.isNotBlank() },
+                    message = json.optString("error").takeIf { it.isNotBlank() }
+                        ?: "The server answered $status."
+                )
+            }
+            json
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     suspend fun scoreSession(baseUrl: String, token: String, body: JSONObject): ScoredSession =
         withContext(Dispatchers.IO) {
             val json = postJson("$baseUrl/api/sessions/score", body, token)

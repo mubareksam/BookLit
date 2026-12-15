@@ -85,6 +85,10 @@ public sealed class LiveSession
     public int? CheckPage { get; set; }
     public int? CheckChoice { get; set; }
 
+    /// <summary>The signed receipt from a voice check taken during this session.</summary>
+    public string? VoiceReceipt { get; set; }
+    public string? VoiceNote { get; set; }
+
     /// <summary>Where the reader is now, according to the turns they recorded.</summary>
     public int PageNow => StartPage + PageTurns.Count + 1;
 
