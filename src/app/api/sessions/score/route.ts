@@ -309,6 +309,7 @@ export async function POST(req: NextRequest) {
     ereaderSeal: seal,
     recentVerificationEvents7d: recentEvents7d,
     recentSessions7d,
+    sessionId: null,
   });
 
   if (startJudgement || endJudgement) writeServerStore(store);
@@ -370,6 +371,11 @@ export async function POST(req: NextRequest) {
     is_cure_for_session_id: null,
     synced: true,
     notes: (body.notes ?? '').slice(0, 400),
+    // Fingerprints only: enough to recognise a line reused in a later session,
+    // not enough to keep what the reader typed.
+    ...(seal && seal.anchorFingerprints.length > 0
+      ? { ereader_anchors: seal.anchorFingerprints }
+      : {}),
     // Stored with the session, in the database, so the proof survives the tab.
     evidence: {
       scan:

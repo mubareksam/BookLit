@@ -29,7 +29,12 @@ import {
   predictPageSpanMinutes,
 } from '@/lib/domain/speedModel';
 import { computeRandomVoiceCheckProbability } from '@/lib/domain/verificationEngine';
-import { creditedSecondsSoFar, looksLikeProse } from '@/lib/domain/ereaderSeal';
+import {
+  anchorFingerprint,
+  cadenceProfile,
+  creditedSecondsSoFar,
+  looksLikeProse,
+} from '@/lib/domain/ereaderSeal';
 import { normalizeTrustScore } from '@/lib/domain/trust';
 
 type FlowStep =
@@ -91,6 +96,8 @@ export function SessionRunnerModal() {
   // Foreground seconds, the pages turned as they were read, the words typed from
   // those pages, and the timed checks. This is what replaces "still reading? tap".
   const [foregroundSeconds, setForegroundSeconds] = useState(0);
+  /** True while the tab is behind another window: the seal is paused, not running. */
+  const [sealPaused, setSealPaused] = useState(false);
   const [pageTurns, setPageTurns] = useState<{ at: number; page: number }[]>([]);
   const [anchors, setAnchors] = useState<{ page: number; text: string; at: number }[]>([]);
   const [anchorDraft, setAnchorDraft] = useState('');
@@ -305,6 +312,9 @@ export function SessionRunnerModal() {
 
     let hiddenSince: number | null = null;
     const onVisibility = () => {
+      // The reader should see the seal stop, not discover it afterwards: the
+      // clock is paused for exactly as long as this notice is on screen.
+      setSealPaused(document.visibilityState !== 'visible' || !document.hasFocus());
       if (document.visibilityState === 'hidden') {
         hiddenSince = Date.now();
       } else if (hiddenSince) {
@@ -318,10 +328,16 @@ export function SessionRunnerModal() {
     };
 
     document.addEventListener('visibilitychange', onVisibility);
+    const onFocusChange = () => setSealPaused(document.visibilityState !== 'visible' || !document.hasFocus());
+    window.addEventListener('blur', onFocusChange);
+    window.addEventListener('focus', onFocusChange);
     return () => {
       window.clearInterval(timer);
       window.clearInterval(foregroundTimer);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('blur', onFocusChange);
+      window.removeEventListener('focus', onFocusChange);
+      setSealPaused(false);
     };
   }, [sessionModalOpen, step, activeDraft, updateSessionDraft]);
 
@@ -978,6 +994,14 @@ export function SessionRunnerModal() {
       );
       return;
     }
+    // The same line twice in one session is not recall — and the server now
+    // treats a line reused in two sessions as a canned answer. Say it here, while
+    // the page is still open, rather than after the verdict.
+    const print = anchorFingerprint(text);
+    if (anchors.some((anchor) => anchorFingerprint(anchor.text) === print)) {
+      setSealNote('You have already used that line in this session. Type words from this page.');
+      return;
+    }
     setAnchors((prev) => [...prev, { page: ereaderPageNow - 1, text, at: sealElapsed() }]);
     setAnchorsDue(false);
     setAnchorDraft('');
@@ -1468,6 +1492,34 @@ export function SessionRunnerModal() {
                       <p className="text-[11px] text-amber-300 animate-pulse">
                         Turn the page within {Math.max(0, Math.ceil((probeDeadline - Date.now()) / 1000))}s to
                         keep this session sealed.
+                      </p>
+                    )}
+
+                    {/* The rhythm of the session, visible while it is still
+                        changeable. Brass means honest; amber means it looks
+                        manufactured and the verdict will not seal it. */}
+                    {(() => {
+                      const cadence = cadenceProfile(pageTurns);
+                      if (cadence.gaps < 3) return null;
+                      return (
+                        <div className="flex items-center gap-1.5 text-[10px]">
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              cadence.metronomic ? 'bg-amber-400' : 'bg-emerald-400'
+                            }`}
+                          />
+                          <span className={cadence.metronomic ? 'text-amber-300' : 'text-zinc-400'}>
+                            {cadence.metronomic
+                              ? 'Your page turns are perfectly even — that reads like a timer. Read at your own pace.'
+                              : 'Reading at a human pace'}
+                          </span>
+                        </div>
+                      );
+                    })()}
+
+                    {sealPaused && (
+                      <p className="text-[11px] text-amber-300">
+                        Paused — the clock only runs while this window is in front. Nothing is lost.
                       </p>
                     )}
 

@@ -271,7 +271,9 @@ export interface SessionFlag {
     | 'ereader_stalled'
     | 'low_visibility'
     | 'chunk_skipped'
-    | 'speed_vs_aggregate';
+    | 'speed_vs_aggregate'
+    | 'double_booked'
+    | 'recycled_anchor';
   severity: 'info' | 'soft' | 'escalated';
   label: string;
   explanation: string;
@@ -344,6 +346,12 @@ export interface ReadingSession {
   synced?: boolean;
   notes?: string;
   /**
+   * Fingerprints (short hashes) of the recall lines typed during an e-reader
+   * session — never the lines themselves. They are kept so a line reused across
+   * sessions can be recognised without Booklit storing what the reader typed.
+   */
+  ereader_anchors?: string[];
+  /**
    * What proved this session, stored beside it rather than recomputed later:
    * scan verdicts, the possession challenge, the E-Reader Seal and the digital
    * counters. This is the record a moderator reads, and it lives in the database
@@ -369,6 +377,10 @@ export interface SessionEvidence {
     impossibleTurns: number;
     repeatedAnchors: number;
     longestGapSeconds: number;
+    /** Even-spacing of the turns, and whether they were too even to be a reader. */
+    cadenceCv?: number;
+    metronomic?: boolean;
+    anchorFingerprints?: string[];
     reasons: string[];
   } | null;
   digital?: {

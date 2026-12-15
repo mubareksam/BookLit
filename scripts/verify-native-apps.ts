@@ -836,6 +836,50 @@ assert.ok(
   'the phone must list every session, not the last twelve'
 );
 
+// ---- The seal's new teeth reach every client ---------------------------------
+// A rule the server applies to evidence a client never sends is a rule that
+// never runs. Both natives must ship page turns, recall lines and the timed
+// checks, or the cadence test and the fingerprint check have nothing to read.
+assert.ok(
+  read('native/windows/Booklit.Windows/Pages/SessionDialog.cs').includes('["pageTurns"]') &&
+    read('native/windows/Booklit.Windows/Pages/SessionDialog.cs').includes('["anchors"]'),
+  'the desktop must send page turns and recall lines with an e-reader session'
+);
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/BooklitViewModel.kt').includes('"pageTurns"') &&
+    read('native/android/app/src/main/java/com/booklit/reader/BooklitViewModel.kt').includes('"anchors"'),
+  'the phone must send page turns and recall lines with an e-reader session'
+);
+
+// One cadence rule, three languages. The server refuses a metronome; the two
+// clients warn about the same pattern with the same numbers while there is still
+// time to read differently.
+const sealDomain = read('src/lib/domain/ereaderSeal.ts');
+const sealKotlin = read('native/android/app/src/main/java/com/booklit/reader/data/EreaderSeal.kt');
+const sealCSharp = read('native/windows/Booklit.Windows/Services/EreaderCredit.cs');
+for (const [label, source] of [
+  ['the domain', sealDomain],
+  ['Android', sealKotlin],
+  ['Windows', sealCSharp],
+] as const) {
+  assert.match(source, /MIN_CADENCE_GAPS\s*=\s*10/, `${label} must share the cadence gap floor`);
+}
+assert.match(sealDomain, /MIN_CADENCE_CV\s*=\s*0\.15/, 'the domain cadence threshold moved');
+assert.match(sealKotlin, /MIN_CADENCE_CV\s*=\s*0\.15/, 'Android cadence threshold drifted');
+assert.match(sealCSharp, /MIN_CADENCE_CV\s*=\s*0\.15/, 'Windows cadence threshold drifted');
+assert.ok(
+  read('native/android/app/src/main/java/com/booklit/reader/ui/screens/SessionFlow.kt').includes(
+    'EreaderSeal.metronomicCadence'
+  ),
+  'the phone must show the cadence warning, not just compute it'
+);
+assert.ok(
+  read('native/windows/Booklit.Windows/Services/SessionRunner.cs').includes(
+    'EreaderCredit.MetronomicCadence'
+  ),
+  'the desktop must show the cadence warning, not just compute it'
+);
+
 // ---- The evidence travels with the session, and is quoted, not re-invented ---
 assert.ok(
   read('src/lib/domain/evidence.ts').includes('describeSessionEvidence') &&

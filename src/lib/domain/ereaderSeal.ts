@@ -79,6 +79,18 @@ export interface EreaderSeal {
   weakAnchors: number;
   /** A gap in the middle of the session that cannot be reading time. */
   longestGapSeconds: number;
+  /**
+   * How uneven the page turns were, as a coefficient of variation over the gaps
+   * between them. Human reading is lumpy; a generated log is flat.
+   */
+  cadenceCv: number;
+  /** True when the turns were too evenly spaced to have been a person. */
+  metronomic: boolean;
+  /**
+   * A short hash of each recall anchor, so a later session can be checked for a
+   * recycled line without keeping the line itself.
+   */
+  anchorFingerprints: string[];
   reasons: string[];
 }
 
@@ -110,6 +122,16 @@ export const MIN_COVERAGE = 0.55;
 export const REJECT_COVERAGE = 0.3;
 /** Share of claimed pages that must appear as real turns. */
 export const MIN_TURN_SHARE = 0.6;
+/**
+ * A reader's page turns are uneven: a paragraph is short, a page of dialogue is
+ * not, the kettle goes on. A *log* of page turns is not uneven — it is written
+ * by a loop, so its gaps are identical to the second. With this many gaps and
+ * this little variation, the cadence was manufactured.
+ */
+export const MIN_CADENCE_GAPS = 10;
+export const MIN_CADENCE_CV = 0.15;
+/** The number of words a recall fingerprint keeps. A fingerprint, not a sentence. */
+export const ANCHOR_FINGERPRINT_WORDS = 6;
 
 const clamp01 = (value: number): number => {
   if (!Number.isFinite(value)) return 0;
@@ -211,6 +233,69 @@ export function creditedSecondsSoFar(
   return creditBetweenTurns(turns, nowSeconds, foregroundSeconds).credited;
 }
 
+/**
+ * The rhythm of a session: the gaps between one page turn and the next.
+ *
+ * Returns the coefficient of variation (spread relative to the average). A
+ * person reading sits somewhere around 0.3–0.9; a `setInterval` sits at 0. This
+ * is deliberately conservative — it needs a dozen gaps before it will call
+ * anything regular, because an honest reader occasionally finds a rhythm too.
+ */
+export function cadenceProfile(turns: PageTurn[]): {
+  gaps: number;
+  cv: number;
+  medianGapSeconds: number;
+  metronomic: boolean;
+} {
+  const ordered = [...turns]
+    .filter((turn) => Number.isFinite(turn.at) && turn.at >= 0)
+    .sort((a, b) => a.at - b.at);
+  const gaps: number[] = [];
+  for (let i = 1; i < ordered.length; i += 1) {
+    const gap = ordered[i].at - ordered[i - 1].at;
+    if (gap > 0) gaps.push(gap);
+  }
+  if (gaps.length === 0) {
+    return { gaps: 0, cv: 1, medianGapSeconds: 0, metronomic: false };
+  }
+  const mean = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length;
+  const variance = gaps.reduce((sum, gap) => sum + (gap - mean) ** 2, 0) / gaps.length;
+  const cv = mean > 0 ? Math.sqrt(variance) / mean : 0;
+  return {
+    gaps: gaps.length,
+    cv: Math.round(cv * 1000) / 1000,
+    medianGapSeconds: Math.round(median(gaps)),
+    metronomic: gaps.length >= MIN_CADENCE_GAPS && cv < MIN_CADENCE_CV,
+  };
+}
+
+/**
+ * A recall anchor as a short FNV-1a hash of its first few normalised words.
+ * Stored on the session instead of the sentence, so Booklit can recognise a
+ * line it has already been given without keeping what the reader typed.
+ */
+export function anchorFingerprint(text: string): string {
+  const key = anchorKey(text)
+    .split(' ')
+    .filter((word) => word.length > 0)
+    .slice(0, ANCHOR_FINGERPRINT_WORDS)
+    .join(' ');
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < key.length; i += 1) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, '0');
+}
+
+/** Fingerprints for the anchors that could actually have come from a page. */
+export function anchorFingerprints(anchors: RecallAnchor[]): string[] {
+  const prints = anchors
+    .filter((anchor) => looksLikeProse(anchor.text))
+    .map((anchor) => anchorFingerprint(anchor.text));
+  return Array.from(new Set(prints)).slice(0, 12);
+}
+
 export function evaluateEreaderSeal(input: EreaderSealInput): EreaderSeal {
   const reasons: string[] = [];
   const wall = Math.max(0, Math.round(input.wallSeconds || 0));
@@ -245,6 +330,7 @@ export function evaluateEreaderSeal(input: EreaderSealInput): EreaderSeal {
   }
 
   const medianDwell = Math.round(median(dwells));
+  const cadence = cadenceProfile(turns);
   const turnShare = claimedPages > 0 ? Math.min(1, turns.length / claimedPages) : turns.length > 0 ? 1 : 0;
 
   // --- Recall anchors -------------------------------------------------------
@@ -286,6 +372,11 @@ export function evaluateEreaderSeal(input: EreaderSealInput): EreaderSeal {
   } else if (medianDwell > 0 && medianDwell < MIN_DWELL_SECONDS) {
     verdict = 'thin';
     reasons.push(`Pages turned every ${medianDwell}s — too fast to be reading.`);
+  } else if (cadence.metronomic) {
+    verdict = 'thin';
+    reasons.push(
+      `${cadence.gaps} page turns spaced to within ${Math.round(cadence.cv * 100)}% of each other — that is a timer, not a reader.`
+    );
   } else if (repeatedAnchors > 0) {
     verdict = 'thin';
     reasons.push('The same few words were entered on different pages.');
@@ -318,6 +409,9 @@ export function evaluateEreaderSeal(input: EreaderSealInput): EreaderSeal {
     repeatedAnchors,
     weakAnchors,
     longestGapSeconds: Math.round(longestGap),
+    cadenceCv: cadence.cv,
+    metronomic: cadence.metronomic,
+    anchorFingerprints: anchorFingerprints(submitted),
     reasons,
   };
 }

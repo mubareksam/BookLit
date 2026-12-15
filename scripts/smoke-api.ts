@@ -121,7 +121,16 @@ async function main() {
   const score = (payload: Record<string, unknown>) =>
     call('/api/sessions/score', { bookId: book.id, ...scoredAt, ...payload });
 
-  const turns = Array.from({ length: 16 }, (_, i) => ({ at: 60 + i * 105, page: 13 + i }));
+  const gaps = [34, 71, 52, 96, 41, 63, 88, 47, 74, 39, 58, 102, 45, 67, 54, 81];
+  const turns = (() => {
+    const list: { at: number; page: number }[] = [];
+    let at = 60;
+    for (let i = 0; i < gaps.length; i += 1) {
+      list.push({ at, page: 13 + i });
+      at += gaps[i];
+    }
+    return list;
+  })();
   const anchors = [
     { page: 14, text: 'the harbour was still that morning', at: 420 },
     { page: 21, text: 'she counted the stairs twice', at: 1260 },
@@ -196,6 +205,122 @@ async function main() {
     'an inflated seal is flagged as a clock anomaly',
     JSON.stringify(inflated.json().session?.flags_json ?? []).includes('clock_anomaly'),
     true
+  );
+
+  // ---- Seal 2: a metronome, a second device, a canned line -------------------
+  // The history these rules read is what the reader's record holds, so a scored
+  // session has to be pushed up the way a real client pushes it.
+  const pushSession = (session: Record<string, any>) =>
+    call('/api/sync', {
+      items: [
+        {
+          id: session.id,
+          entity: 'session',
+          operation: 'upsert',
+          user_id: userId,
+          payload: session,
+          queued_at: new Date().toISOString(),
+        },
+      ],
+    });
+  await pushSession(sealedSession);
+
+  // Sixteen page turns at exactly 45 seconds. Every number is human; the pattern
+  // is not, and the seal must say so.
+  const metronome = await score({
+    medium: 'ebook',
+    startPage: 12,
+    endPage: 12,
+    ereader: {
+      wallSeconds: 800,
+      foregroundSeconds: 780,
+      pageTurns: Array.from({ length: 16 }, (_, i) => ({ at: 40 + i * 45, page: 13 + i })),
+      anchors: [
+        { page: 15, text: 'the tide came in without a sound', at: 300 },
+        { page: 21, text: 'he counted the stairs twice', at: 620 },
+      ],
+      probes: { asked: 2, passed: 2 },
+    },
+  });
+  expect('a metronome scores', metronome.status, 200);
+  expect(
+    'a metronome is refused a seal',
+    metronome.json().session?.evidence?.ereaderSeal?.verdict,
+    'thin'
+  );
+  expect('a metronome does not verify', metronome.json().session?.verified, false);
+
+  // Two devices at once: this session overlaps one already verified, so it
+  // cannot verify however clean its own proof is.
+  const doubleBooked = await score({
+    medium: 'ebook',
+    startPage: 12,
+    endPage: 12,
+    startedAt: '2026-12-10T09:10:00Z',
+    endedAt: '2026-12-10T09:40:00Z',
+    ereader: { wallSeconds: 1800, foregroundSeconds: 1740, pageTurns: turns, anchors: [
+      { page: 16, text: 'the lamps were lit along the quay', at: 500 },
+      { page: 23, text: 'nobody spoke until the rain stopped', at: 1300 },
+    ], probes: { asked: 3, passed: 3 } },
+  });
+  expect('a double-booked session scores', doubleBooked.status, 200);
+  expect('a double-booked session does not verify', doubleBooked.json().session?.verified, false);
+  expect(
+    'a double-booked session is flagged',
+    JSON.stringify(doubleBooked.json().session?.flags_json ?? []).includes('double_booked'),
+    true
+  );
+
+  // A recall line that already answered two earlier sessions is canned.
+  const cannedLine = { pages: [14, 21], text: 'the harbour was still that morning' };
+  for (const at of ['2026-12-08T08:00:00Z', '2026-12-09T08:00:00Z']) {
+    const prior = await score({
+      medium: 'ebook',
+      startPage: 12,
+      endPage: 12,
+      startedAt: at,
+      endedAt: new Date(Date.parse(at) + 30 * 60_000).toISOString(),
+      ereader: {
+        wallSeconds: 1800,
+        foregroundSeconds: 1740,
+        pageTurns: turns,
+        anchors: [
+          { page: cannedLine.pages[0], text: cannedLine.text, at: 420 },
+          { page: cannedLine.pages[1], text: 'she counted the stairs twice', at: 1260 },
+        ],
+        probes: { asked: 3, passed: 3 },
+      },
+    });
+    await pushSession(prior.json().session);
+  }
+  const recycled = await score({
+    medium: 'ebook',
+    startPage: 12,
+    endPage: 12,
+    startedAt: '2026-12-11T09:00:00Z',
+    endedAt: '2026-12-11T09:30:00Z',
+    ereader: {
+      wallSeconds: 1800,
+      foregroundSeconds: 1740,
+      pageTurns: turns,
+      anchors: [
+        { page: cannedLine.pages[0], text: cannedLine.text, at: 420 },
+        { page: cannedLine.pages[1], text: 'the ferry left before six', at: 1260 },
+      ],
+      probes: { asked: 3, passed: 3 },
+    },
+  });
+  expect('a session with a canned line scores', recycled.status, 200);
+  expect('a canned line does not verify', recycled.json().session?.verified, false);
+  expect(
+    'a canned line is flagged',
+    JSON.stringify(recycled.json().session?.flags_json ?? []).includes('recycled_anchor'),
+    true
+  );
+  expect(
+    'the line itself is not stored, only its fingerprint',
+    JSON.stringify(recycled.json().session?.ereader_anchors ?? []).includes('harbour'),
+    false
   );
 
   expect(

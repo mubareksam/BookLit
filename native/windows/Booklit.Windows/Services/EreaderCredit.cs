@@ -25,6 +25,36 @@ public static class EreaderCredit
     /// <summary>A page turned faster than this is a page that was not read.</summary>
     public const int IMPOSSIBLE_DWELL_SECONDS = 6;
 
+    /// <summary>Gaps needed before a cadence can be called manufactured.</summary>
+    public const int MIN_CADENCE_GAPS = 10;
+
+    /// <summary>Coefficient of variation below which the turns look scripted.</summary>
+    public const double MIN_CADENCE_CV = 0.15;
+
+    /// <summary>
+    /// True when the page turns are spaced too evenly to have been a person.
+    /// The server applies the same test to the same list before it seals a
+    /// session, so the note this returns is a preview, never a second opinion.
+    /// </summary>
+    public static bool MetronomicCadence(IReadOnlyList<PageTurn> turns)
+    {
+        var ordered = (turns ?? Array.Empty<PageTurn>())
+            .Where(turn => turn.At >= 0)
+            .OrderBy(turn => turn.At)
+            .ToList();
+        var gaps = new List<double>();
+        for (var i = 1; i < ordered.Count; i++)
+        {
+            var gap = ordered[i].At - ordered[i - 1].At;
+            if (gap > 0) gaps.Add(gap);
+        }
+        if (gaps.Count < MIN_CADENCE_GAPS) return false;
+        var mean = gaps.Average();
+        if (mean <= 0) return false;
+        var variance = gaps.Sum(gap => (gap - mean) * (gap - mean)) / gaps.Count;
+        return Math.Sqrt(variance) / mean < MIN_CADENCE_CV;
+    }
+
     public static long CreditedSeconds(
         IReadOnlyList<PageTurn> turns,
         long wallSeconds,

@@ -46,6 +46,14 @@ inside the app when you want to save something.
   - **Tier 1 (Low-Friction Scan / Progress)**: Start & end page scan via in-browser `Tesseract.js` + optical line-density estimation + server fallback (`/api/ocr`), or Kindle/Kobo/Apple Books share-sheet progress delta (±35% generous tolerance).
   - **Tier 2 (Random 5–10s Passage Check)**: Rate-limited `/api/verify-speech` endpoint with normalized token matching (≥60% standard, ≥46% quiet Whisper Mode + pause fluency) and immediate raw-audio discard unless debug retention is explicitly enabled. Includes optional passage-grounded Comprehension Micro-Checks.
   - **Tier 3 (Escalation & Cure)**: Strikes require ≥2 independent adverse signals (never a single Tier 2 mismatch), preserve historical verified minutes, and can be cured within 7 days by completing a ≥10-minute verified session.
+- **The E-Reader Seal (`src/lib/domain/ereaderSeal.ts`)**: an e-book session is credited by what the reader did, not by the clock — a stopwatch with a "still reading?" button proves nothing, so it was replaced:
+  - **Foreground only.** Time with the app behind another window is not reading, and coverage is measured, not assumed.
+  - **Time lives between page turns**, each stretch capped, the stretch after the last turn tighter still, and never more than the wall span.
+  - **A page has a floor.** Turns faster than a page can be read mean the pages were not read.
+  - **The words have to change.** Recall anchors must be prose and must differ page to page; the same few words on two pages is a pasted answer.
+  - **A person does not keep a beat.** With a dozen turns and a coefficient of variation under 0.15 the cadence was manufactured, and the session is refused a seal. Both native clients run the same two constants while the reader is still reading, so the warning arrives before the verdict does.
+  - **One session at a time.** Two verified sessions that overlap by more than five minutes cannot both be a person reading; the second does not verify.
+  - **Recall is not a canned line.** Anchors are stored as short FNV-1a fingerprints, never as the sentence; a line that has already answered two earlier sessions is flagged as recycled and does not verify.
 - **Bayesian Genre Reading-Speed Model & Finish Forecasts**:
   - Supports Academic, Technical, Religious, Poetry, Philosophy, History, Reference, Children’s, General Nonfiction, and Fiction—blending population priors with personal verified WPM history.
 - **Local-First Guest Shelves**: a reserved local identity (`src/lib/guest.ts`) means every Dexie query, view and session flow works unchanged before signup; a guest's writes never enter the sync queue, and `claimLocalShelf` re-keys the whole shelf onto the account on first sign-in.
@@ -330,7 +338,7 @@ WindowsAppSDK 1.6's PRI tasks cannot load from newer SDKs.
 
 | Concern | Source of truth |
 | --- | --- |
-| Colour + space + type scale | `ui/theme/Theme.kt` (Android), `Theme.xaml` (Windows) |
+| Colour + space + type scale | `src/app/globals.css` (web), `ui/theme/Theme.kt` (Android), `Theme.xaml` + `ThemeSwitcher.cs` (Windows) — the same sixteen tokens in four stocks, compared by `scripts/verify-design.ts` on every build |
 | Fonts | `scripts/build-fonts.py` cuts static TTFs from the site's variable fonts into `res/font` and `Assets/Fonts` |
 | Paper texture | `scripts/build-textures.py` brushes the fibres, blurs the tooth and bakes one low warm alpha into the app assets (seconds, not minutes) |
 | Icons | one engraved set on a 24-unit grid (`InkGlyph`), mirrored as Paths in the rail |

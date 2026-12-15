@@ -140,6 +140,13 @@ public sealed class LiveSession
             ProbeSecondsLeft = 0;
             SealNote = "Timed check answered by turning the page.";
         }
+        // The same cadence test the server runs on this list before it seals the
+        // session: a manufactured rhythm is worth knowing about now, not later.
+        if (EreaderCredit.MetronomicCadence(PageTurns))
+        {
+            SealNote = "Your page turns are perfectly even — that reads like a timer, not a reader.";
+            return;
+        }
         AnchorsDue = PageTurns.Count % 4 == 0;
         if (AnchorsDue) SealNote = $"Type the opening words of page {page - 1}.";
     }

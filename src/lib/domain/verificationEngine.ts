@@ -98,11 +98,25 @@ export interface SessionScoringInput {
     impossibleTurns: number;
     repeatedAnchors: number;
     longestGapSeconds: number;
+    /** Even-spacing of the turns: a manufactured cadence reads at a metronome. */
+    cadenceCv?: number;
+    metronomic?: boolean;
+    /** Hashed recall lines, so a line reused in a later session can be spotted. */
+    anchorFingerprints?: string[];
     reasons: string[];
   } | null;
   recentVerificationEvents7d: VerificationEvent[];
   recentSessions7d: ReadingSession[];
+  /** The row being scored, when it already exists — never overlap itself. */
+  sessionId?: string | null;
 }
+
+/**
+ * Two verified sessions for the same reader may share a few minutes: a phone
+ * clock and a laptop clock drift, and so does the second a session stops. Beyond
+ * this, they are two devices logging at once.
+ */
+export const DOUBLE_BOOKED_OVERLAP_MS = 5 * 60_000;
 
 export interface SessionScoringOutput {
   /** Honest Rate on the 0–1000 scale. */
@@ -351,6 +365,57 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
   let shouldEscalateNextSession = false;
   let clockAnomaly = false;
   let duplicateFrameDetected = false;
+
+  // --- Reading two books at once is not a reading habit ---------------------
+  // A person reads one session at a time. Two *verified* sessions from the same
+  // reader that overlap by more than a few minutes are two devices running two
+  // clocks — the arithmetic of a cheat, not a hobby. Five minutes of slack
+  // absorbs clock drift between a phone and a laptop; longer than that is not
+  // drift.
+  const overlaps = input.recentSessions7d.filter((other) => {
+    if (!other.verified || other.strike_issued) return false;
+    if (input.sessionId && other.id === input.sessionId) return false;
+    const otherStart = Date.parse(other.started_at);
+    const otherEnd = Date.parse(other.ended_at);
+    if (!Number.isFinite(otherStart) || !Number.isFinite(otherEnd)) return false;
+    const overlapMs = Math.min(endMs, otherEnd) - Math.max(startMs, otherStart);
+    return overlapMs >= DOUBLE_BOOKED_OVERLAP_MS;
+  });
+  const doubleBooked = overlaps.length > 0;
+  if (doubleBooked) {
+    trustScore -= 30;
+    independentAdverseSignals.push('double_booked');
+    flags.push({
+      code: 'double_booked',
+      severity: 'escalated',
+      label: 'Two Sessions at Once',
+      explanation: `Another verified session (${overlaps[0].started_at.slice(0, 16).replace('T', ' ')}) was running for part of this one. One reader cannot read two books in two places.`,
+      cureHint: 'Log one session at a time. If a second device was open, close it before you start reading.',
+    });
+  }
+
+  // --- The same recall line cannot come back ---------------------------------
+  // Anchors are stored as short fingerprints, never as the sentence. A line that
+  // has already been used as a checkpoint in two earlier sessions is not recall:
+  // it is a canned answer held in a notes app.
+  const recycledAnchors = (seal?.anchorFingerprints ?? []).filter(
+    (print) =>
+      input.recentSessions7d.filter((other) =>
+        (other.ereader_anchors ?? []).includes(print)
+      ).length >= 2
+  );
+  if (recycledAnchors.length > 0) {
+    trustScore -= 24;
+    independentAdverseSignals.push('recycled_anchor');
+    flags.push({
+      code: 'recycled_anchor',
+      severity: 'escalated',
+      label: 'Recall Line Reused',
+      explanation:
+        'A line typed as a checkpoint tonight has already been used as a checkpoint twice before. Recall is remembering the page you are on, not the one you used last week.',
+      cureHint: 'Type a line from the page in front of you, not one you have used in another session.',
+    });
+  }
 
   // The seal credited more time than the session lasted: two of the client's own
   // numbers contradict each other, and the smaller one is the honest ceiling.
@@ -820,6 +885,8 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
     !strikeIssued &&
     !duplicateFrameDetected &&
     !clockAnomaly &&
+    !doubleBooked &&
+    recycledAnchors.length === 0 &&
     !scanDisqualified &&
     trustScore >= 58 &&
     pagesRead > 0 &&
@@ -838,6 +905,8 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
 
   const challengeEligible =
     verified &&
+    !doubleBooked &&
+    recycledAnchors.length === 0 &&
     liveScanBoundary &&
     !duplicateFrameDetected &&
     !clockAnomaly &&

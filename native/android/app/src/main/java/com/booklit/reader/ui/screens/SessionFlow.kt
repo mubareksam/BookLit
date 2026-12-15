@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.booklit.reader.LiveSession
+import com.booklit.reader.data.EreaderSeal
 import com.booklit.reader.data.SessionVerdict
 import com.booklit.reader.ui.components.Chip
 import com.booklit.reader.ui.components.GhostButton
@@ -272,6 +273,21 @@ fun SessionFlowSheet(
                         else -> "Paused. Resuming continues the same session."
                     }
                 )
+                if (session.isEreader) {
+                    // The same cadence test the server runs. A reader who has fallen
+                    // into a perfect rhythm — or is turning pages with a timer — is
+                    // told now, while the session can still be read honestly.
+                    val metronome = EreaderSeal.metronomicCadence(session.pageTurns)
+                    SpacerH(Space.xs)
+                    HandNote(
+                        text = if (metronome) {
+                            "Your page turns are perfectly even. That reads like a timer, not a reader."
+                        } else {
+                            "Reading at a human pace."
+                        },
+                        tone = if (metronome) colors.warn else colors.brass
+                    )
+                }
             }
 
             else -> {

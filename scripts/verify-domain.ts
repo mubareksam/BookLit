@@ -9,6 +9,9 @@ import {
 import { computeSignatureDistance } from '../src/lib/domain/ocrService';
 import {
   creditedSecondsSoFar,
+  anchorFingerprint,
+  anchorFingerprints,
+  cadenceProfile,
   evaluateEreaderSeal,
   looksLikeProse,
 } from '../src/lib/domain/ereaderSeal';
@@ -60,6 +63,18 @@ import {
   verifyPassword,
   verifySessionToken,
 } from '../src/lib/server/auth';
+
+/** A person's page turns: uneven gaps, in a fixed order so tests stay readable. */
+const HUMAN_GAPS = [34, 71, 52, 96, 41, 63, 88, 47, 74, 39, 58, 102, 45, 67, 54, 81, 43, 76, 59, 92, 48, 66, 37, 84];
+const humanTurns = (count: number, startAt = 30, firstPage = 1) => {
+  const turns: { at: number; page: number }[] = [];
+  let at = startAt;
+  for (let i = 0; i < count; i += 1) {
+    turns.push({ at, page: firstPage + i });
+    at += HUMAN_GAPS[i % HUMAN_GAPS.length];
+  }
+  return turns;
+};
 
 function runDomainTests() {
   const user: UserProfile = {
@@ -270,6 +285,9 @@ function runDomainTests() {
   assert(duplicateFrameScoring.flags.some((f) => f.code === 'duplicate_scan_frame'));
 
   // 7. 7-Day Strike Cure
+  /** The row shape a scored session is stored as; the new rules read history. */
+  const sessionRowsBase = (): ReadingSession => ({ ...verifiedSessions[0] });
+
   const struckSession: ReadingSession = {
     ...verifiedSessions[0],
     id: 'sess-struck-1',
@@ -403,7 +421,7 @@ function runDomainTests() {
     foregroundSeconds: 21 * 60,
     startPage: 200,
     endPage: 222,
-    pageTurns: Array.from({ length: 22 }, (_, i) => ({ at: 30 + i * 55, page: 201 + i })),
+    pageTurns: humanTurns(22, 30, 201),
     anchors: [{ page: 208, text: 'the tide came in without a sound', at: 700 }],
     probes: { asked: 2, passed: 2 },
   });
@@ -497,7 +515,7 @@ function runDomainTests() {
     foregroundSeconds: 29 * 60,
     startPage: 0,
     endPage: 0,
-    pageTurns: Array.from({ length: 16 }, (_, i) => ({ at: 60 + i * 105, page: 1 })),
+    pageTurns: humanTurns(16, 60, 1),
     anchors: [
       { page: 2, text: 'the harbour was still that morning', at: 420 },
       { page: 9, text: 'she counted the stairs twice', at: 1260 },
@@ -563,7 +581,7 @@ function runDomainTests() {
     foregroundSeconds: 24 * 60,
     startPage: 45,
     endPage: 45,
-    pageTurns: Array.from({ length: 24 }, (_, i) => ({ at: 20 + i * 58, page: 45 })),
+    pageTurns: humanTurns(24, 20, 45),
     anchors: [{ page: 45, text: 'the captain would not say her name', at: 800 }],
     probes: { asked: 2, passed: 2 },
   });
@@ -829,7 +847,7 @@ function runDomainTests() {
     foregroundSeconds: 1740,
     startPage: 10,
     endPage: 26,
-    pageTurns: Array.from({ length: 16 }, (_, i) => ({ at: 60 + i * 105, page: 11 + i })),
+    pageTurns: humanTurns(22, 60, 11),
     anchors: [
       { page: 14, text: 'the harbour was still that morning', at: 420 },
       { page: 22, text: 'she counted the stairs twice', at: 1260 },
@@ -876,7 +894,7 @@ function runDomainTests() {
     foregroundSeconds: 1750,
     startPage: 1,
     endPage: 13,
-    pageTurns: Array.from({ length: 12 }, (_, i) => ({ at: 60 + i * 120, page: 2 + i })),
+    pageTurns: humanTurns(12, 60, 2),
     anchors: [
       { page: 4, text: 'a room with a green door', at: 400 },
       { page: 9, text: 'a room with a green door', at: 900 },
@@ -893,7 +911,7 @@ function runDomainTests() {
     foregroundSeconds: 1750,
     startPage: 1,
     endPage: 13,
-    pageTurns: Array.from({ length: 12 }, (_, i) => ({ at: 60 + i * 120, page: 2 + i })),
+    pageTurns: humanTurns(12, 60, 2),
     anchors: [
       { page: 4, text: 'asdf asdf asdf asdf', at: 400 },
       { page: 9, text: 'zzzzzzzzzzzzzzzz', at: 900 },
@@ -913,7 +931,7 @@ function runDomainTests() {
     foregroundSeconds: 1750,
     startPage: 1,
     endPage: 41,
-    pageTurns: Array.from({ length: 6 }, (_, i) => ({ at: 60 + i * 240, page: 2 + i })),
+    pageTurns: humanTurns(6, 60, 2),
     probes: { asked: 2, passed: 2 },
   });
   assert.notEqual(claimed.verdict, 'sealed');
@@ -979,6 +997,149 @@ function runDomainTests() {
   assert.equal(sealedScoring.verified, true);
   assert.equal(sealedScoring.verificationTier, 'active');
   assert(sealedScoring.actualMinutes > 20);
+  // --- Seal 2: a scripted log, a second device, a canned answer -------------
+  // A metronome: the same 45-second gap, sixteen times. Nothing about it is
+  // impossible on its own — but nobody reads at a fixed interval, and a loop
+  // writes exactly this.
+  const metronome = evaluateEreaderSeal({
+    wallSeconds: 760,
+    foregroundSeconds: 740,
+    startPage: 10,
+    endPage: 26,
+    pageTurns: Array.from({ length: 16 }, (_, i) => ({ at: 40 + i * 45, page: 11 + i })),
+    anchors: [
+      { page: 14, text: 'the harbour was still that morning', at: 300 },
+      { page: 22, text: 'she counted the stairs twice', at: 610 },
+    ],
+    probes: { asked: 2, passed: 2 },
+  });
+  assert.equal(cadenceProfile(Array.from({ length: 16 }, (_, i) => ({ at: 40 + i * 45, page: 1 }))).metronomic, true);
+  assert.equal(
+    cadenceProfile(humanTurns(16, 40, 11)).metronomic,
+    false,
+    'the same lesson measured directly: a person does not keep a beat'
+  );
+  assert.equal(metronome.metronomic, true, 'a fixed cadence is a timer, not a reader');
+  assert(metronome.cadenceCv < 0.15, 'constant gaps have almost no variation');
+  assert.equal(metronome.verdict, 'thin', 'a manufactured rhythm does not seal');
+  assert.ok(metronome.reasons.some((reason) => reason.includes('timer')));
+
+  // The same session, read by a person: same length, uneven pages.
+  const sameButHuman = evaluateEreaderSeal({
+    wallSeconds: 760,
+    foregroundSeconds: 740,
+    startPage: 10,
+    endPage: 26,
+    pageTurns: humanTurns(16, 40, 11),
+    anchors: [
+      { page: 14, text: 'the harbour was still that morning', at: 300 },
+      { page: 22, text: 'she counted the stairs twice', at: 610 },
+    ],
+    probes: { asked: 2, passed: 2 },
+  });
+  assert.equal(sameButHuman.metronomic, false);
+  assert.equal(sameButHuman.verdict, 'sealed');
+
+  // Fingerprints: stable for the same words, different for different words, and
+  // never the sentence itself.
+  assert.equal(
+    anchorFingerprint('The harbour,  was still that morning.'),
+    anchorFingerprint('the harbour was still that morning'),
+    'punctuation and case do not change a fingerprint'
+  );
+  assert.notEqual(
+    anchorFingerprint('the harbour was still that morning'),
+    anchorFingerprint('she counted the stairs twice')
+  );
+  assert(!anchorFingerprint('the harbour was still that morning').includes('harbour'));
+  assert.deepEqual(
+    anchorFingerprints([
+      { page: 1, text: 'the harbour was still that morning', at: 10 },
+      { page: 2, text: 'the harbour was still that morning', at: 20 },
+      { page: 3, text: 'asdf asdf asdf asdf', at: 30 },
+    ]).length,
+    1,
+    'a repeated line is one fingerprint, and nonsense is not an anchor'
+  );
+
+  // Two devices, one reader: the second session overlaps the first and cannot
+  // verify, however clean its own evidence looks.
+  const overlapping = {
+    ...ereaderBase,
+    startedAtIso: '2026-11-24T14:10:00Z',
+    endedAtIso: '2026-11-24T14:40:00Z',
+  };
+  const doubleBooked = scoreReadingSession({
+    ...overlapping,
+    ereaderCheckpointVerified: true,
+    ereaderSeal: honest,
+    hasTier1ScanOrImport: false,
+    recentSessions7d: [
+      {
+        ...sessionRowsBase(),
+        id: 'other-device',
+        started_at: '2026-11-24T14:00:00.000Z',
+        ended_at: '2026-11-24T14:35:00.000Z',
+        verified: true,
+        strike_issued: false,
+      },
+    ],
+  });
+  assert.equal(doubleBooked.verified, false, 'one reader cannot be in two sessions at once');
+  assert.equal(doubleBooked.challengeEligible, false);
+  assert(doubleBooked.flags.some((flag) => flag.code === 'double_booked'));
+
+  // Five minutes of drift between a phone and a laptop is not cheating.
+  const justDrift = scoreReadingSession({
+    ...overlapping,
+    ereaderCheckpointVerified: true,
+    ereaderSeal: honest,
+    hasTier1ScanOrImport: false,
+    recentSessions7d: [
+      {
+        ...sessionRowsBase(),
+        id: 'earlier',
+        started_at: '2026-11-24T13:00:00.000Z',
+        ended_at: '2026-11-24T14:13:00.000Z',
+        verified: true,
+        strike_issued: false,
+      },
+    ],
+  });
+  assert.equal(justDrift.verified, true, 'a few minutes of clock drift is allowed');
+
+  // A recall line that has already answered two sessions is a canned answer.
+  const canned = scoreReadingSession({
+    ...ereaderBase,
+    ereaderCheckpointVerified: true,
+    ereaderSeal: {
+      ...honest,
+      anchorFingerprints: [anchorFingerprint('the harbour was still that morning')],
+    },
+    hasTier1ScanOrImport: false,
+    recentSessions7d: [
+      { ...sessionRowsBase(), id: 'old-1', ereader_anchors: [anchorFingerprint('the harbour was still that morning')] },
+      { ...sessionRowsBase(), id: 'old-2', ereader_anchors: [anchorFingerprint('the harbour was still that morning')] },
+    ],
+  });
+  assert.equal(canned.verified, false, 'a line reused twice is not recall');
+  assert(canned.flags.some((flag) => flag.code === 'recycled_anchor'));
+
+  // Used once before is a coincidence, and is not punished.
+  const onceBefore = scoreReadingSession({
+    ...ereaderBase,
+    ereaderCheckpointVerified: true,
+    ereaderSeal: {
+      ...honest,
+      anchorFingerprints: [anchorFingerprint('the harbour was still that morning')],
+    },
+    hasTier1ScanOrImport: false,
+    recentSessions7d: [
+      { ...sessionRowsBase(), id: 'old-1', ereader_anchors: [anchorFingerprint('the harbour was still that morning')] },
+    ],
+  });
+  assert.equal(onceBefore.verified, true);
+
   console.log('✓ E-Reader Seal (foreground clock, page turns, recall anchors) verified.');
 
   // --- ISBNs: a scanned cover is checked, not guessed ----------------------

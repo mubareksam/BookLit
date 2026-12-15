@@ -29,6 +29,26 @@ object EreaderSeal {
     const val REJECT_COVERAGE = 0.3
     const val MIN_TURN_SHARE = 0.6
 
+    /**
+     * A reader's page turns are uneven; a generated log is not. With this many
+     * gaps and this little variation the cadence was manufactured, and the
+     * server will refuse the seal — so say so while the reader can still change
+     * it. Same two numbers as `ereaderSeal.ts`.
+     */
+    const val MIN_CADENCE_GAPS = 10
+    const val MIN_CADENCE_CV = 0.15
+
+    /** True when the turns are spaced too evenly to have been a person. */
+    fun metronomicCadence(turns: List<PageTurn>): Boolean {
+        val ordered = turns.filter { it.at >= 0 }.sortedBy { it.at }
+        val gaps = ordered.zipWithNext { a, b -> b.at - a.at }.filter { it > 0 }
+        if (gaps.size < MIN_CADENCE_GAPS) return false
+        val mean = gaps.sum().toDouble() / gaps.size
+        if (mean <= 0.0) return false
+        val variance = gaps.sumOf { (it - mean) * (it - mean) } / gaps.size
+        return kotlin.math.sqrt(variance) / mean < MIN_CADENCE_CV
+    }
+
     fun creditedSeconds(
         turns: List<PageTurn>,
         wallSeconds: Long,
