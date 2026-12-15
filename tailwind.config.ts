@@ -1,17 +1,19 @@
 import type { Config } from 'tailwindcss';
 
 /**
- * Booklit design tokens — "Paper & Ink".
+ * Booklit design tokens — "Folio".
  *
  * Brand rule: three colours, no more.
- *   1. PAPER  — warm linen for surfaces and page backgrounds.
- *   2. INK    — warm graphite for type, borders and dark surfaces.
- *   3. SPRUCE — a single deep evergreen accent for actions and verification.
- * Amber / rose are reserved for state (warnings, destructive) and never used
- * decoratively. Gradients are limited to book spines and the wordmark.
+ *   1. CHALK  — cool, slightly blue paper for surfaces and page backgrounds.
+ *   2. INK    — blue-black graphite for type, borders and dark surfaces.
+ *   3. PETROL — one deep blue-green accent for the single action on a page.
+ * BRASS is the fourth, and it only ever means one thing: this was verified.
+ * Amber / rose remain signal colours (warnings, destructive) and never decorate.
  *
- * Because every screen already speaks in `zinc` and `emerald`, remapping those
- * two ramps re-skins the whole product without touching layout code.
+ * Because every screen speaks in `zinc` (paper/ink) and `emerald` (the accent),
+ * remapping those two ramps re-skins the whole product without touching layout
+ * code — and every native client is expected to hold the same hexes (see
+ * `scripts/verify-design.ts`).
  */
 const config: Config = {
   darkMode: 'class',
@@ -39,70 +41,75 @@ const config: Config = {
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
       colors: {
-        // PAPER → INK (replaces Tailwind's cold zinc ramp)
+        // CHALK → INK (replaces Tailwind's cold zinc ramp with a cooler one)
         zinc: {
-          50: '#FBF7EF',
-          100: '#F5EFE3',
-          200: '#E7DECE',
-          300: '#D6CAB6',
-          400: '#A2957F',
-          500: '#7A6F60',
-          600: '#5B5347',
-          700: '#413A31',
-          800: '#2A251E',
-          900: '#1B1712',
-          950: '#12100C',
+          50: '#F3EFE6',
+          100: '#E9E3D6',
+          200: '#DBD3C3',
+          300: '#C2B7A2',
+          400: '#9AA0A9',
+          500: '#7C828C',
+          600: '#5A616B',
+          700: '#4C525B',
+          800: '#232932',
+          900: '#15181D',
+          950: '#0F1216',
         },
-        // SPRUCE (replaces the default emerald ramp)
+        // BRASS (replaces the default emerald ramp): the verified colour.
         emerald: {
-          50: '#EEF5F1',
-          100: '#D7E8E0',
-          200: '#B2D3C6',
-          300: '#88B9A6',
-          400: '#5C9C85',
-          500: '#3F846E',
-          600: '#2F6B57',
-          700: '#265744',
-          800: '#1F4637',
-          900: '#1A3A2E',
-          950: '#0E221A',
+          50: '#F7EFD9',
+          100: '#F0E3C6',
+          200: '#E3CE9C',
+          300: '#D2B472',
+          400: '#C09A46',
+          500: '#B0822E',
+          600: '#A97C26',
+          700: '#8A641D',
+          800: '#6B4D16',
+          900: '#4A350F',
+          950: '#2A1E08',
         },
-        // Named aliases used by the new components.
+        // Named aliases used by the components.
         paper: {
-          DEFAULT: '#FBF7EF',
-          deep: '#F2EADC',
-          rule: '#E3D8C6',
+          DEFAULT: '#F3EFE6',
+          deep: '#E9E3D6',
+          rule: '#DBD3C3',
         },
         ink: {
-          DEFAULT: '#1B1712',
-          soft: '#5B5347',
-          mute: '#8A7F6E',
+          DEFAULT: '#15181D',
+          soft: '#4C525B',
+          mute: '#7C828C',
         },
-        spruce: {
-          DEFAULT: '#2F6B57',
-          deep: '#204738',
-          soft: '#D7E8E0',
+        petrol: {
+          DEFAULT: '#1E4E63',
+          deep: '#143845',
+          soft: '#DCE9EE',
+        },
+        brass: {
+          DEFAULT: '#A97C26',
+          soft: '#F0E3C6',
+          deep: '#6B4D16',
         },
         // Semantic only — never decorative.
         signal: {
-          warn: '#B4761F',
-          danger: '#A33A2A',
+          warn: '#A8741E',
+          danger: '#9A3B2E',
         },
       },
       borderRadius: {
-        card: '1rem',
+        card: '0.6rem',
       },
       boxShadow: {
-        // A sheet of paper resting on a desk: soft blur + crisp lower edge.
-        paper: '0 1px 2px rgba(27, 23, 18, 0.05), 0 10px 24px -18px rgba(27, 23, 18, 0.45)',
-        'paper-lift': '0 2px 4px rgba(27, 23, 18, 0.06), 0 18px 40px -24px rgba(27, 23, 18, 0.5)',
-        stamp: '1px 2px 0 rgba(27, 23, 18, 0.18)',
+        // A folio sheet on a desk: soft blur + crisp lower edge.
+        paper: '0 1px 2px rgba(21, 24, 29, 0.05), 0 10px 24px -20px rgba(21, 24, 29, 0.4)',
+        'paper-lift': '0 2px 4px rgba(21, 24, 29, 0.06), 0 18px 40px -26px rgba(21, 24, 29, 0.45)',
+        stamp: '1px 2px 0 rgba(21, 24, 29, 0.18)',
       },
       backgroundImage: {
         'paper-grain':
           "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.42'/%3E%3C/svg%3E\")",
         'rule-lines':
-          'repeating-linear-gradient(to bottom, transparent 0 27px, rgba(27, 23, 18, 0.06) 27px 28px)',
+          'repeating-linear-gradient(to bottom, transparent 0 27px, rgba(21, 24, 29, 0.06) 27px 28px)',
       },
       keyframes: {
         'toast-in': {

@@ -201,7 +201,7 @@ export function RecommendationsAndRecapView() {
                 <div className="flex gap-3 min-w-0">
                   <div
                     className="w-2.5 shrink-0 rounded-full self-stretch"
-                    style={{ backgroundColor: pick.seed.cover_color || '#2F6B57' }}
+                    style={{ backgroundColor: pick.seed.cover_color || '#1E4E63' }}
                     aria-hidden="true"
                   />
                   <div className="min-w-0">

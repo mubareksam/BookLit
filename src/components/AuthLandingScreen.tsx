@@ -388,6 +388,9 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
           </button>
         </div>
       </header>
+      <div className="w-full max-w-6xl mx-auto px-5">
+        <div className="rule-double" aria-hidden="true" />
+      </div>
 
       <main className="w-full max-w-6xl mx-auto px-5 py-6 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start lg:items-center flex-1 min-w-0">
         {/* Editorial column: the reading desk */}
@@ -398,6 +401,7 @@ export function AuthLandingScreen({ onDismiss }: { onDismiss?: () => void } = {}
           </div>
 
           <div className="space-y-3">
+            <div className="eyebrow eyebrow-brass">Folio one · the honest desk</div>
             <h1 className="text-4xl sm:text-5xl lg:text-[3.4rem] font-semibold leading-[1.05] text-balance">
               Read for real.
               <br />

@@ -23,9 +23,10 @@ import os
 import struct
 import zlib
 
-PAPER = (0xFB, 0xF7, 0xEF, 255)
-INK = (0x1B, 0x17, 0x12, 255)
-SPRUCE = (0x2F, 0x6B, 0x57, 255)
+# Folio palette: chalk stock, blue-black ink, one petrol accent.
+PAPER = (0xF3, 0xEF, 0xE6, 255)
+INK = (0x15, 0x18, 0x1D, 255)
+PETROL = (0x1E, 0x4E, 0x63, 255)
 
 SS = 4  # supersampling factor
 
@@ -167,7 +168,7 @@ def draw_mark(canvas: Canvas, box_px: float, inset: float = 0.0) -> None:
     offset = ((canvas.w - 64 * scale) / 2, (canvas.h - 64 * scale) / 2)
     canvas.polygon(BOOK_LEFT, scale, offset, INK)
     canvas.polygon(BOOK_RIGHT, scale, offset, INK)
-    canvas.polygon(FLAME, scale, offset, SPRUCE)
+    canvas.polygon(FLAME, scale, offset, PETROL)
     canvas.polygon(FLAME_INNER, scale, offset, PAPER)
 
 

@@ -25,21 +25,21 @@ export const THEME_OPTIONS: {
 }[] = [
   {
     id: 'light',
-    label: 'Warm Paper',
-    blurb: 'Cream stock, ink text',
-    swatch: ['#FBF7EF', '#1B1712', '#2F6B57'],
+    label: 'Chalk Folio',
+    blurb: 'Cool stock, petrol accent',
+    swatch: ['#F3EFE6', '#15181D', '#1E4E63'],
   },
   {
     id: 'dark',
     label: 'Night Reading',
-    blurb: 'Ink charcoal, warm amber',
-    swatch: ['#12100C', '#F2EBDC', '#74BCA1'],
+    blurb: 'Ink stock, brass marks',
+    swatch: ['#0F1216', '#EDE7DA', '#D7B166'],
   },
   {
     id: 'sepia',
     label: 'Eye-Care',
     blurb: 'Low contrast amber, long sessions',
-    swatch: ['#F2E4CB', '#3B2E1F', '#7A5A2A'],
+    swatch: ['#F1E3C8', '#2F2A20', '#7A5320'],
   },
   {
     id: 'eink',

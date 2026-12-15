@@ -126,7 +126,7 @@ export function DashboardView() {
       {/* Today's page — the date is the spine of this screen */}
       <div className="flex items-end justify-between gap-3 min-w-0">
         <div className="min-w-0">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[color:var(--ink-mute)]">
+          <div className="eyebrow">
             {format(today, 'EEEE d MMMM')}
           </div>
           <h1 className="font-display text-2xl sm:text-[28px] font-semibold tracking-[-0.02em] leading-tight mt-1 truncate">
@@ -433,7 +433,7 @@ export function DashboardView() {
       {/* Recent Sessions */}
       <div className="card-paper p-5 space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[color:var(--ink-mute)]">
+          <h3 className="eyebrow">
             The log
           </h3>
           {sessions.length > 0 && (

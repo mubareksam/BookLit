@@ -9,9 +9,9 @@ import { Book, GENRE_META } from '@/lib/types';
  * distinct cover while staying inside the three-colour palette.
  */
 const BINDINGS = [
-  { cloth: 'var(--accent-deep)', ink: '#FBF7EF', rule: 'rgba(251,247,239,0.55)' },
-  { cloth: '#1B1712', ink: '#F2EADC', rule: 'rgba(242,234,220,0.5)' },
-  { cloth: 'var(--accent)', ink: '#FBF7EF', rule: 'rgba(251,247,239,0.6)' },
+  { cloth: 'var(--accent-deep)', ink: '#F3EFE6', rule: 'rgba(243,239,230,0.55)' },
+  { cloth: '#15181D', ink: '#EDE7DA', rule: 'rgba(237,231,218,0.5)' },
+  { cloth: 'var(--accent)', ink: '#F3EFE6', rule: 'rgba(243,239,230,0.6)' },
 ];
 
 const RULES = ['single', 'double', 'dotted', 'corner', 'band'] as const;

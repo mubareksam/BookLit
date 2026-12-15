@@ -31,28 +31,28 @@ export function BooklitLogo({
         aria-label="Booklit"
       >
         {/* Paper ground — visible on both themes, because it is the brand sheet */}
-        <rect width="64" height="64" rx="15" fill="#FBF7EF" />
+        <rect width="64" height="64" rx="15" fill="#F3EFE6" />
         <rect
           x="0.75"
           y="0.75"
           width="62.5"
           height="62.5"
           rx="14.5"
-          stroke="#1B1712"
+          stroke="#15181D"
           strokeOpacity="0.08"
           strokeWidth="1.5"
         />
 
         {/* Open book: two ink pages meeting at the spine */}
-        <path d="M31 26.5 9 31.5v17.5l22-4z" fill="#1B1712" />
-        <path d="M33 26.5 55 31.5v17.5l-22-4z" fill="#1B1712" />
+        <path d="M31 26.5 9 31.5v17.5l22-4z" fill="#15181D" />
+        <path d="M33 26.5 55 31.5v17.5l-22-4z" fill="#15181D" />
 
         {/* Rising reading flame, notched with paper so it reads at 16 px */}
         <path
           d="M32 5l1.8 6 2.8 3.4 2.8 4.2-.4 4.6-3.8 3.4h-6.4l-3.8-3.4-.4-4.6 2.8-4.2 2.8-3.4z"
-          fill="#2F6B57"
+          fill="#1E4E63"
         />
-        <path d="M32 15.4l1 3.2 1 2v1.8l-2 1.4-2-1.4v-1.8l1-2z" fill="#FBF7EF" />
+        <path d="M32 15.4l1 3.2 1 2v1.8l-2 1.4-2-1.4v-1.8l1-2z" fill="#F3EFE6" />
       </svg>
 
       {showWordmark && (

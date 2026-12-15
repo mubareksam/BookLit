@@ -287,9 +287,7 @@ export function BooklitShell() {
           <nav className="flex-1 overflow-y-auto space-y-3.5">
             {SIDEBAR_GROUPS.map((group) => (
               <div key={group.title} className="space-y-0.5">
-                <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ink-mute)]">
-                  {group.title}
-                </div>
+                <div className="px-3 pb-1 eyebrow">{group.title}</div>
                 {group.ids.map((id) => {
                   const item = navMeta(id);
                   const Icon = item.icon;
@@ -299,9 +297,9 @@ export function BooklitShell() {
                       key={id}
                       type="button"
                       onClick={() => go(id)}
-                      className={`relative w-full flex items-center gap-2.5 pl-3 pr-2 py-2 rounded-xl text-xs transition ${
+                      className={`relative w-full flex items-center gap-2.5 pl-3 pr-2 py-2 rounded-[0.4rem] text-xs transition ${
                         active
-                          ? 'bg-[color:var(--paper)] font-semibold text-[color:var(--ink)] shadow-[inset_2px_0_0_var(--accent)]'
+                          ? 'bg-[color:var(--paper)] font-semibold text-[color:var(--ink)] shadow-[inset_2px_0_0_var(--brass)]'
                           : 'text-[color:var(--ink-soft)] hover:bg-[color:var(--paper)]/70'
                       }`}
                     >
@@ -341,26 +339,32 @@ export function BooklitShell() {
 
       {/* Main column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 backdrop-blur-md bg-[color:var(--paper)]/92 border-b border-[color:var(--line)] px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+0.625rem)] pb-2.5">
-          <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 min-w-0">
+        <header className="sticky top-0 z-30 backdrop-blur-md bg-[color:var(--paper)]/92 px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+0.625rem)]">
+          <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 min-w-0 pb-2">
             <button
               type="button"
               onClick={() => go('dashboard')}
               className={`flex items-center gap-2 min-w-0 ${!isPwa ? 'lg:hidden' : ''}`}
+              aria-label="Booklit — Today"
             >
-              <BooklitLogo size="sm" />
+              <BooklitLogo size="sm" showWordmark={false} />
+              <span className="font-display text-[15px] font-semibold tracking-tight leading-none">
+                Book<span className="text-[color:var(--accent)]">lit</span>
+              </span>
             </button>
 
-            {!isPwa && (
-              <div className="hidden lg:flex items-baseline gap-2 min-w-0">
-                <span className="font-display text-[15px] font-semibold tracking-tight">
+            {/* The masthead: what page you are on, set like a running head. */}
+            <div className="hidden lg:flex flex-col min-w-0">
+              <span className="eyebrow eyebrow-brass">Booklit · Folio</span>
+              <span className="flex items-baseline gap-2 min-w-0">
+                <span className="font-display text-[17px] font-semibold tracking-tight leading-tight">
                   {activeMeta.label}
                 </span>
                 <span className="text-[11px] text-[color:var(--ink-mute)] truncate">
                   {activeMeta.hint}
                 </span>
-              </div>
-            )}
+              </span>
+            </div>
 
             <div className="flex items-center gap-1.5 ml-auto shrink-0">
               {!isOnline && (
@@ -418,9 +422,12 @@ export function BooklitShell() {
               </button>
             </div>
           </div>
+          <div className="max-w-5xl mx-auto">
+            <div className="rule-double" aria-hidden="true" />
+          </div>
         </header>
 
-        <main className="flex-1 w-full max-w-5xl mx-auto px-3.5 sm:px-6 py-5 pb-28 lg:pb-10 min-w-0 overflow-x-hidden">
+        <main className="flex-1 w-full max-w-5xl mx-auto px-3.5 sm:px-6 py-5 pb-32 lg:pb-12 min-w-0 overflow-x-hidden">
           <InstallPwaAndNotificationBanners />
           {/* Keyed on the destination so every view change gets the same
               settle-in motion; nothing pops. */}
@@ -451,7 +458,7 @@ export function BooklitShell() {
           type="button"
           onClick={() => openSessionFlow()}
           aria-label="Start reading session"
-          className="btn-ink fixed bottom-24 right-4 z-30 !h-12 !px-4 !rounded-full !text-xs active:scale-95"
+          className="btn-ink fixed bottom-28 right-4 z-30 !h-12 !px-4 !rounded-full !text-xs active:scale-95"
         >
           <Play className="w-4 h-4 fill-current" />
           {activeDraft ? 'Resume' : 'Read'}
@@ -462,9 +469,9 @@ export function BooklitShell() {
       <nav
         className={`${
           isPwa ? 'fixed' : 'fixed lg:hidden'
-        } bottom-0 inset-x-0 z-40 pb-[env(safe-area-inset-bottom)] bg-[color:var(--surface)]/97 backdrop-blur-md border-t border-[color:var(--line)]`}
+        } bottom-0 inset-x-0 z-40 px-3 pb-[calc(env(safe-area-inset-bottom)+0.6rem)] pointer-events-none`}
       >
-        <div className="max-w-md mx-auto grid grid-cols-4">
+        <div className="dock pointer-events-auto max-w-md mx-auto grid grid-cols-4 px-1.5 py-1.5">
           {BOTTOM_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = bottomTabsActive(tab.id);
@@ -478,9 +485,9 @@ export function BooklitShell() {
                 }}
                 aria-current={active ? 'page' : undefined}
                 data-active={active}
-                className={`tab-index flex flex-col items-center gap-0.5 py-2 text-[10px] transition ${
+                className={`tab-index flex flex-col items-center gap-0.5 py-1.5 text-[10px] transition ${
                   active
-                    ? 'text-[color:var(--accent)] font-semibold'
+                    ? 'text-[color:var(--accent-deep)] font-semibold'
                     : 'text-[color:var(--ink-mute)]'
                 }`}
               >
@@ -506,7 +513,10 @@ export function BooklitShell() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="shrink-0 px-4 pt-3 pb-2 border-b border-[color:var(--line)] flex items-center justify-between">
-              <span className="font-display text-sm font-semibold">More pages</span>
+              <span className="flex items-baseline gap-2">
+                <span className="eyebrow eyebrow-brass">Folio</span>
+                <span className="font-display text-sm font-semibold">More pages</span>
+              </span>
               <button
                 type="button"
                 onClick={() => setMoreOpen(false)}

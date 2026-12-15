@@ -11,61 +11,68 @@
 @layer base {
   :root {
     color-scheme: light;
-    --paper: #fbf7ef;
-    --surface: #fffdf8;
-    --surface-2: #f5efe3;
-    --line: #e7dece;
-    --line-strong: #d6cab6;
-    --ink: #1b1712;
-    --ink-soft: #5b5347;
-    --ink-mute: #8a7f6e;
-    --accent: #2f6b57;
-    --accent-deep: #204738;
-    --accent-hover: #204738;
-    --on-accent: #fbf7ef;
-    --accent-soft: #d7e8e0;
-    --press: rgba(27, 23, 18, 0.16);
-    --danger: #a33a2a;
-    --warn: #b4761f;
+    /* —— Folio: cool ink on chalk stock, with one brass stamp ————————————————
+       Paper is the page, surface is the sheet laid on it, and the single
+       petrol accent is the only thing that asks to be pressed. Brass is
+       reserved for verification; it never means anything else. */
+    --paper: #f3efe6;
+    --surface: #fefcf7;
+    --surface-2: #e9e3d6;
+    --line: #dbd3c3;
+    --line-strong: #c2b7a2;
+    --ink: #15181d;
+    --ink-soft: #4c525b;
+    --ink-mute: #7c828c;
+    --accent: #1e4e63;
+    --accent-deep: #143845;
+    --accent-hover: #143845;
+    --on-accent: #f6f2e9;
+    --accent-soft: #dce9ee;
+    --brass: #a97c26;
+    --brass-soft: #f0e3c6;
+    --press: rgba(21, 24, 29, 0.16);
+    --danger: #9a3b2e;
+    --warn: #a8741e;
     --grain: 0.5;
-    /* Cloth bindings on the shelf: oxblood, bottle green, slate, ochre, the
-       accent stock, and the ink itself. Shared by the streak shelf and the
-       library spines so a shelf looks like a shelf. */
-    --spine-0: #7a3b32;
+    /* Cloth bindings on the shelf: navy, oxblood, brass, hunter, plum, ink.
+       Shared by the streak shelf and the library spines so a shelf reads as a
+       shelf, in either theme. */
+    --spine-0: #7c3b30;
     --spine-1: #2f5545;
-    --spine-2: #3a4a63;
-    --spine-3: #8a6a2f;
-    --spine-4: #2f6b57;
-    --spine-5: #3b352c;
+    --spine-2: #2c3e63;
+    --spine-3: #9a7629;
+    --spine-4: #5b3a5e;
+    --spine-5: #15181d;
   }
 
   .dark {
     color-scheme: dark;
-    --paper: #12100c;
-    --surface: #1a1611;
-    --surface-2: #221d16;
-    --line: #2e2820;
-    --line-strong: #3d352a;
-    --ink: #f3ede3;
-    --ink-soft: #c6bba9;
-    --ink-mute: #9c9080;
-    --accent: #6fb79c;
-    --accent-deep: #47876f;
-    --accent-hover: #83c9ad;
-    /* Ink-on-spruce, not paper-on-spruce: the dark-mode accent is a light tint. */
-    --on-accent: #12100c;
-    --accent-soft: #1f3a30;
+    /* Night Reading: the same page, after the lamp. Brass carries the verified
+       marks, so the one warm colour left in the room means proof. */
+    --paper: #0f1216;
+    --surface: #161b21;
+    --surface-2: #1e242c;
+    --line: #2a323c;
+    --line-strong: #3a4552;
+    --ink: #ede7da;
+    --ink-soft: #bfc5cd;
+    --ink-mute: #8e95a0;
+    --accent: #7fb2c6;
+    --accent-deep: #a3ccdb;
+    --accent-hover: #a3ccdb;
+    --on-accent: #0b1418;
+    --accent-soft: #1b333d;
+    --brass: #d7b166;
+    --brass-soft: #33280f;
     --press: rgba(0, 0, 0, 0.5);
-    --danger: #e48d7b;
-    --warn: #e0a860;
-    /* The same bindings, lifted for a dark room: cloth keeps its hue but gains
-       a little light so the spines still read as separate books. */
-    --spine-0: #a05245;
+    --danger: #e08d7c;
+    --warn: #dda95c;
+    --spine-0: #a35043;
     --spine-1: #47795f;
     --spine-2: #556a8a;
-    --spine-3: #ab8541;
-    --spine-4: #6fb79c;
-    --spine-5: #b7aa95;
+    --spine-3: #d7b166;
+    --spine-4: #8c6c93;
+    --spine-5: #ede7da;
     --grain: 0.16;
   }
 
@@ -73,20 +80,22 @@
      should not feel like staring at a lit screen. */
   .sepia {
     color-scheme: light;
-    --paper: #f2e4cb;
-    --surface: #f7ecd8;
-    --surface-2: #ebdcc0;
-    --line: #ddcaa8;
-    --line-strong: #c9b28c;
-    --ink: #3b2e1f;
-    --ink-soft: #6b5943;
-    --ink-mute: #8d7a61;
-    --accent: #7a5a2a;
-    --accent-deep: #5c421c;
-    --accent-hover: #5c421c;
-    --on-accent: #f7ecd8;
-    --accent-soft: #e6d3ad;
-    --press: rgba(59, 46, 31, 0.16);
+    --paper: #f1e3c8;
+    --surface: #f8eedc;
+    --surface-2: #e9d9bb;
+    --line: #dcc8a5;
+    --line-strong: #c6b088;
+    --ink: #2f2a20;
+    --ink-soft: #63563f;
+    --ink-mute: #8b7c60;
+    --accent: #7a5320;
+    --accent-deep: #5a3c14;
+    --accent-hover: #5a3c14;
+    --on-accent: #f8eedc;
+    --accent-soft: #e8d3a9;
+    --brass: #8c6a24;
+    --brass-soft: #e4d2a8;
+    --press: rgba(47, 42, 32, 0.16);
     --danger: #8c3a2a;
     --warn: #8a5f1c;
     --grain: 0.42;
@@ -109,6 +118,8 @@
     --accent-hover: #2a2a24;
     --on-accent: #fafaf8;
     --accent-soft: #e6e6e1;
+    --brass: #14140f;
+    --brass-soft: #e6e6e1;
     --press: rgba(20, 20, 15, 0.2);
     --danger: #14140f;
     --warn: #43433c;
@@ -297,29 +308,51 @@
 }
 
 @layer components {
-  /* A sheet of paper resting on the desk. */
+  /* Folio sheet: a page laid on the desk, square-ish corners, one crisp edge.
+     Alembic rule — the top edge is a hairline of the accent, 2px long, at the
+     left: the printed "folio mark" that tells you this is a numbered sheet and
+     not a floating panel. */
   .card-paper {
+    position: relative;
     background-color: var(--surface);
     background-image: url('/textures/paper_grain.png');
     background-size: 192px 192px;
     background-repeat: repeat;
     background-blend-mode: multiply;
     border: 1px solid var(--line);
-    border-radius: 1rem;
+    border-radius: 0.6rem;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.6),
-      0 1px 0 rgba(27, 23, 18, 0.035),
-      0 14px 30px -24px rgba(27, 23, 18, 0.5);
+      inset 0 1px 0 rgba(255, 255, 255, 0.55),
+      0 1px 0 rgba(21, 24, 29, 0.035),
+      0 14px 30px -26px rgba(21, 24, 29, 0.45);
     transition:
       transform 220ms cubic-bezier(0.2, 0.7, 0.3, 1),
-      box-shadow 220ms cubic-bezier(0.2, 0.7, 0.3, 1);
+      box-shadow 220ms cubic-bezier(0.2, 0.7, 0.3, 1),
+      border-color 220ms ease;
+  }
+
+  .card-paper::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: 14px;
+    width: 34px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--brass);
+    opacity: 0.55;
+    pointer-events: none;
   }
 
   .dark .card-paper {
     background-blend-mode: screen;
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.04),
-      0 16px 34px -26px rgba(0, 0, 0, 0.9);
+      0 16px 34px -28px rgba(0, 0, 0, 0.9);
+  }
+
+  .eink .card-paper::before {
+    display: none;
   }
 
   /* Movement: the sheet settles onto the desk when it appears, and lifts a
@@ -330,10 +363,11 @@
     }
     .card-paper:hover {
       transform: translateY(-1px);
+      border-color: var(--line-strong);
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.6),
-        0 1px 0 rgba(27, 23, 18, 0.04),
-        0 22px 40px -28px rgba(27, 23, 18, 0.55);
+        inset 0 1px 0 rgba(255, 255, 255, 0.55),
+        0 1px 0 rgba(21, 24, 29, 0.04),
+        0 22px 40px -30px rgba(21, 24, 29, 0.5);
     }
   }
 
@@ -390,8 +424,8 @@
   .card-paper-lift {
     @apply card-paper;
     box-shadow:
-      0 1px 0 rgba(27, 23, 18, 0.04),
-      0 18px 40px -26px rgba(27, 23, 18, 0.55);
+      0 1px 0 rgba(21, 24, 29, 0.04),
+      0 18px 40px -26px rgba(21, 24, 29, 0.5);
   }
 
   /* Faint ruled lines — used on editorial surfaces, never behind dense UI. */
@@ -411,7 +445,8 @@
     );
   }
 
-  /* Letterpress button: a solid ink block with a 2px "press" edge. */
+  /* Letterpress button: a solid plate of petrol with a 2px lower edge, so it
+     reads as something printed and pushed rather than a rounded pill. */
   .btn-ink {
     @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold;
     background-color: var(--accent);
@@ -617,35 +652,87 @@
     padding: 0 0.1em;
   }
 
-  /* Ink stamp used for confirmations and the "verified" seal. */
+  /* The brass stamp: verification is the one gold thing on the page. */
   .stamp {
-    @apply inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em];
-    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-    color: var(--accent);
-    transform: rotate(-1.5deg);
+    @apply inline-flex items-center gap-1.5 rounded-[0.35rem] border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.16em];
+    border-color: color-mix(in srgb, var(--brass) 55%, transparent);
+    color: var(--brass);
+    background: color-mix(in srgb, var(--brass-soft) 55%, transparent);
+    transform: rotate(-1.2deg);
   }
 
-  /* Index-tab bottom navigation: the active tab is a physical card tab. */
+  /* Index-tab dock: the active destination gets a printed pill, the rest stay
+     quiet. The dock itself (see .dock) floats above the page edge. */
   .tab-index {
     position: relative;
-    transition: color 160ms ease;
+    transition: color 160ms ease, background-color 160ms ease;
+    border-radius: 0.5rem;
   }
 
   .tab-index[data-active='true']::before {
     content: '';
     position: absolute;
-    inset: 2px 4px 6px;
-    border-radius: 12px 12px 6px 6px;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-bottom-color: transparent;
-    box-shadow: 0 -1px 0 rgba(27, 23, 18, 0.03);
+    inset: 0 10% 4px;
+    border-radius: 0.5rem;
+    background: var(--accent-soft);
     z-index: -1;
   }
 
   .divider-ink {
     height: 1px;
     background: linear-gradient(to right, transparent, var(--line-strong), transparent);
+  }
+
+  /* —— Folio type ————————————————————————————————————————————————————————
+     An eyebrow: the small printed line above a headline. Uppercase, wide
+     tracking, muted — it labels the page without competing with it. */
+  .eyebrow {
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--ink-mute);
+  }
+
+  .eyebrow-brass {
+    color: var(--brass);
+  }
+
+  /* Figures: tabular, display-serif, tight — the numbers on a colophon. */
+  .stat-num {
+    font-family: 'Fraunces Variable', Fraunces, Charter, Georgia, serif;
+    font-variant-numeric: tabular-nums lining-nums;
+    font-variation-settings: 'opsz' 72, 'SOFT' 0, 'WONK' 0;
+    letter-spacing: -0.02em;
+    font-weight: 600;
+  }
+
+  /* Two rules, one hairline apart: the masthead device. */
+  .rule-double {
+    border-top: 1px solid var(--line-strong);
+    border-bottom: 1px solid var(--line);
+    height: 4px;
+  }
+
+  /* The floating dock: pages are reached from a plate that hovers over the
+     page edge rather than a bar welded to it. */
+  .dock {
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    border: 1px solid var(--line);
+    border-radius: 0.85rem;
+    box-shadow:
+      0 1px 0 rgba(21, 24, 29, 0.04),
+      0 18px 40px -22px rgba(21, 24, 29, 0.5);
+    backdrop-filter: blur(14px) saturate(1.05);
+  }
+
+  /* A section header for the folio: number, title, hint on one baseline. */
+  .folio-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    padding-bottom: 0.35rem;
+    border-bottom: 1px solid var(--line);
   }
 }
 

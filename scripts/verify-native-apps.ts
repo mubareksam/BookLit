@@ -268,11 +268,11 @@ assert.ok(
   'adaptive launcher icon required'
 );
 assert.ok(
-  read('native/android/app/src/main/res/values/colors.xml').includes('#FBF7EF'),
+  read('native/android/app/src/main/res/values/colors.xml').includes('#F3EFE6'),
   'Android must use the paper palette'
 );
 assert.ok(
-  read('native/android/app/src/main/res/values-night/colors.xml').includes('#12100C'),
+  read('native/android/app/src/main/res/values-night/colors.xml').includes('#0F1216'),
   'Android must use the dark-paper palette at night'
 );
 

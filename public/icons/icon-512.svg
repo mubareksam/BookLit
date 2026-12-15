@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512" fill="none" role="img" aria-label="Booklit">
-  <rect width="64" height="64" rx="15" fill="#FBF7EF"/>
-  <path d="M31 26.5 9 31.5v17.5l22-4z" fill="#1B1712"/>
-  <path d="M33 26.5 55 31.5v17.5l-22-4z" fill="#1B1712"/>
-  <path d="M32 5l1.8 6 2.8 3.4 2.8 4.2-.4 4.6-3.8 3.4h-6.4l-3.8-3.4-.4-4.6 2.8-4.2 2.8-3.4z" fill="#2F6B57"/>
-  <path d="M32 15.4l1 3.2 1 2v1.8l-2 1.4-2-1.4v-1.8l1-2z" fill="#FBF7EF"/>
+  <rect width="64" height="64" rx="15" fill="#F3EFE6"/>
+  <path d="M31 26.5 9 31.5v17.5l22-4z" fill="#15181D"/>
+  <path d="M33 26.5 55 31.5v17.5l-22-4z" fill="#15181D"/>
+  <path d="M32 5l1.8 6 2.8 3.4 2.8 4.2-.4 4.6-3.8 3.4h-6.4l-3.8-3.4-.4-4.6 2.8-4.2 2.8-3.4z" fill="#1E4E63"/>
+  <path d="M32 15.4l1 3.2 1 2v1.8l-2 1.4-2-1.4v-1.8l1-2z" fill="#F3EFE6"/>
 </svg>
