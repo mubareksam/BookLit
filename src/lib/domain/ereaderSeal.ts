@@ -137,6 +137,18 @@ export const MIN_TURN_SHARE = 0.6;
 export const MIN_CADENCE_GAPS = 10;
 export const MIN_CADENCE_CV = 0.15;
 /** The number of words a recall fingerprint keeps. A fingerprint, not a sentence. */
+/**
+ * A long e-reader session needs something recalled from it.
+ *
+ * Page turns prove the page moved; they do not prove anyone read it. Over a
+ * three-quarter-hour stretch a scripted scroll looks exactly like reading, and the
+ * only evidence that separates them is memory — a line or two from pages the
+ * reader has finished. The app asks for words every fourth turn, so two lines in
+ * forty-five minutes is a floor no attentive reader notices.
+ */
+export const LONG_SESSION_SECONDS = 45 * 60;
+export const MIN_ANCHORS_LONG_SESSION = 2;
+
 export const ANCHOR_FINGERPRINT_WORDS = 6;
 
 const clamp01 = (value: number): number => {
@@ -411,6 +423,12 @@ export function evaluateEreaderSeal(input: EreaderSealInput): EreaderSeal {
   } else if (probesFailed) {
     verdict = 'thin';
     reasons.push('Timed presence checks were mostly missed.');
+  } else if (credited >= LONG_SESSION_SECONDS && anchors.length < MIN_ANCHORS_LONG_SESSION) {
+    // Long turns alone are the cheapest thing to fake; memory is not.
+    verdict = 'thin';
+    reasons.push(
+      `${Math.round(credited / 60)} minutes of e-reading with nothing recalled from any page — page turns prove the screen moved, not that anyone read it.`
+    );
   }
 
   if (verdict !== 'reject' && credited < 60) {

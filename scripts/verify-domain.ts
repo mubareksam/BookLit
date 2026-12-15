@@ -1470,6 +1470,40 @@ function testComprehension(book: Book, wpmBand: ReturnType<typeof estimateUserGe
 
 console.log('✓ ISBN checksums verified (a cover scan cannot be fooled by a price).');
 
+  // --- Long reading needs something remembered -------------------------------
+  // Fifty minutes of turning pages with nothing recalled is a scroll, and the
+  // seal says so in the reader's own words rather than calling it a cheat.
+  const longNoRecall = evaluateEreaderSeal({
+    wallSeconds: 50 * 60,
+    foregroundSeconds: 49 * 60,
+    startPage: 100,
+    endPage: 148,
+    pageTurns: humanTurns(48, 40, 101),
+    anchors: [],
+    probes: { asked: 4, passed: 4 },
+    pageCount: 258,
+  });
+  assert.equal(longNoRecall.verdict, 'thin', 'a fifty-minute session with no recall is not sealed');
+  assert(
+    longNoRecall.reasons.some((reason) => reason.includes('nothing recalled')),
+    'the reason is about memory, not about the clock'
+  );
+
+  const longWithRecall = evaluateEreaderSeal({
+    wallSeconds: 50 * 60,
+    foregroundSeconds: 49 * 60,
+    startPage: 100,
+    endPage: 155,
+    pageTurns: humanTurns(48, 40, 101),
+    anchors: [
+      { page: 108, text: 'the ferry left before the fog lifted', at: 900 },
+      { page: 131, text: 'nobody had painted the shutters since spring', at: 2400 },
+    ],
+    probes: { asked: 4, passed: 4 },
+    pageCount: 258,
+  });
+  assert.equal(longWithRecall.verdict, 'sealed', 'two recalled lines are enough for a long session');
+
   // --- A book has a last page ------------------------------------------------
   // The cheapest lie in the system: claim you read to page 400 of a 258-page
   // book. There is no such page, so nothing about that claim can be believed.

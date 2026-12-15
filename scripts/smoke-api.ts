@@ -527,6 +527,53 @@ async function main() {
   expect('a transcript alone is not a pass', speech.json().result === 'pass', false);
   expect('no audio was processed', speech.json().audioBytesProcessed, 0);
 
+  // ---- long reading needs memory --------------------------------------------
+  const longTurns = Array.from({ length: 40 }, (_, i) => ({
+    at: 60 + i * (55 + ((i * 37) % 41)),
+    page: 13 + i,
+  }));
+  // A real fifty minutes: the seal is capped by the session's own monotonic
+  // clock, so a long session has to be long in the timestamps too.
+  const longClock = {
+    startedAt: '2026-12-10T09:00:00Z',
+    endedAt: '2026-12-10T09:50:00Z',
+    monotonicSeconds: 3000,
+  };
+  const longNoRecall = await score({
+    ...longClock,
+    medium: 'ebook',
+    startPage: 12,
+    endPage: 52,
+    ereader: { wallSeconds: 3000, foregroundSeconds: 2950, pageTurns: longTurns, anchors: [], probes: { asked: 4, passed: 4 } },
+  });
+  expect('fifty minutes without recall scores', longNoRecall.status, 200);
+  expect(
+    'fifty minutes without recall is thin, not sealed',
+    longNoRecall.json().session?.evidence?.ereaderSeal?.verdict,
+    'thin'
+  );
+  const longWithRecall = await score({
+    ...longClock,
+    medium: 'ebook',
+    startPage: 12,
+    endPage: 52,
+    ereader: {
+      wallSeconds: 3000,
+      foregroundSeconds: 2950,
+      pageTurns: longTurns,
+      anchors: [
+        { page: 18, text: 'the ferry left before the fog lifted', at: 900 },
+        { page: 33, text: 'nobody had painted the shutters since spring', at: 2400 },
+      ],
+      probes: { asked: 4, passed: 4 },
+    },
+  });
+  expect(
+    'fifty minutes with two recalled lines is sealed',
+    longWithRecall.json().session?.evidence?.ereaderSeal?.verdict,
+    'sealed'
+  );
+
   // ---- a book has a last page -----------------------------------------------
   // The book in this run has 320 pages. A session that ends on page 400 has read
   // something, but not this book, and the seal must refuse it rather than shave.

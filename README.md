@@ -53,6 +53,9 @@ inside the app when you want to save something.
   - **The words have to change.** Recall anchors must be prose and must differ page to page; the same few words on two pages is a pasted answer.
   - **A person does not keep a beat.** With a dozen turns and a coefficient of variation under 0.15 the cadence was manufactured, and the session is refused a seal. Both native clients run the same two constants while the reader is still reading, so the warning arrives before the verdict does.
   - **One session at a time.** Two verified sessions that overlap by more than five minutes cannot both be a person reading; the second does not verify.
+  - **A book has a last page.** A session that ends past the book's own page count is refused (`past_the_last_page`), in every medium — the pages it claims were not read, so they are not credited.
+  - **Long reading leaves a memory.** Past forty-five credited minutes, two recalled lines are required: page turns prove the screen moved, and nothing else about a three-quarter-hour scroll looks different from reading.
+  - **The passage check is set and marked by the server.** One sentence is cut from a page the reader actually scanned; the answer rides inside a signed token, never in the response, so a client cannot read the key or mark its own paper.
   - **Recall is not a canned line.** Anchors are stored as short FNV-1a fingerprints, never as the sentence; a line that has already answered two earlier sessions is flagged as recycled and does not verify.
 - **Bayesian Genre Reading-Speed Model & Finish Forecasts**:
   - Supports Academic, Technical, Religious, Poetry, Philosophy, History, Reference, Children’s, General Nonfiction, and Fiction—blending population priors with personal verified WPM history.
