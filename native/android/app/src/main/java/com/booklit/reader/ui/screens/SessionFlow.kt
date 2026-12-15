@@ -40,6 +40,7 @@ import com.booklit.reader.ui.components.HandNote
 import com.booklit.reader.ui.components.InkDivider
 import com.booklit.reader.ui.components.InkField
 import com.booklit.reader.ui.components.InkGlyph
+import com.booklit.reader.ui.components.InkIcon
 import com.booklit.reader.ui.components.InkIconButton
 import com.booklit.reader.ui.components.LetterpressButton
 import com.booklit.reader.ui.components.MarkerHeading
