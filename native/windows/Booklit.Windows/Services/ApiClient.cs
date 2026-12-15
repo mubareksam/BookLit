@@ -608,16 +608,16 @@ public sealed class ApiClient
     public async Task<JsonNode> ImportArchiveAsync(string archiveJson)
     {
         if (!IsSignedIn) throw new ApiException(401, "Sign in to restore an archive.");
-        JsonNode? body;
+        JsonObject? body;
         try
         {
-            body = JsonNode.Parse(archiveJson);
+            body = JsonNode.Parse(archiveJson) as JsonObject;
         }
         catch
         {
             throw new ApiException(400, "That file is not JSON. Choose the archive export, not a spreadsheet.");
         }
-        if (body is null) throw new ApiException(400, "That file is empty.");
+        if (body is null) throw new ApiException(400, "That file is not an archive: it has to be a JSON object.");
         return await PostAsync("/api/account/import", body);
     }
 

@@ -157,15 +157,17 @@ public sealed partial class ProfilePage : Page
         ExportStatus.Text = "Choose the archive to restore…";
         try
         {
-            var picker = new Windows.Storage.Pickers.FileOpenPicker();
+            // `global::` because this app's own namespace is Booklit.Windows, and
+            // `Windows.Storage` inside it would resolve to Booklit.Windows.Storage.
+            var picker = new global::Windows.Storage.Pickers.FileOpenPicker();
             picker.FileTypeFilter.Add(".json");
             if (MainWindow.Shell is null)
             {
                 ExportStatus.Text = "The window is not ready yet. Try again in a moment.";
                 return;
             }
-            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(MainWindow.Shell);
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+            var hwnd = global::WinRT.Interop.WindowNative.GetWindowHandle(MainWindow.Shell);
+            global::WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
             var file = await picker.PickSingleFileAsync();
             if (file is null)
             {
