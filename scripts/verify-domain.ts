@@ -27,6 +27,13 @@ import {
 import { findIsbnInText, isIsbn, isIsbn10, isIsbn13 } from '../src/lib/domain/isbn';
 import { buildComprehensionQuestion, judgeComprehension } from '../src/lib/domain/comprehension';
 import {
+  issueChallenge,
+  issueQuestionToken,
+  issueVoiceReceipt,
+  readQuestionToken,
+  readVoiceReceipt,
+} from '../src/lib/server/scanChallenge';
+import {
   FINISHED_BOOK_POINT,
   JOURNEY_LEVELS,
   SESSION_POINT,
@@ -1468,6 +1475,83 @@ function testComprehension(book: Book, wpmBand: ReturnType<typeof estimateUserGe
   );
 }
 
+/**
+ * The signed claims.
+ *
+ * Every "the server believes it" rule in the system rests on these tokens: a page
+ * receipt, a passage check, a voice verdict. They are only worth something if a
+ * token cannot be read for its answer, cannot be reused as another kind, cannot
+ * survive tampering, and cannot outlive its hour.
+ */
+function testChallengeTokens() {
+  const question = issueQuestionToken({
+    readerId: 'usr-token-1',
+    bookId: 'book-token-1',
+    page: 42,
+    prompt: 'Complete the sentence from the page you read: "the harbour was ________"',
+    answer: 2,
+    options: 3,
+  });
+  const read = readQuestionToken(question);
+  assert(read.ok, 'a question token must read back');
+  if (read.ok) {
+    assert.equal(read.claim.read, 'usr-token-1', 'the token names the reader');
+    assert.equal(read.claim.book, 'book-token-1', 'the token names the book');
+    assert.equal(read.claim.check?.answer, 2, 'the answer travels inside the signature');
+    assert.equal(read.claim.check?.page, 42);
+    assert(
+      Math.abs(Date.now() - read.claim.iat) < 5_000,
+      'the token records when it was signed, so scoring can keep it inside its session'
+    );
+  }
+
+  // One kind cannot be spent as another: a question is not a possession receipt,
+  // and a voice verdict is not a passage check.
+  assert.equal(readVoiceReceipt(question).ok, false, 'a question is not a voice receipt');
+  assert.equal(readQuestionToken(issueChallenge({ readerId: 'u', bookId: 'b', page: 3 }).token).ok, false);
+
+  const voice = issueVoiceReceipt({
+    readerId: 'usr-token-1',
+    bookId: 'book-token-1',
+    result: 'pass',
+    confidence: 0.92,
+    matchedRatio: 0.88,
+    wps: 2.4,
+    whisperMode: false,
+    words: 14,
+    explanation: 'Verified natural speech cadence (2.4 wps).',
+  });
+  const voiceRead = readVoiceReceipt(voice);
+  assert(voiceRead.ok, 'a voice receipt must read back');
+  if (voiceRead.ok) {
+    assert.equal(voiceRead.claim.voice?.result, 'pass');
+    assert.equal(voiceRead.claim.voice?.words, 14, 'how many words were heard is part of the record');
+  }
+
+  // Tampering with either half breaks it.
+  const [payload, signature] = question.split('.');
+  assert.equal(readQuestionToken(`${payload}.${signature.slice(0, -2)}AA`).ok, false, 'a bad signature is refused');
+  const forgedPayload = Buffer.from(
+    JSON.stringify({ ...(read.ok ? read.claim : {}), check: { prompt: 'x', answer: 0, page: 42, options: 3 } }),
+    'utf8'
+  ).toString('base64url');
+  assert.equal(readQuestionToken(`${forgedPayload}.${signature}`).ok, false, 'an edited claim is refused');
+
+  // And it expires: a check taken tonight cannot be spent next week.
+  const expired = issueQuestionToken({
+    readerId: 'usr-token-1',
+    bookId: 'book-token-1',
+    page: 1,
+    prompt: 'p',
+    answer: 0,
+    options: 3,
+    ttlSeconds: -5,
+  });
+  const expiredRead = readQuestionToken(expired);
+  assert.equal(expiredRead.ok, false, 'an expired token is refused');
+  if (!expiredRead.ok) assert.equal(expiredRead.reason, 'expired');
+}
+
 console.log('✓ ISBN checksums verified (a cover scan cannot be fooled by a price).');
 
   // --- Long reading needs something remembered -------------------------------
@@ -1585,6 +1669,7 @@ console.log('✓ ISBN checksums verified (a cover scan cannot be fooled by a pri
   assert.notEqual(insideTheBook.verdict, 'reject', 'a claim inside the book is judged on its own merits');
 
   testComprehension(litBook, litSpeed);
+  testChallengeTokens();
 
   console.log('✓ All 13 Booklit v3 social, 1v1 duel, e-reader & anti-cheat invariants verified.');
 }

@@ -36,6 +36,11 @@ export interface ChallengeClaim {
   book: string;
   page: number;
   exp: number;
+  /**
+   * When the claim was signed. Scoring compares it with the session's own window:
+   * a check taken for tonight's reading cannot be banked and spent on next week's.
+   */
+  iat: number;
   /** `challenge` before the scan, `receipt` after it, `question` for a passage check. */
   kind: 'challenge' | 'receipt' | 'question' | 'voice';
   result?: 'pass' | 'partial' | 'reject';
@@ -71,13 +76,15 @@ export function issueChallenge(params: {
   page: number;
   ttlSeconds?: number;
 }): { token: string; page: number; expiresAt: string } {
-  const exp = Date.now() + (params.ttlSeconds ?? 900) * 1000;
+  const now = Date.now();
+  const exp = now + (params.ttlSeconds ?? 900) * 1000;
   const claim: ChallengeClaim = {
     v: TOKEN_VERSION,
     read: params.readerId,
     book: params.bookId,
     page: params.page,
     exp,
+    iat: now,
     kind: 'challenge',
   };
   const payload = Buffer.from(JSON.stringify(claim), 'utf8').toString('base64url');
@@ -91,13 +98,15 @@ export function issueReceipt(params: {
   result: 'pass' | 'partial' | 'reject';
   ttlSeconds?: number;
 }): string {
-  const exp = Date.now() + (params.ttlSeconds ?? 1800) * 1000;
+  const now = Date.now();
+  const exp = now + (params.ttlSeconds ?? 1800) * 1000;
   const claim: ChallengeClaim = {
     v: TOKEN_VERSION,
     read: params.readerId,
     book: params.bookId,
     page: params.page,
     exp,
+    iat: now,
     kind: 'receipt',
     result: params.result,
   };
@@ -119,13 +128,15 @@ export function issueQuestionToken(params: {
   options: number;
   ttlSeconds?: number;
 }): string {
-  const exp = Date.now() + (params.ttlSeconds ?? 3600) * 1000;
+  const now = Date.now();
+  const exp = now + (params.ttlSeconds ?? 3600) * 1000;
   const claim: ChallengeClaim = {
     v: TOKEN_VERSION,
     read: params.readerId,
     book: params.bookId,
     page: params.page,
     exp,
+    iat: now,
     kind: 'question',
     check: {
       prompt: params.prompt,
@@ -163,13 +174,15 @@ export function issueVoiceReceipt(params: {
   explanation: string;
   ttlSeconds?: number;
 }): string {
-  const exp = Date.now() + (params.ttlSeconds ?? 1200) * 1000;
+  const now = Date.now();
+  const exp = now + (params.ttlSeconds ?? 1200) * 1000;
   const claim: ChallengeClaim = {
     v: TOKEN_VERSION,
     read: params.readerId,
     book: params.bookId ?? '',
     page: 0,
     exp,
+    iat: now,
     kind: 'voice',
     voice: {
       result: params.result,

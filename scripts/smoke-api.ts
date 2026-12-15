@@ -117,7 +117,15 @@ async function main() {
   expect('the page is kept', updated.json().book.current_page, 12);
 
   // ---- scoring: honest and dishonest shapes ---------------------------------
-  const scoredAt = { startedAt: '2026-12-10T09:00:00Z', endedAt: '2026-12-10T09:30:00Z', monotonicSeconds: 1800 };
+  // Sessions run "now minus thirty minutes", not a fixed date: the signed checks
+  // below are only honoured inside a session's own window, so the window has to be
+  // the one the checks were actually taken in.
+  const nowMs = Date.now();
+  const scoredAt = {
+    startedAt: new Date(nowMs - 30 * 60_000).toISOString(),
+    endedAt: new Date(nowMs).toISOString(),
+    monotonicSeconds: 1800,
+  };
   const score = (payload: Record<string, unknown>) =>
     call('/api/sessions/score', { bookId: book.id, ...scoredAt, ...payload });
 
@@ -256,8 +264,10 @@ async function main() {
     medium: 'ebook',
     startPage: 12,
     endPage: 12,
-    startedAt: '2026-12-10T09:10:00Z',
-    endedAt: '2026-12-10T09:40:00Z',
+    // Ten minutes into the session already scored above, and past its end: the two
+    // overlap by twenty minutes, which no single reader can do.
+    startedAt: new Date(nowMs - 20 * 60_000).toISOString(),
+    endedAt: new Date(nowMs + 10 * 60_000).toISOString(),
     ereader: { wallSeconds: 1800, foregroundSeconds: 1740, pageTurns: turns, anchors: [
       { page: 16, text: 'the lamps were lit along the quay', at: 500 },
       { page: 23, text: 'nobody spoke until the rain stopped', at: 1300 },
@@ -535,8 +545,8 @@ async function main() {
   // A real fifty minutes: the seal is capped by the session's own monotonic
   // clock, so a long session has to be long in the timestamps too.
   const longClock = {
-    startedAt: '2026-12-10T09:00:00Z',
-    endedAt: '2026-12-10T09:50:00Z',
+    startedAt: new Date(nowMs - 50 * 60_000).toISOString(),
+    endedAt: new Date(nowMs).toISOString(),
     monotonicSeconds: 3000,
   };
   const longNoRecall = await score({
@@ -750,6 +760,26 @@ async function main() {
     'a forged voice receipt is not flagged as a voice problem',
     JSON.stringify(forgedVoice.json().session?.flags_json ?? []).includes('voice_failed'),
     false
+  );
+
+  // ---- a check belongs to the reading it was taken during -------------------
+  // The same signed passage check, attached to an hour-old session, must earn
+  // nothing: otherwise one pass would pay out all evening.
+  const staleWindow = await score({
+    startedAt: new Date(nowMs - 3 * 60 * 60_000).toISOString(),
+    endedAt: new Date(nowMs - 2 * 60 * 60_000).toISOString(),
+    monotonicSeconds: 3600,
+    medium: 'ebook',
+    startPage: 4,
+    endPage: 12,
+    ereader: { wallSeconds: 1500, foregroundSeconds: 1400, pageTurns: turns, anchors, probes: { asked: 2, passed: 2 } },
+    comprehension: { token: checkBody.token, chosenIndex: rightIndex },
+  });
+  expect('a stale check still scores', staleWindow.status, 200);
+  expect(
+    'a check from another hour earns nothing',
+    staleWindow.json().session?.evidence?.comprehension ?? null,
+    null
   );
 
   // ---- authorisation --------------------------------------------------------

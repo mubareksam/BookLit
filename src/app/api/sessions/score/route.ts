@@ -270,12 +270,33 @@ export async function POST(req: NextRequest) {
    * or foreign token counts as no check at all — never as a pass, and never as a
    * failure either, because a client's mistake is not the reader's dishonesty.
    */
+  /**
+   * A receipt is only good for the reading it was taken during.
+   *
+   * Without this, a reader could pass one passage check tonight and attach the same
+   * signed token to every session for the next hour — and a voice pass earned once
+   * would keep paying. The check has to sit inside the session's own span, with a
+   * couple of minutes of slack for a phone that took it just before "start".
+   */
+  const checkWindowStart = startedAt.getTime() - 120_000;
+  const checkWindowEnd = endedAt.getTime() + 60_000;
+  const inSessionWindow = (issuedAt: number) =>
+    Number.isFinite(issuedAt) &&
+    issuedAt >= checkWindowStart &&
+    issuedAt <= checkWindowEnd;
+
   let comprehensionCheck: { result: 'pass' | 'fail' | 'inconclusive'; confidence: number; explanation: string } | null =
     null;
   let comprehensionPage: number | null = null;
   if (body.comprehension) {
     const check = readQuestionToken(String(body.comprehension.token ?? ''));
-    if (check.ok && check.claim.read === viewer.id && check.claim.book === book.id && check.claim.check) {
+    if (
+      check.ok &&
+      check.claim.read === viewer.id &&
+      check.claim.book === book.id &&
+      check.claim.check &&
+      inSessionWindow(check.claim.iat)
+    ) {
       const passed = judgeComprehension(
         { correctIndex: check.claim.check.answer },
         body.comprehension.chosenIndex
@@ -314,7 +335,8 @@ export async function POST(req: NextRequest) {
       voice.ok &&
       voice.claim.read === viewer.id &&
       voice.claim.voice &&
-      (!voice.claim.book || voice.claim.book === book.id)
+      (!voice.claim.book || voice.claim.book === book.id) &&
+      inSessionWindow(voice.claim.iat)
     ) {
       const spoken = voice.claim.voice;
       voiceCheck = {
