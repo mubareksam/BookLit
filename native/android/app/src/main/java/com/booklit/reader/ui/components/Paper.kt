@@ -559,20 +559,26 @@ fun ProgressRule(progress: Float, modifier: Modifier = Modifier, height: Dp = 5.
     }
 }
 
-/** The ink stamp used for the Honest Rate — set slightly on the sheet. */
+/**
+ * The brass stamp: the Honest Rate, set on the sheet the way a librarian would
+ * stamp a date. Brass is the only warm colour in the app and it always means
+ * "this was verified" — so the number under it can be trusted to mean the same
+ * thing the website's number means.
+ */
 @Composable
 fun HonestyStamp(score: Int, modifier: Modifier = Modifier) {
     val colors = paperInk
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(5.dp))
+            .background(colors.brassSoft)
+            .border(1.dp, colors.brass.copy(alpha = 0.55f), RoundedCornerShape(5.dp))
             .padding(horizontal = 9.dp, vertical = 4.dp)
     ) {
         Text(
             text = "$score/1000 HONEST",
             style = BooklitType.label.copy(fontSize = 9.sp, letterSpacing = 1.1.sp),
-            color = colors.accent
+            color = colors.brass
         )
     }
 }

@@ -353,18 +353,18 @@ private fun SessionRow(session: ReadingSession, title: String) {
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(Radius.control))
-                .background(if (verified) colors.accentSoft else colors.surfaceAlt)
+                .background(if (verified) colors.brassSoft else colors.surfaceAlt)
                 .padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (verified) {
-                    InkIcon(InkGlyph.Check, size = 11.dp, tint = colors.accentDeep)
+                    InkIcon(InkGlyph.Check, size = 11.dp, tint = colors.brass)
                     SpacerW(3.dp)
                 }
                 Text(
                     text = if (verified) "verified" else "self-logged",
                     style = BooklitType.label.copy(fontSize = 8.5.sp, letterSpacing = 0.8.sp),
-                    color = if (verified) colors.accentDeep else colors.inkMute
+                    color = if (verified) colors.brass else colors.inkMute
                 )
             }
         }

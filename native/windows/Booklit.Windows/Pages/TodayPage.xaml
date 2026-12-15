@@ -14,10 +14,9 @@
             </StackPanel>
 
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Border x:Name="HonestyStamp" CornerRadius="6" BorderBrush="{StaticResource AccentBrush}"
-                        BorderThickness="1" Padding="8,3">
+                <Border x:Name="HonestyStamp" Style="{StaticResource BrassStamp}">
                     <TextBlock x:Name="HonestyText" FontSize="9" FontWeight="Bold" CharacterSpacing="90"
-                               Foreground="{StaticResource AccentBrush}" />
+                               Foreground="{StaticResource BrassBrush}" />
                 </Border>
                 <Border CornerRadius="999" Background="{StaticResource SurfaceAltBrush}" Padding="9,3">
                     <TextBlock x:Name="StreakChip" FontSize="10" Foreground="{StaticResource InkSoftBrush}" />

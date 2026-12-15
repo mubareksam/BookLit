@@ -29,27 +29,30 @@ public static class ThemeSwitcher
         "appearance.txt");
 
     /// <summary>
-    /// Every brush in Theme.xaml, in all four stocks: Warm Paper, Night Reading,
-    /// Eye-Care and Paper/E-Ink. The order is (paper stock, nigh stock, sepia,
+    /// Every brush in Theme.xaml, in all four stocks: Chalk Folio, Night Reading,
+    /// Eye-Care and Paper/E-Ink. The order is (day stock, night stock, sepia,
     /// e-ink) so a run of values reads like a column of the same ink on four
-    /// different papers.
+    /// different papers. The same hexes are in globals.css and Theme.kt;
+    /// `scripts/verify-design.ts` fails the build if any of the three drifts.
     /// </summary>
     private static readonly Dictionary<string, (Color Paper, Color Night, Color Sepia, Color Eink)> Palette = new()
     {
-        ["PaperBrush"] = (Hex(0xFBF7EF), Hex(0x12100C), Hex(0xF2E4CB), Hex(0xF4F4F1)),
-        ["SurfaceBrush"] = (Hex(0xFFFDF8), Hex(0x18150F), Hex(0xF7ECD8), Hex(0xFAFAF8)),
-        ["SurfaceAltBrush"] = (Hex(0xF5EFE3), Hex(0x211C14), Hex(0xEBDCC0), Hex(0xEEEEEA)),
-        ["LineBrush"] = (Hex(0xE7DECE), Hex(0x2C261C), Hex(0xDDCAA8), Hex(0xC9C9C2)),
-        ["LineStrongBrush"] = (Hex(0xD6CAB6), Hex(0x3A3324), Hex(0xC9B28C), Hex(0x9A9A92)),
-        ["InkBrush"] = (Hex(0x1B1712), Hex(0xF2EBDC), Hex(0x3B2E1F), Hex(0x14140F)),
-        ["InkSoftBrush"] = (Hex(0x5B5347), Hex(0xC9BFAC), Hex(0x6B5943), Hex(0x43433C)),
-        ["InkMuteBrush"] = (Hex(0x8A7F6E), Hex(0x9A8F7B), Hex(0x8D7A61), Hex(0x6A6A61)),
-        ["AccentBrush"] = (Hex(0x2F6B57), Hex(0x74BCA1), Hex(0x7A5A2A), Hex(0x14140F)),
-        ["AccentDeepBrush"] = (Hex(0x204738), Hex(0xA9DDC5), Hex(0x5C421C), Hex(0x000000)),
-        ["AccentSoftBrush"] = (Hex(0xD7E8E0), Hex(0x223229), Hex(0xE6D3AD), Hex(0xE6E6E1)),
-        ["OnAccentBrush"] = (Hex(0xFBF7EF), Hex(0x12100C), Hex(0xF7ECD8), Hex(0xFAFAF8)),
-        ["WarnBrush"] = (Hex(0xB4761F), Hex(0xE0A860), Hex(0x8A5F1C), Hex(0x43433C)),
-        ["DangerBrush"] = (Hex(0xA33A2A), Hex(0xE48D7B), Hex(0x8C3A2A), Hex(0x14140F)),
+        ["PaperBrush"] = (Hex(0xF3EFE6), Hex(0x0F1216), Hex(0xF1E3C8), Hex(0xF4F4F1)),
+        ["SurfaceBrush"] = (Hex(0xFEFCF7), Hex(0x161B21), Hex(0xF8EEDC), Hex(0xFAFAF8)),
+        ["SurfaceAltBrush"] = (Hex(0xE9E3D6), Hex(0x1E242C), Hex(0xE9D9BB), Hex(0xEEEEEA)),
+        ["LineBrush"] = (Hex(0xDBD3C3), Hex(0x2A323C), Hex(0xDCC8A5), Hex(0xC9C9C2)),
+        ["LineStrongBrush"] = (Hex(0xC2B7A2), Hex(0x3A4552), Hex(0xC6B088), Hex(0x9A9A92)),
+        ["InkBrush"] = (Hex(0x15181D), Hex(0xEDE7DA), Hex(0x2F2A20), Hex(0x14140F)),
+        ["InkSoftBrush"] = (Hex(0x4C525B), Hex(0xBFC5CD), Hex(0x63563F), Hex(0x43433C)),
+        ["InkMuteBrush"] = (Hex(0x7C828C), Hex(0x8E95A0), Hex(0x8B7C60), Hex(0x6A6A61)),
+        ["AccentBrush"] = (Hex(0x1E4E63), Hex(0x7FB2C6), Hex(0x7A5320), Hex(0x14140F)),
+        ["AccentDeepBrush"] = (Hex(0x143845), Hex(0xA3CCDB), Hex(0x5A3C14), Hex(0x000000)),
+        ["AccentSoftBrush"] = (Hex(0xDCE9EE), Hex(0x1B333D), Hex(0xE8D3A9), Hex(0xE6E6E1)),
+        ["OnAccentBrush"] = (Hex(0xF6F2E9), Hex(0x0B1418), Hex(0xF8EEDC), Hex(0xFAFAF8)),
+        ["BrassBrush"] = (Hex(0xA97C26), Hex(0xD7B166), Hex(0x8C6A24), Hex(0x14140F)),
+        ["BrassSoftBrush"] = (Hex(0xF0E3C6), Hex(0x33280F), Hex(0xE4D2A8), Hex(0xE6E6E1)),
+        ["WarnBrush"] = (Hex(0xA8741E), Hex(0xDDA95C), Hex(0x8A5F1C), Hex(0x43433C)),
+        ["DangerBrush"] = (Hex(0x9A3B2E), Hex(0xE08D7C), Hex(0x8C3A2A), Hex(0x14140F)),
     };
 
     public static string Mode { get; private set; } = System;

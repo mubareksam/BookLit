@@ -20,9 +20,10 @@ import androidx.compose.ui.unit.sp
 import com.booklit.reader.R
 
 /**
- * Paper & Ink, Android edition.
+ * Folio, Android edition.
  *
- * Three colours — paper, ink, spruce — in both themes. Dark mode is the same
+ * Three colours — chalk paper, blue-black ink, petrol — in both themes, plus
+ * brass, which means one thing only: this was verified. Dark mode is the same
  * three inks printed on dark stock, never a second palette.
  *
  * The three faces are the real thing, built by scripts/build-fonts.py from the
@@ -45,6 +46,9 @@ data class PaperInk(
     val accentDeep: Color,
     val accentSoft: Color,
     val onAccent: Color,
+    /** Verification, and nothing else. The web calls this `--brass`. */
+    val brass: Color,
+    val brassSoft: Color,
     val warn: Color,
     val danger: Color,
     /** Texture strength; dark stock needs far less grain than white paper. */
@@ -54,38 +58,42 @@ data class PaperInk(
 )
 
 val LightPaper = PaperInk(
-    paper = Color(0xFFFBF7EF),
-    surface = Color(0xFFFDFAF3),
-    surfaceAlt = Color(0xFFF3EBDC),
-    line = Color(0xFFE4D9C5),
-    lineStrong = Color(0xFFCDBFA8),
-    ink = Color(0xFF1B1712),
-    inkSoft = Color(0xFF544C40),
-    inkMute = Color(0xFF8A7F6E),
-    accent = Color(0xFF2F6B57),
-    accentDeep = Color(0xFF1E4436),
-    accentSoft = Color(0xFFD9E9E1),
-    onAccent = Color(0xFFFBF7EF),
-    warn = Color(0xFFB4761F),
-    danger = Color(0xFFA33A2A),
+    paper = Color(0xFFF3EFE6),
+    surface = Color(0xFFFEFCF7),
+    surfaceAlt = Color(0xFFE9E3D6),
+    line = Color(0xFFDBD3C3),
+    lineStrong = Color(0xFFC2B7A2),
+    ink = Color(0xFF15181D),
+    inkSoft = Color(0xFF4C525B),
+    inkMute = Color(0xFF7C828C),
+    accent = Color(0xFF1E4E63),
+    accentDeep = Color(0xFF143845),
+    accentSoft = Color(0xFFDCE9EE),
+    onAccent = Color(0xFFF6F2E9),
+    brass = Color(0xFFA97C26),
+    brassSoft = Color(0xFFF0E3C6),
+    warn = Color(0xFFA8741E),
+    danger = Color(0xFF9A3B2E),
     grain = 0.055f
 )
 
 val DarkPaper = PaperInk(
-    paper = Color(0xFF12100C),
-    surface = Color(0xFF1A1611),
-    surfaceAlt = Color(0xFF221D16),
-    line = Color(0xFF2E2820),
-    lineStrong = Color(0xFF41382C),
-    ink = Color(0xFFF4EEE4),
-    inkSoft = Color(0xFFC9BEAC),
-    inkMute = Color(0xFF9C9080),
-    accent = Color(0xFF74BCA1),
-    accentDeep = Color(0xFF9AD5BB),
-    accentSoft = Color(0xFF1F3A30),
-    onAccent = Color(0xFF10201A),
-    warn = Color(0xFFD9A24A),
-    danger = Color(0xFFE08472),
+    paper = Color(0xFF0F1216),
+    surface = Color(0xFF161B21),
+    surfaceAlt = Color(0xFF1E242C),
+    line = Color(0xFF2A323C),
+    lineStrong = Color(0xFF3A4552),
+    ink = Color(0xFFEDE7DA),
+    inkSoft = Color(0xFFBFC5CD),
+    inkMute = Color(0xFF8E95A0),
+    accent = Color(0xFF7FB2C6),
+    accentDeep = Color(0xFFA3CCDB),
+    accentSoft = Color(0xFF1B333D),
+    onAccent = Color(0xFF0B1418),
+    brass = Color(0xFFD7B166),
+    brassSoft = Color(0xFF33280F),
+    warn = Color(0xFFDDA95C),
+    danger = Color(0xFFE08D7C),
     grain = 0.035f,
     isDark = true
 )
@@ -95,18 +103,20 @@ val DarkPaper = PaperInk(
  * a lit screen should not feel like staring at white.
  */
 val SepiaPaper = PaperInk(
-    paper = Color(0xFFF2E4CB),
-    surface = Color(0xFFF7ECD8),
-    surfaceAlt = Color(0xFFEBDCC0),
-    line = Color(0xFFDDCAA8),
-    lineStrong = Color(0xFFC9B28C),
-    ink = Color(0xFF3B2E1F),
-    inkSoft = Color(0xFF6B5943),
-    inkMute = Color(0xFF8D7A61),
-    accent = Color(0xFF7A5A2A),
-    accentDeep = Color(0xFF5C421C),
-    accentSoft = Color(0xFFE6D3AD),
-    onAccent = Color(0xFFF7ECD8),
+    paper = Color(0xFFF1E3C8),
+    surface = Color(0xFFF8EEDC),
+    surfaceAlt = Color(0xFFE9D9BB),
+    line = Color(0xFFDCC8A5),
+    lineStrong = Color(0xFFC6B088),
+    ink = Color(0xFF2F2A20),
+    inkSoft = Color(0xFF63563F),
+    inkMute = Color(0xFF8B7C60),
+    accent = Color(0xFF7A5320),
+    accentDeep = Color(0xFF5A3C14),
+    accentSoft = Color(0xFFE8D3A9),
+    onAccent = Color(0xFFF8EEDC),
+    brass = Color(0xFF8C6A24),
+    brassSoft = Color(0xFFE4D2A8),
     warn = Color(0xFF8A5F1C),
     danger = Color(0xFF8C3A2A),
     grain = 0.05f
@@ -130,6 +140,8 @@ val EinkPaper = PaperInk(
     accentDeep = Color(0xFF000000),
     accentSoft = Color(0xFFE6E6E1),
     onAccent = Color(0xFFFAFAF8),
+    brass = Color(0xFF14140F),
+    brassSoft = Color(0xFFE6E6E1),
     warn = Color(0xFF43433C),
     danger = Color(0xFF14140F),
     grain = 0f
@@ -293,9 +305,9 @@ object Space {
 /** Corner radii: paper is cut, not moulded — small radii, one big one for sheets. */
 object Radius {
     val chip = 999.dp
-    val control = 12.dp
-    val sheet = 18.dp
-    val plate = 14.dp
+    val control = 10.dp
+    val sheet = 14.dp
+    val plate = 12.dp
 }
 
 /**

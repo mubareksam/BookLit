@@ -534,7 +534,7 @@ for (const palette of ['SepiaPaper', 'EinkPaper']) {
   assert.ok(androidTheme.includes(palette), `Android must ship the ${palette} stock`);
 }
 const windowsSwitcher = read('native/windows/Booklit.Windows/Services/ThemeSwitcher.cs');
-for (const stock of ['Sepia', 'Eink', '0xF2E4CB', '0xF4F4F1']) {
+for (const stock of ['Sepia', 'Eink', '0xF1E3C8', '0xF4F4F1']) {
   assert.ok(windowsSwitcher.includes(stock), `Windows must ship the ${stock} stock`);
 }
 assert.ok(
