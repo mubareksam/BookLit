@@ -461,6 +461,19 @@ data class ChallengeRow(
 }
 
 /** The verdict returned by POST /api/sessions/score — the one honest scale. */
+/**
+ * One line of the verdict's reasoning. The server sends the label, the plain
+ * sentence explaining it and what to do next; the app's job is to print them,
+ * not to invent a friendlier version.
+ */
+data class FlagNote(
+    val code: String,
+    val label: String,
+    val explanation: String,
+    val cureHint: String,
+    val severity: String
+)
+
 data class SessionVerdict(
     val verified: Boolean,
     val tier: String,
@@ -475,7 +488,7 @@ data class SessionVerdict(
     val expectedMinutes: Int,
     val strikeIssued: Boolean,
     val challengeEligible: Boolean,
-    val flags: List<String>,
+    val flags: List<FlagNote>,
     val hasLineEvidence: Boolean,
     /**
      * For an e-book session: what the seal credited and why. Null for paper,

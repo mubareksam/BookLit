@@ -2063,6 +2063,28 @@ export function SessionRunnerModal() {
                 </div>
               </div>
 
+              {/* The seal explains itself: a thin or refused e-reader session says
+                  which rule it met, in the same words the phone and the desktop
+                  use, so "why did that not count?" has one answer everywhere. */}
+              {(completedResult.evidence?.ereaderSeal?.reasons?.length ?? 0) > 0 && (
+                <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-3 text-xs space-y-1">
+                  <div className="font-semibold flex items-center gap-1.5">
+                    <BookOpen className="w-3.5 h-3.5" />
+                    The e-reader seal
+                    <span className="font-mono text-[10px] text-zinc-500">
+                      {completedResult.evidence?.ereaderSeal?.verdict} ·{' '}
+                      {Math.round((completedResult.evidence?.ereaderSeal?.creditedSeconds ?? 0) / 60)} of{' '}
+                      {Math.round(completedResult.actual_minutes)} min credited
+                    </span>
+                  </div>
+                  {(completedResult.evidence?.ereaderSeal?.reasons ?? []).slice(0, 3).map((reason, i) => (
+                    <p key={i} className="text-zinc-500">
+                      {reason}
+                    </p>
+                  ))}
+                </div>
+              )}
+
               {completedResult.flags_json.length > 0 && (
                 <div className="space-y-2">
                   {completedResult.flags_json.map((flag, i) => (

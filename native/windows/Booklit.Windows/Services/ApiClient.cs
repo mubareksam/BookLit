@@ -517,14 +517,20 @@ public sealed class ApiClient
         await PushAsync(items);
 
         var verdictJson = json["verdict"] as JsonObject ?? new JsonObject();
-        var flags = new List<string>();
+        var flags = new List<VerdictFlag>();
         if (verdictJson["flags"] is JsonArray flagArray)
         {
             foreach (var flag in flagArray)
             {
                 if (flag is not JsonObject entry) continue;
+                var code = Text(entry, "code");
                 var label = Text(entry, "label");
-                flags.Add(string.IsNullOrWhiteSpace(label) ? Text(entry, "code") : label);
+                flags.Add(new VerdictFlag(
+                    code,
+                    string.IsNullOrWhiteSpace(label) ? code : label,
+                    Text(entry, "explanation"),
+                    Text(entry, "cureHint"),
+                    Text(entry, "severity") is { Length: > 0 } severity ? severity : "soft"));
             }
         }
 

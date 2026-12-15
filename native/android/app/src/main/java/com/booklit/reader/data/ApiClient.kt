@@ -381,11 +381,20 @@ class ApiClient {
                 }
             }
             val verdictJson = json.optJSONObject("verdict") ?: JSONObject()
-            val flags = mutableListOf<String>()
+            val flags = mutableListOf<FlagNote>()
             verdictJson.optJSONArray("flags")?.let { array ->
                 for (i in 0 until array.length()) {
                     val flag = array.optJSONObject(i) ?: continue
-                    flags.add(flag.optString("label").ifBlank { flag.optString("code") })
+                    val code = flag.optString("code")
+                    flags.add(
+                        FlagNote(
+                            code = code,
+                            label = flag.optString("label").ifBlank { code },
+                            explanation = flag.optString("explanation"),
+                            cureHint = flag.optString("cureHint"),
+                            severity = flag.optString("severity", "soft")
+                        )
+                    )
                 }
             }
             ScoredSession(

@@ -227,6 +227,13 @@ public sealed record Note(
 }
 
 /// <summary>What the server decided about a session. The client never invents this.</summary>
+/// <summary>
+/// One line of the server's reasoning: the label, the sentence that explains it,
+/// and what to do next. The window prints them as given, so the desktop and the
+/// phone cannot disagree about why a session lost its seal.
+/// </summary>
+public sealed record VerdictFlag(string Code, string Label, string Explanation, string CureHint, string Severity);
+
 public sealed record SessionVerdict(
     bool Verified,
     string Tier,
@@ -241,7 +248,7 @@ public sealed record SessionVerdict(
     bool ChallengeEligible,
     bool StrikeIssued,
     bool HasLineEvidence,
-    IReadOnlyList<string> Flags)
+    IReadOnlyList<VerdictFlag> Flags)
 {
     public string TierLabel => Verified ? "verified" : Tier switch
     {

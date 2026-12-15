@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -623,9 +624,14 @@ fun VerdictSheet(verdict: SessionVerdict, onDismiss: () -> Unit) {
             HandNote(
                 "E-reader seal: $seal · " +
                     "${Math.round(verdict.sealCreditedSeconds / 60.0)} of ${verdict.minutes} " +
-                    "minutes credited from pages turned." +
-                    (verdict.sealReasons.firstOrNull()?.let { " $it" } ?: "")
+                    "minutes credited from pages turned."
             )
+            // Every reason, not just the first: a reader who is told only half of
+            // why a session lost its seal cannot fix the other half.
+            verdict.sealReasons.take(3).forEach { reason ->
+                SpacerH(2.dp)
+                HandNote(reason)
+            }
         }
         SpacerH(Space.md)
 
@@ -660,13 +666,29 @@ fun VerdictSheet(verdict: SessionVerdict, onDismiss: () -> Unit) {
                 Text("Page evidence", style = BooklitType.small, color = colors.inkMute, modifier = Modifier.weight(1f))
                 Text(if (verdict.hasLineEvidence) "typed lines" else "none", style = BooklitType.small, color = colors.ink)
             }
-            if (verdict.flags.isNotEmpty()) {
-                SpacerH(Space.xs)
-                Text(
-                    text = verdict.flags.joinToString(" · "),
-                    style = BooklitType.small,
-                    color = colors.warn
-                )
+        }
+
+        // What went wrong, in the server's own words: the label, the sentence that
+        // explains it, and the one thing that would have avoided it.
+        if (verdict.flags.isNotEmpty()) {
+            SpacerH(Space.sm)
+            PaperCard(eyebrow = "What the server saw") {
+                verdict.flags.forEach { flag ->
+                    Text(
+                        text = flag.label,
+                        style = BooklitType.body.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (flag.severity == "escalated") colors.danger else colors.warn
+                    )
+                    if (flag.explanation.isNotBlank()) {
+                        SpacerH(2.dp)
+                        Text(text = flag.explanation, style = BooklitType.small, color = colors.inkSoft)
+                    }
+                    if (flag.cureHint.isNotBlank()) {
+                        SpacerH(2.dp)
+                        Text(text = flag.cureHint, style = BooklitType.small, color = colors.accentDeep)
+                    }
+                    SpacerH(Space.xs)
+                }
             }
         }
 

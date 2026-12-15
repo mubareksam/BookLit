@@ -605,15 +605,40 @@ public static class SessionDialog
             });
         }
 
+        // What the server saw, in its own words: label, explanation, cure. A
+        // refused session that explains itself is a coaching note, not a scolding.
         foreach (var flag in verdict.Flags)
         {
+            var escalated = flag.Severity == "escalated";
             body.Children.Add(new TextBlock
             {
-                Text = $"· {flag}",
-                FontSize = 11,
-                Foreground = TodayPage.Brush("WarnBrush"),
+                Text = flag.Label,
+                FontSize = 12,
+                FontFamily = new FontFamily("Georgia"),
+                Foreground = TodayPage.Brush(escalated ? "DangerBrush" : "WarnBrush"),
                 TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 6, 0, 0),
             });
+            if (!string.IsNullOrWhiteSpace(flag.Explanation))
+            {
+                body.Children.Add(new TextBlock
+                {
+                    Text = flag.Explanation,
+                    FontSize = 11,
+                    Foreground = TodayPage.Brush("InkSoftBrush"),
+                    TextWrapping = TextWrapping.Wrap,
+                });
+            }
+            if (!string.IsNullOrWhiteSpace(flag.CureHint))
+            {
+                body.Children.Add(new TextBlock
+                {
+                    Text = flag.CureHint,
+                    FontSize = 11,
+                    Foreground = TodayPage.Brush("AccentBrush"),
+                    TextWrapping = TextWrapping.Wrap,
+                });
+            }
         }
 
         if (verdict.StrikeIssued)
