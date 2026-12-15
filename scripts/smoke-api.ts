@@ -527,6 +527,33 @@ async function main() {
   expect('a transcript alone is not a pass', speech.json().result === 'pass', false);
   expect('no audio was processed', speech.json().audioBytesProcessed, 0);
 
+  // ---- a book has a last page -----------------------------------------------
+  // The book in this run has 320 pages. A session that ends on page 400 has read
+  // something, but not this book, and the seal must refuse it rather than shave.
+  const pastTheEnd = await score({
+    medium: 'ebook',
+    startPage: 300,
+    endPage: 400,
+    ereader: { wallSeconds: 1500, foregroundSeconds: 1400, pageTurns: turns, anchors, probes: { asked: 2, passed: 2 } },
+  });
+  expect('a page past the last one still scores', pastTheEnd.status, 200);
+  expect('a page past the last one does not verify', pastTheEnd.json().session?.verified, false);
+  expect(
+    'the seal rejects a page that does not exist',
+    pastTheEnd.json().session?.evidence?.ereaderSeal?.verdict,
+    'reject'
+  );
+  expect(
+    'the impossibility is flagged',
+    JSON.stringify(pastTheEnd.json().session?.flags_json ?? []).includes('past_the_last_page'),
+    true
+  );
+  expect(
+    'a claim past the last page is not credited',
+    Math.round(pastTheEnd.json().session?.actual_minutes ?? -1),
+    0
+  );
+
   // ---- the passage check: set by the server, answered by the reader ---------
   // Seed a page the reader really scanned. The question is cut from this text on
   // the server, which is the whole point: the client never supplies the passage,

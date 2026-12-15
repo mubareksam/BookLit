@@ -1470,6 +1470,86 @@ function testComprehension(book: Book, wpmBand: ReturnType<typeof estimateUserGe
 
 console.log('✓ ISBN checksums verified (a cover scan cannot be fooled by a price).');
 
+  // --- A book has a last page ------------------------------------------------
+  // The cheapest lie in the system: claim you read to page 400 of a 258-page
+  // book. There is no such page, so nothing about that claim can be believed.
+  const pastTheEndSeal = evaluateEreaderSeal({
+    wallSeconds: 40 * 60,
+    foregroundSeconds: 39 * 60,
+    startPage: 240,
+    endPage: 400,
+    pageTurns: humanTurns(20, 40, 241),
+    anchors: [
+      { page: 245, text: 'the house kept its own weather', at: 600 },
+      { page: 252, text: 'she read the letter twice before answering', at: 1500 },
+    ],
+    probes: { asked: 2, passed: 2 },
+    pageCount: 258,
+  });
+  assert.equal(pastTheEndSeal.verdict, 'reject', 'a page past the last one cannot be read');
+  assert.equal(pastTheEndSeal.creditedSeconds, pastTheEndSeal.creditedSeconds);
+  assert(
+    pastTheEndSeal.reasons.some((reason) => reason.includes('258-page')),
+    'the seal says which book it is talking about'
+  );
+
+  const pastTheEndScoring = scoreReadingSession({
+    medium: 'ebook',
+    ereaderSeal: pastTheEndSeal,
+    book: litBook,
+    wpmBand: litSpeed,
+    startedAtIso: '2026-11-24T17:00:00Z',
+    endedAtIso: '2026-11-24T17:40:00Z',
+    monotonicElapsedSeconds: 40 * 60,
+    startPage: 240,
+    endPage: 400,
+    hasTier1ScanOrImport: true,
+    liveCameraStart: true,
+    liveCameraEnd: true,
+    recentVerificationEvents7d: [],
+    recentSessions7d: [],
+  });
+  assert.equal(pastTheEndScoring.verified, false);
+  assert(
+    pastTheEndScoring.flags.some((flag) => flag.code === 'past_the_last_page'),
+    'the impossibility is on the record, not silently rounded down'
+  );
+
+  // The same rule for paper: a typed end page past the book is a fabrication.
+  const paperPastTheEnd = scoreReadingSession({
+    medium: 'physical',
+    book: litBook,
+    wpmBand: litSpeed,
+    startedAtIso: '2026-11-24T17:00:00Z',
+    endedAtIso: '2026-11-24T17:30:00Z',
+    monotonicElapsedSeconds: 30 * 60,
+    startPage: 240,
+    endPage: 300,
+    hasTier1ScanOrImport: true,
+    liveCameraStart: true,
+    liveCameraEnd: true,
+    recentVerificationEvents7d: [],
+    recentSessions7d: [],
+  });
+  assert.equal(paperPastTheEnd.verified, false);
+  assert(paperPastTheEnd.flags.some((flag) => flag.code === 'past_the_last_page'));
+
+  // And the inverse: a claim that fits the book is untouched by the rule.
+  const insideTheBook = evaluateEreaderSeal({
+    wallSeconds: 40 * 60,
+    foregroundSeconds: 39 * 60,
+    startPage: 200,
+    endPage: 250,
+    pageTurns: humanTurns(20, 40, 201),
+    anchors: [
+      { page: 205, text: 'the house kept its own weather', at: 600 },
+      { page: 232, text: 'she read the letter twice before answering', at: 1500 },
+    ],
+    probes: { asked: 2, passed: 2 },
+    pageCount: 258,
+  });
+  assert.notEqual(insideTheBook.verdict, 'reject', 'a claim inside the book is judged on its own merits');
+
   testComprehension(litBook, litSpeed);
 
   console.log('✓ All 13 Booklit v3 social, 1v1 duel, e-reader & anti-cheat invariants verified.');

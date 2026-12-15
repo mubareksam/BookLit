@@ -55,6 +55,12 @@ export interface EreaderSealInput {
   anchors?: RecallAnchor[];
   /** Timed presence probes: asked by the app, answered by turning a page. */
   probes?: { asked: number; passed: number } | null;
+  /**
+   * How long the book is. Without it a session can claim page 400 of a 250-page
+   * book and there is nothing to compare the claim against; with it, a claim past
+   * the last page is a fabrication rather than an enthusiasm.
+   */
+  pageCount?: number | null;
 }
 
 export type SealVerdict = 'sealed' | 'thin' | 'reject';
@@ -350,10 +356,24 @@ export function evaluateEreaderSeal(input: EreaderSealInput): EreaderSeal {
   const probes = input.probes ?? null;
   const probesFailed = Boolean(probes && probes.asked >= 2 && probes.passed < Math.ceil(probes.asked / 2));
 
+  // --- Past the last page ---------------------------------------------------
+  // A book has a last page. Claiming to have read beyond it is not a rounding
+  // error, an unusual edition or a frontispiece: it is a number that cannot be
+  // true, so the seal refuses the session rather than shaving a little off it.
+  const pageCount = Math.round(Number(input.pageCount ?? 0));
+  const readPastTheEnd =
+    pageCount > 0 &&
+    (Math.round(input.endPage) > pageCount || claimedPages > pageCount);
+
   // --- The verdict ----------------------------------------------------------
   let verdict: SealVerdict = 'sealed';
 
-  if (turns.length === 0) {
+  if (readPastTheEnd) {
+    verdict = 'reject';
+    reasons.push(
+      `The session claims page ${Math.round(input.endPage)} of a ${pageCount}-page book. Nothing is credited for a page that does not exist.`
+    );
+  } else if (turns.length === 0) {
     verdict = 'reject';
     reasons.push('Nothing was turned: this was the app open, not a book read.');
   } else if (coverage < REJECT_COVERAGE) {

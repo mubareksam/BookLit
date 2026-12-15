@@ -197,6 +197,9 @@ export async function POST(req: NextRequest) {
       pageTurns: Array.isArray(body.ereader.pageTurns) ? body.ereader.pageTurns : [],
       anchors: Array.isArray(body.ereader.anchors) ? body.ereader.anchors : [],
       probes: body.ereader.probes ?? null,
+      // The book's own length, so a claim past the last page cannot be scored
+      // as reading.
+      pageCount: book.page_count,
     });
   }
 

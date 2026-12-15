@@ -417,6 +417,23 @@ export function scoreReadingSession(input: SessionScoringInput): SessionScoringO
     });
   }
 
+  // A claim past the last page. Paper and e-reader alike: a book has an end, and
+  // a session that says it read beyond it has invented pages. It cannot verify,
+  // and the pages it claims are not credited.
+  const readPastTheEnd =
+    input.book.page_count > 0 && Math.round(input.endPage) > input.book.page_count;
+  if (readPastTheEnd) {
+    trustScore -= 30;
+    independentAdverseSignals.push('past_the_last_page');
+    flags.push({
+      code: 'past_the_last_page',
+      severity: 'escalated',
+      label: 'Past the Last Page',
+      explanation: `This session ends on page ${Math.round(input.endPage)} of a ${input.book.page_count}-page book. There is no such page to have read.`,
+      cureHint: 'Check the page number you entered — and check the book, if the edition changed.',
+    });
+  }
+
   // The seal credited more time than the session lasted: two of the client's own
   // numbers contradict each other, and the smaller one is the honest ceiling.
   if (sealOverclaimMinutes > 0) {

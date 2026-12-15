@@ -273,7 +273,8 @@ export interface SessionFlag {
     | 'chunk_skipped'
     | 'speed_vs_aggregate'
     | 'double_booked'
-    | 'recycled_anchor';
+    | 'recycled_anchor'
+    | 'past_the_last_page';
   severity: 'info' | 'soft' | 'escalated';
   label: string;
   explanation: string;

@@ -1454,6 +1454,8 @@ export function BooklitProvider({ children }: { children: React.ReactNode }) {
               pageTurns: evidence?.ereader?.pageTurns ?? [],
               anchors: evidence?.ereader?.anchors ?? [],
               probes: evidence?.ereader?.probes ?? null,
+              // The book's own length: a session cannot claim to have read past it.
+              pageCount: book.page_count,
             })
           : null;
 
